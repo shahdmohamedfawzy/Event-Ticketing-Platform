@@ -1,5 +1,6 @@
 package com.team23.eventticketing.user.controller;
 
+import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.service.UserService;
 import org.springframework.http.HttpStatus;
@@ -62,5 +63,11 @@ public class UserController {
 
         User updatedUser = userService.setDefaultFavoriteVenue(userId, venueId);
         return ResponseEntity.ok(updatedUser);
+    }
+
+    @GetMapping("/{id}/booking-summary")
+    public ResponseEntity<UserBookingSummaryDTO> getUserBookingSummary(@PathVariable Long id) {
+        UserBookingSummaryDTO summary = userService.getUserBookingSummary(id);
+        return ResponseEntity.ok(summary);
     }
 }
