@@ -1,14 +1,19 @@
 package com.team23.eventticketing.ticket.service;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
 import com.team23.eventticketing.ticket.model.Ticket;
+import com.team23.eventticketing.ticket.model.TicketStatus;
 import com.team23.eventticketing.ticket.repository.TicketRepository;
 
 @Service
@@ -87,5 +92,33 @@ public class TicketService {
         // Find and return the latest ticket for this booking
         return ticketRepository.findFirstByBookingIdOrderByIssuedAtDesc(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for booking: " + bookingId));
+    }
+
+    @Transactional
+    public int batchIssueTickets(Long bookingId, List<CreateTicketRequest> ticketRequests) {
+        if (ticketRepository.existsBookingById(bookingId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        }
+
+        List<String> codes = ticketRequests.stream()
+                .map(CreateTicketRequest::getTicketCode)
+                .collect(Collectors.toList());
+        Set<String> uniqueCodes = new HashSet<>(codes);
+        if (uniqueCodes.size() != codes.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate ticket codes found in batch");
+        }
+
+        List<Ticket> tickets = ticketRequests.stream().map(req -> {
+            Ticket t = new Ticket();
+            t.setBookingId(bookingId);
+            t.setAttendeeName(req.getAttendeeName());
+            t.setTicketCode(req.getTicketCode());
+            t.setStatus(TicketStatus.VALID);
+            t.setMetadata(req.getMetadata());
+            return t;
+        }).collect(Collectors.toList());
+
+        ticketRepository.saveAll(tickets);
+        return tickets.size();
     }
 }
