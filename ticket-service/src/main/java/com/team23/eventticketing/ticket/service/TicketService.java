@@ -2,6 +2,7 @@ package com.team23.eventticketing.ticket.service;
 
 import java.time.LocalDateTime;
 import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -12,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
+import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.model.TicketStatus;
 import com.team23.eventticketing.ticket.repository.TicketRepository;
@@ -120,5 +123,52 @@ public class TicketService {
 
         ticketRepository.saveAll(tickets);
         return tickets.size();
+    // S4-F9: Find Unused Tickets for Upcoming Events
+    public List<UnusedTicketDTO> findUnusedTicketsForUpcomingEvents() {
+        Object[] results = ticketRepository.findUnusedTicketsForUpcomingEvents();
+        List<UnusedTicketDTO> tickets = new ArrayList<>();
+
+        if (results != null && results.length > 0) {
+            for (Object result : results) {
+                Object[] row = (Object[]) result;
+                UnusedTicketDTO dto = new UnusedTicketDTO(
+                        ((Number) row[0]).longValue(),
+                        (String) row[1],
+                        (String) row[2],
+                        ((Number) row[3]).longValue(),
+                        (String) row[4],
+                        (LocalDateTime) row[5]
+                );
+                tickets.add(dto);
+            }
+        }
+
+        return tickets;
+    // S4-F8: Event Attendance Summary
+    public EventAttendanceSummaryDTO getEventAttendanceSummary(Long eventId) {
+        Object[] result = ticketRepository.getEventAttendanceSummary(eventId);
+
+        if (result == null || result.length == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for event: " + eventId);
+        }
+
+        Integer total = ((Number) result[1]).intValue();
+        Integer used = result[2] != null ? ((Number) result[2]).intValue() : 0;
+        Integer valid = result[3] != null ? ((Number) result[3]).intValue() : 0;
+        LocalDateTime lastCheckIn = (LocalDateTime) result[4];
+
+        return new EventAttendanceSummaryDTO(eventId, total, used, valid, lastCheckIn);
+    // S4-F5: Filter Tickets by Metadata
+    public List<Ticket> filterTicketsByMetadata(String key, String operator, String value) {
+        if (!operator.equals("eq") && !operator.equals("gt") && !operator.equals("lt")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid operator. Allowed: eq, gt, lt");
+        }
+
+        return switch (operator) {
+            case "eq" -> ticketRepository.findByMetadataKeyEqualsValue(key, value);
+            case "gt" -> ticketRepository.findByMetadataKeyGreaterThan(key, value);
+            case "lt" -> ticketRepository.findByMetadataKeyLessThan(key, value);
+            default -> List.of();
+        };
     }
 }
