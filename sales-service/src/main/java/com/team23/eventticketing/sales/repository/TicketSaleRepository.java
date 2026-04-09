@@ -4,4 +4,5 @@ import com.team23.eventticketing.sales.model.TicketSale;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
+
 }

@@ -1,5 +1,6 @@
 package com.team23.eventticketing.sales.service;
 
+import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
 import org.springframework.http.HttpStatus;
@@ -7,7 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class TicketSaleService {
@@ -53,5 +56,33 @@ public class TicketSaleService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         ticketSaleRepository.deleteById(id);
+    }
+
+    @Transactional
+    public TicketSale retryFailedSale(Long id) {
+
+        TicketSale sale = ticketSaleRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!"FAILED".equals(sale.getStatus().name())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only FAILED sales can be retried");
+        }
+        sale.setStatus(SaleStatus.COMPLETED);
+        Map<String, Object> details = sale.getTransactionDetails();
+        if (details == null) {
+            details = new HashMap<>();
+        }
+
+        int retryAttempt = 0;
+        if (details.get("retryAttempt") != null) {
+            retryAttempt = (int) details.get("retryAttempt");
+        }
+        details.put("retryAttempt", retryAttempt + 1);
+
+        details.put("gatewayResponse", "approved");
+
+        sale.setTransactionDetails(details);
+
+        return ticketSaleRepository.save(sale);
     }
 }
