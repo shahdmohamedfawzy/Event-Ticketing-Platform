@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.service.TicketService;
 
@@ -85,6 +86,11 @@ public class TicketController {
         return ResponseEntity.ok(ticket);
     }
 
+    // S4-F8: Event Attendance Summary
+    @GetMapping("/event/{eventId}/summary")
+    public ResponseEntity<EventAttendanceSummaryDTO> getEventAttendanceSummary(@PathVariable Long eventId) {
+        EventAttendanceSummaryDTO summary = ticketService.getEventAttendanceSummary(eventId);
+        return ResponseEntity.ok(summary);
     // S4-F5: Filter Tickets by Metadata
     @GetMapping("/metadata/search")
     public ResponseEntity<List<Ticket>> filterTicketsByMetadata(
