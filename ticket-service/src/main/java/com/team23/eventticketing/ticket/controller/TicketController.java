@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.service.TicketService;
 
@@ -83,5 +84,14 @@ public class TicketController {
     public ResponseEntity<Ticket> getLatestTicketForBooking(@PathVariable Long bookingId) {
         Ticket ticket = ticketService.getLatestTicketForBooking(bookingId);
         return ResponseEntity.ok(ticket);
+    }
+
+    @GetMapping("/nearby")
+    public ResponseEntity<List<NearbyTicketDTO>> findNearbyTickets(
+            @RequestParam Double lat,
+            @RequestParam Double lon,
+            @RequestParam Double radiusKm) {
+        List<NearbyTicketDTO> result = ticketService.findNearbyTickets(lat, lon, radiusKm);
+        return ResponseEntity.ok(result);
     }
 }
