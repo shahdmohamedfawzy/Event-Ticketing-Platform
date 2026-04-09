@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/sales")
@@ -53,5 +54,15 @@ public class TicketSaleController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         ticketSaleService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{id}/refund")
+    public ResponseEntity<TicketSale> refundSale(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body) {
+
+        String reason = body.get("reason");
+        TicketSale updated = ticketSaleService.refundSale(id, reason);
+        return ResponseEntity.ok(updated);
     }
 }
