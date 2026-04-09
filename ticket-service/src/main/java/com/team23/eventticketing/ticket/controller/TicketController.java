@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.service.TicketService;
 
@@ -83,5 +84,12 @@ public class TicketController {
     public ResponseEntity<Ticket> getLatestTicketForBooking(@PathVariable Long bookingId) {
         Ticket ticket = ticketService.getLatestTicketForBooking(bookingId);
         return ResponseEntity.ok(ticket);
+    }
+
+    // S4-F9: Find Unused Tickets for Upcoming Events
+    @GetMapping("/unused-upcoming")
+    public ResponseEntity<List<UnusedTicketDTO>> findUnusedTicketsForUpcomingEvents() {
+        List<UnusedTicketDTO> tickets = ticketService.findUnusedTicketsForUpcomingEvents();
+        return ResponseEntity.ok(tickets);
     }
 }

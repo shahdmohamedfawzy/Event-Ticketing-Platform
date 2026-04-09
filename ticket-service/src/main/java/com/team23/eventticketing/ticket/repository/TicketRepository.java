@@ -21,4 +21,12 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     List<Ticket> findByIssuedAtBetweenAndStatusOrderByIssuedAtAsc(LocalDateTime startDate, LocalDateTime endDate, TicketStatus status);
 
     Optional<Ticket> findFirstByBookingIdOrderByIssuedAtDesc(Long bookingId);
+
+    // S4-F9: Find Unused Tickets for Upcoming Events
+    @Query(value = "SELECT t.id, t.attendee_name, t.ticket_code, b.id, e.name, e.event_date " +
+           "FROM tickets t " +
+           "JOIN bookings b ON t.booking_id = b.id " +
+           "JOIN events e ON b.event_id = e.id " +
+           "WHERE t.status = 'VALID' AND e.status = 'UPCOMING'", nativeQuery = true)
+    Object[] findUnusedTicketsForUpcomingEvents();
 }

@@ -1,6 +1,7 @@
 package com.team23.eventticketing.ticket.service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.repository.TicketRepository;
 
@@ -87,5 +89,28 @@ public class TicketService {
         // Find and return the latest ticket for this booking
         return ticketRepository.findFirstByBookingIdOrderByIssuedAtDesc(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for booking: " + bookingId));
+    }
+
+    // S4-F9: Find Unused Tickets for Upcoming Events
+    public List<UnusedTicketDTO> findUnusedTicketsForUpcomingEvents() {
+        Object[] results = ticketRepository.findUnusedTicketsForUpcomingEvents();
+        List<UnusedTicketDTO> tickets = new ArrayList<>();
+
+        if (results != null && results.length > 0) {
+            for (Object result : results) {
+                Object[] row = (Object[]) result;
+                UnusedTicketDTO dto = new UnusedTicketDTO(
+                        ((Number) row[0]).longValue(),
+                        (String) row[1],
+                        (String) row[2],
+                        ((Number) row[3]).longValue(),
+                        (String) row[4],
+                        (LocalDateTime) row[5]
+                );
+                tickets.add(dto);
+            }
+        }
+
+        return tickets;
     }
 }
