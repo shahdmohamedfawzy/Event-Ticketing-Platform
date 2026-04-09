@@ -66,6 +66,8 @@ public class TicketSaleController {
                                                              @RequestParam LocalDate endDate) {
         RevenueReportDTO report = ticketSaleService.getRevenueReport(startDate, endDate);
         return ResponseEntity.ok(report);
+    }
+
     @GetMapping("/user/{userId}/summary")
     public ResponseEntity<UserSaleSummaryDTO> getUserSaleSummary(@PathVariable Long userId) {
         UserSaleSummaryDTO summary = ticketSaleService.getUserSaleSummary(userId);

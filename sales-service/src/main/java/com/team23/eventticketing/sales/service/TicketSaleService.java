@@ -87,6 +87,8 @@ public class TicketSaleService {
                 refundedAmount,
                 refundCount
         );
+    }
+
     public UserSaleSummaryDTO getUserSaleSummary(Long userId) {
         boolean userExists = ticketSaleRepository.existsUserById(userId);
         if (!userExists) {
