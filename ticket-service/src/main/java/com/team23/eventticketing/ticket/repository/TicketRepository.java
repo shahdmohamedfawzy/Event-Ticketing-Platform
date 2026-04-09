@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -22,6 +23,12 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     Optional<Ticket> findFirstByBookingIdOrderByIssuedAtDesc(Long bookingId);
 
+    @Query(value = "SELECT COUNT(*) FROM tickets WHERE status IN ('EXPIRED', 'CANCELLED') AND issued_at < :cutoff", nativeQuery = true)
+    long countExpiredOrCancelledBefore(@Param("cutoff") LocalDateTime cutoff);
+
+    @Modifying
+    @Query(value = "DELETE FROM tickets WHERE status IN ('EXPIRED', 'CANCELLED') AND issued_at < :cutoff", nativeQuery = true)
+    void deleteExpiredOrCancelledBefore(@Param("cutoff") LocalDateTime cutoff);
     // S4-F9: Find Unused Tickets for Upcoming Events
     @Query(value = "SELECT t.id, t.attendee_name, t.ticket_code, b.id, e.name, e.event_date " +
            "FROM tickets t " +

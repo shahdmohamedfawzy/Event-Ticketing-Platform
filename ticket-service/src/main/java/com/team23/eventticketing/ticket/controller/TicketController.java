@@ -2,6 +2,7 @@ package com.team23.eventticketing.ticket.controller;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -92,6 +93,10 @@ public class TicketController {
     public ResponseEntity<java.util.Map<String, Integer>> batchIssueTickets(@RequestBody BatchTicketRequest request) {
         int count = ticketService.batchIssueTickets(request.getBookingId(), request.getTickets());
         return ResponseEntity.status(HttpStatus.CREATED).body(java.util.Map.of("count", count));
+    @DeleteMapping("/purge")
+    public ResponseEntity<Map<String, Long>> purgeExpiredTickets(@RequestParam int olderThanDays) {
+        long deletedCount = ticketService.purgeExpiredTickets(olderThanDays);
+        return ResponseEntity.ok(Map.of("deletedCount", deletedCount));
     // S4-F9: Find Unused Tickets for Upcoming Events
     @GetMapping("/unused-upcoming")
     public ResponseEntity<List<UnusedTicketDTO>> findUnusedTicketsForUpcomingEvents() {

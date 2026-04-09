@@ -86,6 +86,14 @@ public class TicketService {
         }
     }
 
+    @Transactional
+    public long purgeExpiredTickets(int olderThanDays) {
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(olderThanDays);
+        long count = ticketRepository.countExpiredOrCancelledBefore(cutoff);
+        ticketRepository.deleteExpiredOrCancelledBefore(cutoff);
+        return count;
+    }
+
     public Ticket getLatestTicketForBooking(Long bookingId) {
         // Verify booking exists using native SQL query
         if (ticketRepository.existsBookingById(bookingId) == null) {
