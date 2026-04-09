@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/users")
@@ -57,6 +58,18 @@ public class UserController {
     public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
         userService.deleteUser(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{id}/deactivate")
+    public ResponseEntity<User> deactivateUser(@PathVariable Long id) {
+        User deactivated = userService.deactivateUser(id);
+        return ResponseEntity.ok(deactivated);
+    }
+
+    @PutMapping("/{id}/preferences")
+    public ResponseEntity<User> updateUserPreferences(@PathVariable Long id, @RequestBody Map<String, Object> preferences) {
+        User updated = userService.updateUserPreferences(id, preferences);
+        return ResponseEntity.ok(updated);
     }
 
     @GetMapping("/reports/top-attendees")
