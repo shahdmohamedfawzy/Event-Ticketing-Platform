@@ -21,4 +21,15 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     List<Ticket> findByIssuedAtBetweenAndStatusOrderByIssuedAtAsc(LocalDateTime startDate, LocalDateTime endDate, TicketStatus status);
 
     Optional<Ticket> findFirstByBookingIdOrderByIssuedAtDesc(Long bookingId);
+
+    // S4-F8: Event Attendance Summary
+    @Query(value = "SELECT t.id, COUNT(*) as total, " +
+           "SUM(CASE WHEN t.status = 'USED' THEN 1 ELSE 0 END) as used, " +
+           "SUM(CASE WHEN t.status = 'VALID' THEN 1 ELSE 0 END) as valid, " +
+           "MAX(t.issued_at) as last_checkin " +
+           "FROM tickets t " +
+           "JOIN bookings b ON t.booking_id = b.id " +
+           "WHERE b.event_id = :eventId " +
+           "GROUP BY b.event_id", nativeQuery = true)
+    Object[] getEventAttendanceSummary(@Param("eventId") Long eventId);
 }
