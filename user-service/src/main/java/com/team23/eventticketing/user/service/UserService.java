@@ -3,6 +3,7 @@ package com.team23.eventticketing.user.service;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserStatus;
+import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
 import com.team23.eventticketing.user.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -131,6 +132,34 @@ public class UserService {
 
         return userRepository.save(user);
     }
+
+
+    public UserBookingSummaryDTO getUserBookingSummary(Long userId) {
+        if (!userRepository.existsById(userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+
+        List<Object[]> results = userRepository.getUserBookingSummaryNative(userId);
+
+        if (results.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User summary data could not be generated");
+        }
+
+        Object[] row = results.get(0);
+
+        UserBookingSummaryDTO dto = new UserBookingSummaryDTO();
+
+        dto.setUserId(((Number) row[0]).longValue());
+        dto.setName((String) row[1]);
+        dto.setTotalBookings(((Number) row[2]).intValue());
+        dto.setCompletedBookings(((Number) row[3]).intValue());
+        dto.setCancelledBookings(((Number) row[4]).intValue());
+        dto.setTotalSpent(((Number) row[5]).doubleValue());
+        dto.setAverageBookingAmount(((Number) row[6]).doubleValue());
+
+        return dto;
+    }
+
 
     public List<TopAttendeeDTO> getTopAttendees(LocalDateTime startDate, LocalDateTime endDate, int limit) {
         if (startDate.isAfter(endDate)) {
