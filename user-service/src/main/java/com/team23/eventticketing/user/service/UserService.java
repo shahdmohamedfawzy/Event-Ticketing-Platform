@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class UserService {
@@ -65,5 +66,22 @@ public class UserService {
     @Transactional
     public void deleteUser(Long id) {
         userRepository.deleteById(id);
+    }
+
+    @Transactional
+    public User updateUserPreferences(Long id, Map<String, Object> newPreferences) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        if (newPreferences != null) {
+            Map<String, Object> currentPreferences = user.getPreferences();
+            if (currentPreferences == null) {
+                currentPreferences = new java.util.HashMap<>();
+            }
+            currentPreferences.putAll(newPreferences);
+            user.setPreferences(currentPreferences);
+        }
+
+        return userRepository.save(user);
     }
 }
