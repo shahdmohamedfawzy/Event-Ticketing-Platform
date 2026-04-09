@@ -32,7 +32,6 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
            "WHERE b.event_id = :eventId " +
            "GROUP BY b.event_id", nativeQuery = true)
     List<Object[]> getEventAttendanceSummary(@Param("eventId") Long eventId);
-
     // S4-F5: Filter Tickets by Metadata (JSONB Query)
     @Query(value = "SELECT * FROM tickets WHERE metadata ->> :key = :value", nativeQuery = true)
     List<Ticket> findByMetadataKeyEqualsValue(@Param("key") String key, @Param("value") String value);
