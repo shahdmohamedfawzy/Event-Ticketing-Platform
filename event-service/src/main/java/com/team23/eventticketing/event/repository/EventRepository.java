@@ -58,7 +58,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     @Query("SELECT DISTINCT e FROM Event e JOIN e.eventSessions s WHERE s.verified = false")
     List<Event> findEventsWithUnverifiedSessions();
-  
+
     @Modifying
     @Transactional
     @Query(value = "UPDATE events SET rating = :rating, total_ratings = :totalRatings WHERE id = :id",
@@ -66,4 +66,22 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     void updateRating(@Param("id") Long id,
                       @Param("rating") Double rating,
                       @Param("totalRatings") Integer totalRatings);
+
+
+
+                           @Query(value = "SELECT COUNT(b.id), COALESCE(SUM(b.total_amount), 0), COALESCE(AVG(b.total_amount), 0) " +
+               "FROM bookings b " +
+               "WHERE b.event_id = :eventId " +
+               "AND b.status = 'COMPLETED' " +
+               "AND b.booking_date >= :startDate " +
+               "AND b.booking_date <= :endDate",
+       nativeQuery = true)
+Object[] getRevenueSummary(@Param("eventId") Long eventId,
+                           @Param("startDate") LocalDateTime startDate,
+                           @Param("endDate") LocalDateTime endDate);
+
+@Query(value = "SELECT b.event_id, b.status, b.total_amount, b.booking_date FROM bookings b WHERE b.event_id = :eventId",
+       nativeQuery = true)
+List<Object[]> debugBookings(@Param("eventId") Long eventId);
+
 }

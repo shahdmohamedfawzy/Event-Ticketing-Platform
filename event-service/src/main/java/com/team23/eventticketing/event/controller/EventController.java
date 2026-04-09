@@ -7,6 +7,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.team23.eventticketing.event.dto.EventRevenueDTO;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
 import java.util.List;
 import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import com.team23.eventticketing.event.dto.VerifySessionRequest;
@@ -58,7 +61,7 @@ public class EventController {
     public ResponseEntity<List<EventSessionAlertDTO>> getEventsWithUnverifiedSessions() {
         return ResponseEntity.ok(eventService.getEventsWithUnverifiedSessions());
     }
-  
+
     @PutMapping("/{eventId}/sessions/{sessionId}/verify")
     public ResponseEntity<Event> verifySession(@PathVariable Long eventId,
                                                @PathVariable Long sessionId,
@@ -71,4 +74,13 @@ public class EventController {
         eventService.rateEvent(id, request);
         return ResponseEntity.ok().build();
     }
+
+        @GetMapping("/{id}/revenue")
+public ResponseEntity<EventRevenueDTO> getEventRevenue(
+        @PathVariable Long id,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+
+    return ResponseEntity.ok(eventService.getEventRevenue(id, startDate, endDate));
+}
 }
