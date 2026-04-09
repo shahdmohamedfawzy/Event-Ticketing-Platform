@@ -1,6 +1,7 @@
 package com.team23.eventticketing.user.service;
 
 import com.team23.eventticketing.user.model.User;
+import com.team23.eventticketing.user.model.UserStatus;
 import com.team23.eventticketing.user.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -66,6 +67,14 @@ public class UserService {
     @Transactional
     public void deleteUser(Long id) {
         userRepository.deleteById(id);
+    }
+
+    @Transactional
+    public User deactivateUser(Long id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        user.setStatus(UserStatus.DEACTIVATED);
+        return userRepository.save(user);
     }
 
     @Transactional
