@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -85,4 +86,32 @@ public class EventService {
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
         eventRepository.delete(event);
     }
+
+    @Transactional
+public Event updateEventDetails(Long id, Map<String, Object> detailsUpdate) {
+    Event event = eventRepository.findById(id)
+            .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
+
+    Map<String, Object> mergedDetails = new HashMap<>();
+    if (event.getDetails() != null) {
+        mergedDetails.putAll(event.getDetails());
+    }
+    mergedDetails.putAll(detailsUpdate);
+
+    eventRepository.updateWithJsonb(
+            event.getId(),
+            event.getName(),
+            event.getVenue(),
+            event.getCategory().toString(),
+            event.getStatus().toString(),
+            event.getRating(),
+            event.getTotalRatings(),
+            event.getEventDate(),
+            toJson(mergedDetails)
+    );
+
+    return eventRepository.findById(id)
+            .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
+}
+
 }
