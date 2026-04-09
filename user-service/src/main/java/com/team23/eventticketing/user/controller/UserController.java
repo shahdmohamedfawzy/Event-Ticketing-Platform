@@ -54,4 +54,13 @@ public class UserController {
         userService.deleteUser(id);
         return ResponseEntity.noContent().build();
     }
+
+    @PutMapping("/{userId}/venues/{venueId}/default")
+    public ResponseEntity<User> setDefaultFavoriteVenue(
+            @PathVariable Long userId,
+            @PathVariable Long venueId) {
+
+        User updatedUser = userService.setDefaultFavoriteVenue(userId, venueId);
+        return ResponseEntity.ok(updatedUser);
+    }
 }

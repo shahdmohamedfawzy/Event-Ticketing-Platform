@@ -6,6 +6,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.team23.eventticketing.user.model.FavoriteVenue;
+import com.team23.eventticketing.user.repository.FavoriteVenueRepository;
 
 import java.util.List;
 
@@ -13,9 +15,33 @@ import java.util.List;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final FavoriteVenueRepository favoriteVenueRepository;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(UserRepository userRepository, FavoriteVenueRepository favoriteVenueRepository) {
         this.userRepository = userRepository;
+        this.favoriteVenueRepository = favoriteVenueRepository;
+    }
+
+    @Transactional
+    public User setDefaultFavoriteVenue(Long userId, Long venueId) {
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        FavoriteVenue targetVenue = favoriteVenueRepository.findById(venueId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Venue not found"));
+
+        if (targetVenue.getUser() == null || !targetVenue.getUser().getId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Venue does not belong to this user");
+        }
+
+        for (FavoriteVenue venue : user.getFavoriteVenues()) {
+            venue.setIsDefault(false);
+        }
+
+        targetVenue.setIsDefault(true);
+
+        return userRepository.save(user);
     }
 
     @Transactional
