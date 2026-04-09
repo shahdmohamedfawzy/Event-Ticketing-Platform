@@ -1,18 +1,14 @@
 package com.team23.eventticketing.sales.controller;
 
+import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.service.TicketSaleService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -53,5 +49,20 @@ public class TicketSaleController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         ticketSaleService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<List<TicketSale>> filterSales(
+            @RequestParam(required = false) SaleStatus status,
+            @RequestParam LocalDate startDate,
+            @RequestParam LocalDate endDate
+    ) {
+        LocalDateTime start =  startDate.atStartOfDay() ;
+        LocalDateTime end = endDate.atTime(23, 59, 59);
+
+        List<TicketSale> result =
+                ticketSaleService.search(status, start, end);
+
+        return ResponseEntity.ok(result);
     }
 }
