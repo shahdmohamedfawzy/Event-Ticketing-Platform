@@ -60,6 +60,12 @@ public class UserController {
         return ResponseEntity.noContent().build();
     }
 
+    @PutMapping("/{id}/deactivate")
+    public ResponseEntity<User> deactivateUser(@PathVariable Long id) {
+        User deactivated = userService.deactivateUser(id);
+        return ResponseEntity.ok(deactivated);
+    }
+
     @PutMapping("/{id}/preferences")
     public ResponseEntity<User> updateUserPreferences(@PathVariable Long id, @RequestBody Map<String, Object> preferences) {
         User updated = userService.updateUserPreferences(id, preferences);
