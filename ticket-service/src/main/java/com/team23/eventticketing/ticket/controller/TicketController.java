@@ -84,4 +84,14 @@ public class TicketController {
         Ticket ticket = ticketService.getLatestTicketForBooking(bookingId);
         return ResponseEntity.ok(ticket);
     }
+
+    // S4-F5: Filter Tickets by Metadata
+    @GetMapping("/metadata/search")
+    public ResponseEntity<List<Ticket>> filterTicketsByMetadata(
+            @RequestParam String key,
+            @RequestParam String operator,
+            @RequestParam String value) {
+        List<Ticket> tickets = ticketService.filterTicketsByMetadata(key, operator, value);
+        return ResponseEntity.ok(tickets);
+    }
 }
