@@ -58,4 +58,12 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
     @Query("SELECT DISTINCT e FROM Event e JOIN e.eventSessions s WHERE s.verified = false")
     List<Event> findEventsWithUnverifiedSessions();
+  
+    @Modifying
+    @Transactional
+    @Query(value = "UPDATE events SET rating = :rating, total_ratings = :totalRatings WHERE id = :id",
+            nativeQuery = true)
+    void updateRating(@Param("id") Long id,
+                      @Param("rating") Double rating,
+                      @Param("totalRatings") Integer totalRatings);
 }

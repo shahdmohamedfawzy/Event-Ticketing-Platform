@@ -1,5 +1,6 @@
 package com.team23.eventticketing.event.controller;
 
+import com.team23.eventticketing.event.dto.RateEventRequest;
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.service.EventService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
+import com.team23.eventticketing.event.dto.VerifySessionRequest;
 
 @RestController
 @RequestMapping("/api/events")
@@ -55,5 +57,18 @@ public class EventController {
     @GetMapping("/sessions/unverified")
     public ResponseEntity<List<EventSessionAlertDTO>> getEventsWithUnverifiedSessions() {
         return ResponseEntity.ok(eventService.getEventsWithUnverifiedSessions());
+    }
+  
+    @PutMapping("/{eventId}/sessions/{sessionId}/verify")
+    public ResponseEntity<Event> verifySession(@PathVariable Long eventId,
+                                               @PathVariable Long sessionId,
+                                               @RequestBody VerifySessionRequest request) {
+        return ResponseEntity.ok(eventService.verifySession(eventId, sessionId, request.getVerifiedBy()));
+    }
+    @PostMapping("/{id}/rate")
+    public ResponseEntity<Void> rateEvent(@PathVariable Long id,
+                                          @RequestBody RateEventRequest request) {
+        eventService.rateEvent(id, request);
+        return ResponseEntity.ok().build();
     }
 }
