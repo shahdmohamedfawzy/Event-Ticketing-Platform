@@ -1,5 +1,6 @@
 package com.team23.eventticketing.event.controller;
 
+import com.team23.eventticketing.event.dto.RateEventRequest;
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.service.EventService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,5 +58,10 @@ public class EventController {
                                                @PathVariable Long sessionId,
                                                @RequestBody VerifySessionRequest request) {
         return ResponseEntity.ok(eventService.verifySession(eventId, sessionId, request.getVerifiedBy()));
+    @PostMapping("/{id}/rate")
+    public ResponseEntity<Void> rateEvent(@PathVariable Long id,
+                                          @RequestBody RateEventRequest request) {
+        eventService.rateEvent(id, request);
+        return ResponseEntity.ok().build();
     }
 }

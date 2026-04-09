@@ -2,6 +2,9 @@ package com.team23.eventticketing.event.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.team23.eventticketing.event.repository.BookingRepository;
+import com.team23.eventticketing.event.dto.RateEventRequest;
+import com.team23.eventticketing.event.model.BookingRef;
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.model.BookingRef;
 import com.team23.eventticketing.event.model.EventSession;
@@ -17,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import jakarta.persistence.EntityManager;
+
+
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -162,5 +167,29 @@ public class EventService {
 
         // Return updated event with all sessions
         return eventRepository.findById(eventId).orElseThrow();
+    public void rateEvent(Long eventId, RateEventRequest request) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+
+        if (request.getRating() < 1 || request.getRating() > 5) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rating must be between 1 and 5");
+        }
+
+        BookingRef booking = bookingRepository.findById(request.getBookingId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+        if (!eventId.equals(booking.getEventId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking does not reference this event");
+        }
+
+        if (!"COMPLETED".equals(booking.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking is not completed");
+        }
+
+        int newTotalRatings = event.getTotalRatings() + 1;
+        double newRating = ((event.getRating() * event.getTotalRatings()) + request.getRating())
+                / newTotalRatings;
+
+        eventRepository.updateRating(eventId, newRating, newTotalRatings);
     }
 }
