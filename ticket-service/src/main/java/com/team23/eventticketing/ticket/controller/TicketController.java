@@ -97,23 +97,34 @@ public class TicketController {
             @RequestParam Double radiusKm) {
         List<NearbyTicketDTO> result = ticketService.findNearbyTickets(lat, lon, radiusKm);
         return ResponseEntity.ok(result);
+    }
+
     @PostMapping("/batch")
     public ResponseEntity<java.util.Map<String, Integer>> batchIssueTickets(@RequestBody BatchTicketRequest request) {
         int count = ticketService.batchIssueTickets(request.getBookingId(), request.getTickets());
         return ResponseEntity.status(HttpStatus.CREATED).body(java.util.Map.of("count", count));
+    }
+
     @DeleteMapping("/purge")
     public ResponseEntity<Map<String, Long>> purgeExpiredTickets(@RequestParam int olderThanDays) {
         long deletedCount = ticketService.purgeExpiredTickets(olderThanDays);
         return ResponseEntity.ok(Map.of("deletedCount", deletedCount));
+    }
+
     // S4-F9: Find Unused Tickets for Upcoming Events
     @GetMapping("/unused-upcoming")
     public ResponseEntity<List<UnusedTicketDTO>> findUnusedTicketsForUpcomingEvents() {
         List<UnusedTicketDTO> tickets = ticketService.findUnusedTicketsForUpcomingEvents();
+        return ResponseEntity.ok(tickets);
+    }
+
     // S4-F8: Event Attendance Summary
     @GetMapping("/event/{eventId}/summary")
     public ResponseEntity<EventAttendanceSummaryDTO> getEventAttendanceSummary(@PathVariable Long eventId) {
         EventAttendanceSummaryDTO summary = ticketService.getEventAttendanceSummary(eventId);
         return ResponseEntity.ok(summary);
+    }
+
     // S4-F5: Filter Tickets by Metadata
     @GetMapping("/metadata/search")
     public ResponseEntity<List<Ticket>> filterTicketsByMetadata(
