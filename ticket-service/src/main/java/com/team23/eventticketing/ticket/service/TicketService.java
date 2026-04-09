@@ -122,6 +122,8 @@ public class TicketService {
             result.add(dto);
         }
         return result;
+    }
+
     @Transactional
     public int batchIssueTickets(Long bookingId, List<CreateTicketRequest> ticketRequests) {
         if (ticketRepository.existsBookingById(bookingId) == null) {
@@ -148,6 +150,8 @@ public class TicketService {
 
         ticketRepository.saveAll(tickets);
         return tickets.size();
+    }
+
     // S4-F9: Find Unused Tickets for Upcoming Events
     public List<UnusedTicketDTO> findUnusedTicketsForUpcomingEvents() {
         Object[] results = ticketRepository.findUnusedTicketsForUpcomingEvents();
@@ -169,6 +173,8 @@ public class TicketService {
         }
 
         return tickets;
+    }
+
     // S4-F8: Event Attendance Summary
     public EventAttendanceSummaryDTO getEventAttendanceSummary(Long eventId) {
         Object[] result = ticketRepository.getEventAttendanceSummary(eventId);
@@ -183,6 +189,8 @@ public class TicketService {
         LocalDateTime lastCheckIn = (LocalDateTime) result[4];
 
         return new EventAttendanceSummaryDTO(eventId, total, used, valid, lastCheckIn);
+    }
+
     // S4-F5: Filter Tickets by Metadata
     public List<Ticket> filterTicketsByMetadata(String key, String operator, String value) {
         if (!operator.equals("eq") && !operator.equals("gt") && !operator.equals("lt")) {
