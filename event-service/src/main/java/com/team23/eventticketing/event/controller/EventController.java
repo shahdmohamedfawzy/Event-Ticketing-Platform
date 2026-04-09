@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import com.team23.eventticketing.event.dto.VerifySessionRequest;
 
 @RestController
@@ -53,6 +54,11 @@ public class EventController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/sessions/unverified")
+    public ResponseEntity<List<EventSessionAlertDTO>> getEventsWithUnverifiedSessions() {
+        return ResponseEntity.ok(eventService.getEventsWithUnverifiedSessions());
+    }
+  
     @PutMapping("/{eventId}/sessions/{sessionId}/verify")
     public ResponseEntity<Event> verifySession(@PathVariable Long eventId,
                                                @PathVariable Long sessionId,
