@@ -66,12 +66,14 @@ public class TicketSaleService {
         LocalDateTime startDateTime = startDate.atStartOfDay();
         LocalDateTime endDateTime = endDate.plusDays(1).atStartOfDay();
 
-        Object[] result = (Object[]) ticketSaleRepository.getRevenueReportByDateRange(startDateTime, endDateTime);
+        List<Object[]> results = ticketSaleRepository.getRevenueReportByDateRange(startDateTime, endDateTime);
 
-        double totalRevenue = result[0] != null ? ((Number) result[0]).doubleValue() : 0.0;
-        long totalTransactions = result[1] != null ? ((Number) result[1]).longValue() : 0L;
-        double refundedAmount = result[2] != null ? ((Number) result[2]).doubleValue() : 0.0;
-        long refundCount = result[3] != null ? ((Number) result[3]).longValue() : 0L;
+        Object[] row = results.isEmpty() ? new Object[]{0, 0, 0, 0} : results.get(0);
+
+        double totalRevenue = row[0] != null ? ((Number) row[0]).doubleValue() : 0.0;
+        long totalTransactions = row[1] != null ? ((Number) row[1]).longValue() : 0L;
+        double refundedAmount = row[2] != null ? ((Number) row[2]).doubleValue() : 0.0;
+        long refundCount = row[3] != null ? ((Number) row[3]).longValue() : 0L;
 
         double averageSale = totalTransactions == 0 ? 0.0 : totalRevenue / totalTransactions;
 
