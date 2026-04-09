@@ -177,16 +177,17 @@ public class TicketService {
 
     // S4-F8: Event Attendance Summary
     public EventAttendanceSummaryDTO getEventAttendanceSummary(Long eventId) {
-        Object[] result = ticketRepository.getEventAttendanceSummary(eventId);
+        List<Object[]> results = ticketRepository.getEventAttendanceSummary(eventId);
 
-        if (result == null || result.length == 0) {
+        if (results == null || results.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for event: " + eventId);
         }
 
-        Integer total = ((Number) result[1]).intValue();
-        Integer used = result[2] != null ? ((Number) result[2]).intValue() : 0;
-        Integer valid = result[3] != null ? ((Number) result[3]).intValue() : 0;
-        LocalDateTime lastCheckIn = (LocalDateTime) result[4];
+        Object[] result = results.get(0);
+        Integer total = ((Number) result[0]).intValue();
+        Integer used = result[1] != null ? ((Number) result[1]).intValue() : 0;
+        Integer valid = result[2] != null ? ((Number) result[2]).intValue() : 0;
+        LocalDateTime lastCheckIn = (LocalDateTime) result[3];
 
         return new EventAttendanceSummaryDTO(eventId, total, used, valid, lastCheckIn);
     }
