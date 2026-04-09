@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import com.team23.eventticketing.event.dto.VerifySessionRequest;
 
 @RestController
 @RequestMapping("/api/events")
@@ -52,6 +53,12 @@ public class EventController {
         return ResponseEntity.noContent().build();
     }
 
+    @PutMapping("/{eventId}/sessions/{sessionId}/verify")
+    public ResponseEntity<Event> verifySession(@PathVariable Long eventId,
+                                               @PathVariable Long sessionId,
+                                               @RequestBody VerifySessionRequest request) {
+        return ResponseEntity.ok(eventService.verifySession(eventId, sessionId, request.getVerifiedBy()));
+    }
     @PostMapping("/{id}/rate")
     public ResponseEntity<Void> rateEvent(@PathVariable Long id,
                                           @RequestBody RateEventRequest request) {
