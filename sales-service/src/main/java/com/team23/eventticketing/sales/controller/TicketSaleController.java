@@ -1,5 +1,6 @@
 package com.team23.eventticketing.sales.controller;
 
+import com.team23.eventticketing.sales.dto.ProcessPaymentRequest;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.service.TicketSaleService;
 import org.springframework.http.HttpStatus;
@@ -53,5 +54,15 @@ public class TicketSaleController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         ticketSaleService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/booking/{bookingId}")
+    public ResponseEntity<TicketSale> processPayment(
+            @PathVariable Long bookingId,
+            @RequestBody ProcessPaymentRequest request
+    ) {
+        request.validate();
+        TicketSale result = ticketSaleService.processPayment(bookingId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
 }
