@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.team23.eventticketing.ticket.dto.BatchTicketRequest;
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
@@ -88,6 +89,10 @@ public class TicketController {
         return ResponseEntity.ok(ticket);
     }
 
+    @PostMapping("/batch")
+    public ResponseEntity<java.util.Map<String, Integer>> batchIssueTickets(@RequestBody BatchTicketRequest request) {
+        int count = ticketService.batchIssueTickets(request.getBookingId(), request.getTickets());
+        return ResponseEntity.status(HttpStatus.CREATED).body(java.util.Map.of("count", count));
     @DeleteMapping("/purge")
     public ResponseEntity<Map<String, Long>> purgeExpiredTickets(@RequestParam int olderThanDays) {
         long deletedCount = ticketService.purgeExpiredTickets(olderThanDays);
