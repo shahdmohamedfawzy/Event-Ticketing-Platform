@@ -9,6 +9,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
+import com.team23.eventticketing.event.model.EventSession;
+import java.util.stream.Collectors;
+
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -84,5 +88,22 @@ public class EventService {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
         eventRepository.delete(event);
+    }
+
+    public List<EventSessionAlertDTO> getEventsWithUnverifiedSessions() {
+        List<Event> events = eventRepository.findEventsWithUnverifiedSessions();
+
+        return events.stream().map(event -> {
+            List<EventSession> unverified = event.getEventSessions().stream()
+                    .filter(s -> !Boolean.TRUE.equals(s.getVerified()))
+                    .collect(Collectors.toList());
+
+            return new EventSessionAlertDTO(
+                    event.getId(),
+                    event.getName(),
+                    event.getStatus().toString(),
+                    unverified
+            );
+        }).collect(Collectors.toList());
     }
 }

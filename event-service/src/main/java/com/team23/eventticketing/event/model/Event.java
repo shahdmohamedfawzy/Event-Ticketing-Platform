@@ -52,7 +52,7 @@ public class Event {
 
     @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @JsonIgnore
-    private List<EventSession> sessions = new ArrayList<>();
+    private List<EventSession> eventSessions = new ArrayList<>();
 
     public Event() {
         this.createdAt = LocalDateTime.now();
@@ -141,12 +141,12 @@ public class Event {
         this.details = details;
     }
 
-    public List<EventSession> getSessions() {
-        return sessions;
+    public List<EventSession> getEventSessions() {
+        return eventSessions;
     }
 
-    public void setSessions(List<EventSession> sessions) {
-        this.sessions = sessions;
+    public void setEventSessions(List<EventSession> eventSessions) {
+        this.eventSessions = eventSessions;
     }
 }
 

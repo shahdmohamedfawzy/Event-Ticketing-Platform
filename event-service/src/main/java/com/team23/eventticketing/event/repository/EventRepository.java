@@ -55,4 +55,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                          @Param("totalRatings") Integer totalRatings,
                          @Param("eventDate") LocalDateTime eventDate,
                          @Param("details") String details);
+
+    @Query("SELECT DISTINCT e FROM Event e JOIN e.eventSessions s WHERE s.verified = false")
+    List<Event> findEventsWithUnverifiedSessions();
 }
