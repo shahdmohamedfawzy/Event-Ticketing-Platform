@@ -91,5 +91,13 @@ public class TicketController {
     public ResponseEntity<EventAttendanceSummaryDTO> getEventAttendanceSummary(@PathVariable Long eventId) {
         EventAttendanceSummaryDTO summary = ticketService.getEventAttendanceSummary(eventId);
         return ResponseEntity.ok(summary);
+    // S4-F5: Filter Tickets by Metadata
+    @GetMapping("/metadata/search")
+    public ResponseEntity<List<Ticket>> filterTicketsByMetadata(
+            @RequestParam String key,
+            @RequestParam String operator,
+            @RequestParam String value) {
+        List<Ticket> tickets = ticketService.filterTicketsByMetadata(key, operator, value);
+        return ResponseEntity.ok(tickets);
     }
 }

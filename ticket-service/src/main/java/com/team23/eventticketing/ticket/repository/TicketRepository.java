@@ -32,4 +32,13 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
            "WHERE b.event_id = :eventId " +
            "GROUP BY b.event_id", nativeQuery = true)
     Object[] getEventAttendanceSummary(@Param("eventId") Long eventId);
+    // S4-F5: Filter Tickets by Metadata (JSONB Query)
+    @Query(value = "SELECT * FROM tickets WHERE metadata ->> :key = :value", nativeQuery = true)
+    List<Ticket> findByMetadataKeyEqualsValue(@Param("key") String key, @Param("value") String value);
+
+    @Query(value = "SELECT * FROM tickets WHERE CAST(metadata ->> :key AS NUMERIC) > CAST(:value AS NUMERIC)", nativeQuery = true)
+    List<Ticket> findByMetadataKeyGreaterThan(@Param("key") String key, @Param("value") String value);
+
+    @Query(value = "SELECT * FROM tickets WHERE CAST(metadata ->> :key AS NUMERIC) < CAST(:value AS NUMERIC)", nativeQuery = true)
+    List<Ticket> findByMetadataKeyLessThan(@Param("key") String key, @Param("value") String value);
 }

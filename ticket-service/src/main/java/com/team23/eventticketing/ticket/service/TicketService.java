@@ -104,5 +104,17 @@ public class TicketService {
         LocalDateTime lastCheckIn = (LocalDateTime) result[4];
 
         return new EventAttendanceSummaryDTO(eventId, total, used, valid, lastCheckIn);
+    // S4-F5: Filter Tickets by Metadata
+    public List<Ticket> filterTicketsByMetadata(String key, String operator, String value) {
+        if (!operator.equals("eq") && !operator.equals("gt") && !operator.equals("lt")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid operator. Allowed: eq, gt, lt");
+        }
+
+        return switch (operator) {
+            case "eq" -> ticketRepository.findByMetadataKeyEqualsValue(key, value);
+            case "gt" -> ticketRepository.findByMetadataKeyGreaterThan(key, value);
+            case "lt" -> ticketRepository.findByMetadataKeyLessThan(key, value);
+            default -> List.of();
+        };
     }
 }
