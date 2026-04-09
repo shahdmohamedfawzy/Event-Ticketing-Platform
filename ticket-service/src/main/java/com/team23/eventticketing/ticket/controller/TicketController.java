@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.team23.eventticketing.ticket.dto.BatchTicketRequest;
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
@@ -89,6 +90,13 @@ public class TicketController {
         return ResponseEntity.ok(ticket);
     }
 
+    @GetMapping("/nearby")
+    public ResponseEntity<List<NearbyTicketDTO>> findNearbyTickets(
+            @RequestParam Double lat,
+            @RequestParam Double lon,
+            @RequestParam Double radiusKm) {
+        List<NearbyTicketDTO> result = ticketService.findNearbyTickets(lat, lon, radiusKm);
+        return ResponseEntity.ok(result);
     @PostMapping("/batch")
     public ResponseEntity<java.util.Map<String, Integer>> batchIssueTickets(@RequestBody BatchTicketRequest request) {
         int count = ticketService.batchIssueTickets(request.getBookingId(), request.getTickets());

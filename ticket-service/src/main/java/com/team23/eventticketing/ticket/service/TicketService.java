@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -105,6 +107,21 @@ public class TicketService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for booking: " + bookingId));
     }
 
+    public List<NearbyTicketDTO> findNearbyTickets(Double lat, Double lon, Double radiusKm) {
+        List<Object[]> rows = ticketRepository.findNearbyTickets(lat, lon, radiusKm);
+        List<NearbyTicketDTO> result = new ArrayList<>();
+        for (Object[] row : rows) {
+            NearbyTicketDTO dto = new NearbyTicketDTO();
+            dto.setTicketId(((Number) row[0]).longValue());
+            dto.setAttendeeName((String) row[1]);
+            dto.setBookingId(((Number) row[2]).longValue());
+            dto.setEventName((String) row[3]);
+            dto.setEventLat(row[4] != null ? ((Number) row[4]).doubleValue() : null);
+            dto.setEventLon(row[5] != null ? ((Number) row[5]).doubleValue() : null);
+            dto.setDistanceKm(row[6] != null ? ((Number) row[6]).doubleValue() : null);
+            result.add(dto);
+        }
+        return result;
     @Transactional
     public int batchIssueTickets(Long bookingId, List<CreateTicketRequest> ticketRequests) {
         if (ticketRepository.existsBookingById(bookingId) == null) {
