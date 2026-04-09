@@ -55,4 +55,22 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                          @Param("totalRatings") Integer totalRatings,
                          @Param("eventDate") LocalDateTime eventDate,
                          @Param("details") String details);
+
+
+
+                           @Query(value = "SELECT COUNT(b.id), COALESCE(SUM(b.total_amount), 0), COALESCE(AVG(b.total_amount), 0) " +
+               "FROM bookings b " +
+               "WHERE b.event_id = :eventId " +
+               "AND b.status = 'COMPLETED' " +
+               "AND b.booking_date >= :startDate " +
+               "AND b.booking_date <= :endDate",
+       nativeQuery = true)
+Object[] getRevenueSummary(@Param("eventId") Long eventId,
+                           @Param("startDate") LocalDateTime startDate,
+                           @Param("endDate") LocalDateTime endDate);
+
+@Query(value = "SELECT b.event_id, b.status, b.total_amount, b.booking_date FROM bookings b WHERE b.event_id = :eventId",
+       nativeQuery = true)
+List<Object[]> debugBookings(@Param("eventId") Long eventId);
+
 }

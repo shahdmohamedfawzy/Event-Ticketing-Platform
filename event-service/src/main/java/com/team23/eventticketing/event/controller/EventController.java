@@ -6,7 +6,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.team23.eventticketing.event.dto.EventRevenueDTO;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
 import java.util.List;
+
 
 @RestController
 @RequestMapping("/api/events")
@@ -50,4 +54,17 @@ public class EventController {
         eventService.deleteEvent(id);
         return ResponseEntity.noContent().build();
     }
+
+        @GetMapping("/{id}/revenue")
+public ResponseEntity<EventRevenueDTO> getEventRevenue(
+        @PathVariable Long id,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+
+    //System.out.println("ID: " + id);
+    //System.out.println("Start Date: " + startDate);
+    //System.out.println("End Date: " + endDate);
+
+    return ResponseEntity.ok(eventService.getEventRevenue(id, startDate, endDate));
+}
 }
