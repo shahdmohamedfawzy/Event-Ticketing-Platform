@@ -2,6 +2,9 @@ package com.team23.eventticketing.event.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.team23.eventticketing.event.repository.BookingRepository;
+import com.team23.eventticketing.event.dto.RateEventRequest;
+import com.team23.eventticketing.event.model.BookingRef;
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.repository.EventRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,6 +12,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,6 +26,8 @@ public class EventService {
     @Autowired
     private EventRepository eventRepository;
 
+    @Autowired
+    private BookingRepository bookingRepository;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -84,5 +91,32 @@ public class EventService {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
         eventRepository.delete(event);
+    }
+
+    @Transactional
+    public void rateEvent(Long eventId, RateEventRequest request) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+
+        if (request.getRating() < 1 || request.getRating() > 5) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rating must be between 1 and 5");
+        }
+
+        BookingRef booking = bookingRepository.findById(request.getBookingId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+        if (!eventId.equals(booking.getEventId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking does not reference this event");
+        }
+
+        if (!"COMPLETED".equals(booking.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking is not completed");
+        }
+
+        int newTotalRatings = event.getTotalRatings() + 1;
+        double newRating = ((event.getRating() * event.getTotalRatings()) + request.getRating())
+                / newTotalRatings;
+
+        eventRepository.updateRating(eventId, newRating, newTotalRatings);
     }
 }
