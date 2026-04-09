@@ -24,4 +24,19 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
     )
     List<Object[]> getRevenueReportByDateRange(@Param("startDateTime") LocalDateTime startDateTime,
                                                @Param("endDateTime") LocalDateTime endDateTime);
+    @Query(value = """
+            SELECT COUNT(*) > 0
+            FROM users u
+            WHERE u.id = :userId
+            """, nativeQuery = true)
+    boolean existsUserById(@Param("userId") Long userId);
+
+    @Query(value = """
+            SELECT ts.method, COUNT(ts.id), COALESCE(SUM(ts.amount), 0)
+            FROM ticket_sales ts
+            WHERE ts.user_id = :userId
+              AND ts.status = 'COMPLETED'
+            GROUP BY ts.method
+            """, nativeQuery = true)
+    List<Object[]> getCompletedSalesSummaryGroupedByMethod(@Param("userId") Long userId);
 }

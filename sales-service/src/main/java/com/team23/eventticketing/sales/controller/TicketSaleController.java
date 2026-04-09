@@ -1,6 +1,9 @@
 package com.team23.eventticketing.sales.controller;
 
+
 import com.team23.eventticketing.sales.dto.RevenueReportDTO;
+import com.team23.eventticketing.sales.dto.UserSaleSummaryDTO;
+
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.service.TicketSaleService;
 import org.springframework.http.HttpStatus;
@@ -63,5 +66,9 @@ public class TicketSaleController {
                                                              @RequestParam LocalDate endDate) {
         RevenueReportDTO report = ticketSaleService.getRevenueReport(startDate, endDate);
         return ResponseEntity.ok(report);
+    @GetMapping("/user/{userId}/summary")
+    public ResponseEntity<UserSaleSummaryDTO> getUserSaleSummary(@PathVariable Long userId) {
+        UserSaleSummaryDTO summary = ticketSaleService.getUserSaleSummary(userId);
+        return ResponseEntity.ok(summary);
     }
 }
