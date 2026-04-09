@@ -1,5 +1,6 @@
 package com.team23.eventticketing.sales.controller;
 
+import com.team23.eventticketing.sales.dto.UserSaleSummaryDTO;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.service.TicketSaleService;
 import org.springframework.http.HttpStatus;
@@ -53,5 +54,11 @@ public class TicketSaleController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         ticketSaleService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/user/{userId}/summary")
+    public ResponseEntity<UserSaleSummaryDTO> getUserSaleSummary(@PathVariable Long userId) {
+        UserSaleSummaryDTO summary = ticketSaleService.getUserSaleSummary(userId);
+        return ResponseEntity.ok(summary);
     }
 }
