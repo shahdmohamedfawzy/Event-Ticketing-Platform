@@ -1,7 +1,7 @@
 package com.team23.eventticketing.ticket.controller;
 
-import com.team23.eventticketing.ticket.model.Ticket;
-import com.team23.eventticketing.ticket.service.TicketService;
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -13,7 +13,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.model.Ticket;
+import com.team23.eventticketing.ticket.service.TicketService;
 
 @RestController
 @RequestMapping("/api/tickets")
@@ -53,5 +55,16 @@ public class TicketController {
     public ResponseEntity<Void> deleteTicket(@PathVariable Long id) {
         ticketService.deleteTicket(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/booking/{bookingId}")
+    public ResponseEntity<Ticket> issueTicket(@PathVariable Long bookingId, @RequestBody CreateTicketRequest request) {
+        Ticket ticket = new Ticket();
+        ticket.setAttendeeName(request.getAttendeeName());
+        ticket.setTicketCode(request.getTicketCode());
+        ticket.setMetadata(request.getMetadata());
+
+        Ticket issued = ticketService.issueTicket(bookingId, ticket);
+        return ResponseEntity.status(HttpStatus.CREATED).body(issued);
     }
 }

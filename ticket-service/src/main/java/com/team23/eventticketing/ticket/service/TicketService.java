@@ -1,13 +1,15 @@
 package com.team23.eventticketing.ticket.service;
 
-import com.team23.eventticketing.ticket.model.Ticket;
-import com.team23.eventticketing.ticket.repository.TicketRepository;
+import java.time.LocalDateTime;
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
+import com.team23.eventticketing.ticket.model.Ticket;
+import com.team23.eventticketing.ticket.repository.TicketRepository;
 
 @Service
 public class TicketService {
@@ -49,5 +51,20 @@ public class TicketService {
     @Transactional
     public void deleteTicket(Long id) {
         ticketRepository.deleteById(id);
+    }
+
+    @Transactional
+    public Ticket issueTicket(Long bookingId, Ticket ticket) {
+        // Verify booking exists using native SQL query
+        if (ticketRepository.existsBookingById(bookingId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        }
+
+        // Set booking ID and initial status
+        ticket.setBookingId(bookingId);
+        ticket.setStatus(com.team23.eventticketing.ticket.model.TicketStatus.VALID);
+        ticket.setIssuedAt(LocalDateTime.now());
+
+        return ticketRepository.save(ticket);
     }
 }
