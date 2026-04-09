@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.List;
 import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import com.team23.eventticketing.event.dto.VerifySessionRequest;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/events")
@@ -83,4 +84,22 @@ public ResponseEntity<EventRevenueDTO> getEventRevenue(
 
     return ResponseEntity.ok(eventService.getEventRevenue(id, startDate, endDate));
 }
+
+
+    @PutMapping("/{id}/details")
+public ResponseEntity<Event> updateEventDetails(
+        @PathVariable Long id,
+        @RequestBody Map<String, Object> detailsUpdate) {
+    Event updatedEvent = eventService.updateEventDetails(id, detailsUpdate);
+    return ResponseEntity.ok(updatedEvent);
+}
+
+@ExceptionHandler(RuntimeException.class)
+public ResponseEntity<String> handleNotFound(RuntimeException ex) {
+    if (ex.getMessage().contains("not found")) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
+    }
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ex.getMessage());
+}
+
 }
