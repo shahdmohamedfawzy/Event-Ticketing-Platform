@@ -18,6 +18,15 @@ public class UserService {
         this.userRepository = userRepository;
     }
 
+    public List<User> searchUsersByPreference(String key, String value) {
+
+        if (key == null || key.trim().isEmpty() || value == null || value.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Preference key and value must not be blank");
+        }
+
+        return userRepository.findUsersByPreference(key, value);
+    }
+
     @Transactional
     public User createUser(User user) {
         return userRepository.save(user);
