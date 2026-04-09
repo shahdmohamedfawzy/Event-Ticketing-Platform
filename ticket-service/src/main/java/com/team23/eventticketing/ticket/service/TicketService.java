@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
+import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.repository.TicketRepository;
 
@@ -112,5 +113,31 @@ public class TicketService {
         }
 
         return tickets;
+    // S4-F8: Event Attendance Summary
+    public EventAttendanceSummaryDTO getEventAttendanceSummary(Long eventId) {
+        Object[] result = ticketRepository.getEventAttendanceSummary(eventId);
+
+        if (result == null || result.length == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for event: " + eventId);
+        }
+
+        Integer total = ((Number) result[1]).intValue();
+        Integer used = result[2] != null ? ((Number) result[2]).intValue() : 0;
+        Integer valid = result[3] != null ? ((Number) result[3]).intValue() : 0;
+        LocalDateTime lastCheckIn = (LocalDateTime) result[4];
+
+        return new EventAttendanceSummaryDTO(eventId, total, used, valid, lastCheckIn);
+    // S4-F5: Filter Tickets by Metadata
+    public List<Ticket> filterTicketsByMetadata(String key, String operator, String value) {
+        if (!operator.equals("eq") && !operator.equals("gt") && !operator.equals("lt")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid operator. Allowed: eq, gt, lt");
+        }
+
+        return switch (operator) {
+            case "eq" -> ticketRepository.findByMetadataKeyEqualsValue(key, value);
+            case "gt" -> ticketRepository.findByMetadataKeyGreaterThan(key, value);
+            case "lt" -> ticketRepository.findByMetadataKeyLessThan(key, value);
+            default -> List.of();
+        };
     }
 }
