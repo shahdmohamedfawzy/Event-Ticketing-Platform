@@ -1,5 +1,6 @@
 package com.team23.eventticketing.user.service;
 
+import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.repository.UserRepository;
 import org.springframework.http.HttpStatus;
@@ -7,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -83,5 +86,20 @@ public class UserService {
         }
 
         return userRepository.save(user);
+    public List<TopAttendeeDTO> getTopAttendees(LocalDateTime startDate, LocalDateTime endDate, int limit) {
+        if (startDate.isAfter(endDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
+        }
+        List<Object[]> rows = userRepository.findTopAttendeesBySpending(startDate, endDate, limit);
+        List<TopAttendeeDTO> result = new ArrayList<>();
+        for (Object[] row : rows) {
+            result.add(new TopAttendeeDTO(
+                    ((Number) row[0]).longValue(),
+                    (String) row[1],
+                    ((Number) row[2]).doubleValue(),
+                    ((Number) row[3]).longValue()
+            ));
+        }
+        return result;
     }
 }
