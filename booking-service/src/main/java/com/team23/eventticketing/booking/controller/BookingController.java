@@ -11,8 +11,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -53,5 +55,18 @@ public class BookingController {
     public ResponseEntity<Void> deleteBooking(@PathVariable Long id) {
         bookingService.deleteBooking(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<List<Booking>> searchBookings(
+        @RequestParam(required = false) String status,
+        @RequestParam LocalDate startDate,
+        @RequestParam LocalDate endDate) {
+
+        List<Booking> bookings = bookingService.searchByStatusAndDateRange(
+                status, startDate.atStartOfDay(), endDate.atTime(23, 59, 59));
+
+        return ResponseEntity.ok(bookings);
+
     }
 }
