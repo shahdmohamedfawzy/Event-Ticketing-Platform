@@ -63,8 +63,18 @@ public class TicketService {
         // Set booking ID and initial status
         ticket.setBookingId(bookingId);
         ticket.setStatus(com.team23.eventticketing.ticket.model.TicketStatus.VALID);
-        ticket.setIssuedAt(LocalDateTime.now());
+        // issuedAt will be set by @PrePersist hook
 
         return ticketRepository.save(ticket);
+    }
+
+    public List<Ticket> getTicketsInDateRange(LocalDateTime startDate, LocalDateTime endDate, String status) {
+        if (status == null || status.isEmpty()) {
+            return ticketRepository.findByIssuedAtBetweenOrderByIssuedAtAsc(startDate, endDate);
+        } else {
+            com.team23.eventticketing.ticket.model.TicketStatus ticketStatus = 
+                com.team23.eventticketing.ticket.model.TicketStatus.valueOf(status.toUpperCase());
+            return ticketRepository.findByIssuedAtBetweenAndStatusOrderByIssuedAtAsc(startDate, endDate, ticketStatus);
+        }
     }
 }
