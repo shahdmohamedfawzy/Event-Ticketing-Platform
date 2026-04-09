@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class UserService {
@@ -70,6 +71,21 @@ public class UserService {
         userRepository.deleteById(id);
     }
 
+    @Transactional
+    public User updateUserPreferences(Long id, Map<String, Object> newPreferences) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        if (newPreferences != null) {
+            Map<String, Object> currentPreferences = user.getPreferences();
+            if (currentPreferences == null) {
+                currentPreferences = new java.util.HashMap<>();
+            }
+            currentPreferences.putAll(newPreferences);
+            user.setPreferences(currentPreferences);
+        }
+
+        return userRepository.save(user);
     public List<TopAttendeeDTO> getTopAttendees(LocalDateTime startDate, LocalDateTime endDate, int limit) {
         if (startDate.isAfter(endDate)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
