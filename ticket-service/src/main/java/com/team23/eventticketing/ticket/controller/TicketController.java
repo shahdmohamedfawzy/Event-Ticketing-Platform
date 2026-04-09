@@ -2,6 +2,7 @@ package com.team23.eventticketing.ticket.controller;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,9 +16,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.team23.eventticketing.ticket.dto.BatchTicketRequest;
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
-import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
+import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
+import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.service.TicketService;
 
@@ -87,13 +90,31 @@ public class TicketController {
         return ResponseEntity.ok(ticket);
     }
 
-    // S4-F5: Filter Tickets by Metadata
-    @PostMapping("/metadata/search")
-    public ResponseEntity<List<Ticket>> filterTicketsByMetadata(
-            @RequestParam String key,
-            @RequestParam String operator,
-            @RequestParam String value) {
-        List<Ticket> tickets = ticketService.filterTicketsByMetadata(key, operator, value);
+    @GetMapping("/nearby")
+    public ResponseEntity<List<NearbyTicketDTO>> findNearbyTickets(
+            @RequestParam Double lat,
+            @RequestParam Double lon,
+            @RequestParam Double radiusKm) {
+        List<NearbyTicketDTO> result = ticketService.findNearbyTickets(lat, lon, radiusKm);
+        return ResponseEntity.ok(result);
+    }
+
+    @PostMapping("/batch")
+    public ResponseEntity<java.util.Map<String, Integer>> batchIssueTickets(@RequestBody BatchTicketRequest request) {
+        int count = ticketService.batchIssueTickets(request.getBookingId(), request.getTickets());
+        return ResponseEntity.status(HttpStatus.CREATED).body(java.util.Map.of("count", count));
+    }
+
+    @DeleteMapping("/purge")
+    public ResponseEntity<Map<String, Long>> purgeExpiredTickets(@RequestParam int olderThanDays) {
+        long deletedCount = ticketService.purgeExpiredTickets(olderThanDays);
+        return ResponseEntity.ok(Map.of("deletedCount", deletedCount));
+    }
+
+    // S4-F9: Find Unused Tickets for Upcoming Events
+    @GetMapping("/unused-upcoming")
+    public ResponseEntity<List<UnusedTicketDTO>> findUnusedTicketsForUpcomingEvents() {
+        List<UnusedTicketDTO> tickets = ticketService.findUnusedTicketsForUpcomingEvents();
         return ResponseEntity.ok(tickets);
     }
 
@@ -104,10 +125,13 @@ public class TicketController {
         return ResponseEntity.ok(summary);
     }
 
-    // S4-F9: Find Unused Tickets for Upcoming Events
-    @GetMapping("/unused-upcoming")
-    public ResponseEntity<List<UnusedTicketDTO>> findUnusedTicketsForUpcomingEvents() {
-        List<UnusedTicketDTO> tickets = ticketService.findUnusedTicketsForUpcomingEvents();
+    // S4-F5: Filter Tickets by Metadata
+    @GetMapping("/metadata/search")
+    public ResponseEntity<List<Ticket>> filterTicketsByMetadata(
+            @RequestParam String key,
+            @RequestParam String operator,
+            @RequestParam String value) {
+        List<Ticket> tickets = ticketService.filterTicketsByMetadata(key, operator, value);
         return ResponseEntity.ok(tickets);
     }
 }

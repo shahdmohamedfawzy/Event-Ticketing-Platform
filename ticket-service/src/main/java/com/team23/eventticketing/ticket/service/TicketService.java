@@ -1,14 +1,24 @@
 package com.team23.eventticketing.ticket.service;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
+import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
+import com.team23.eventticketing.ticket.model.TicketStatus;
 import com.team23.eventticketing.ticket.repository.TicketRepository;
 
 @Service
@@ -78,6 +88,14 @@ public class TicketService {
         }
     }
 
+    @Transactional
+    public long purgeExpiredTickets(int olderThanDays) {
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(olderThanDays);
+        long count = ticketRepository.countExpiredOrCancelledBefore(cutoff);
+        ticketRepository.deleteExpiredOrCancelledBefore(cutoff);
+        return count;
+    }
+
     public Ticket getLatestTicketForBooking(Long bookingId) {
         // Verify booking exists using native SQL query
         if (ticketRepository.existsBookingById(bookingId) == null) {
@@ -87,6 +105,90 @@ public class TicketService {
         // Find and return the latest ticket for this booking
         return ticketRepository.findFirstByBookingIdOrderByIssuedAtDesc(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for booking: " + bookingId));
+    }
+
+    public List<NearbyTicketDTO> findNearbyTickets(Double lat, Double lon, Double radiusKm) {
+        List<Object[]> rows = ticketRepository.findNearbyTickets(lat, lon, radiusKm);
+        List<NearbyTicketDTO> result = new ArrayList<>();
+        for (Object[] row : rows) {
+            NearbyTicketDTO dto = new NearbyTicketDTO();
+            dto.setTicketId(((Number) row[0]).longValue());
+            dto.setAttendeeName((String) row[1]);
+            dto.setBookingId(((Number) row[2]).longValue());
+            dto.setEventName((String) row[3]);
+            dto.setEventLat(row[4] != null ? ((Number) row[4]).doubleValue() : null);
+            dto.setEventLon(row[5] != null ? ((Number) row[5]).doubleValue() : null);
+            dto.setDistanceKm(row[6] != null ? ((Number) row[6]).doubleValue() : null);
+            result.add(dto);
+        }
+        return result;
+    }
+
+    @Transactional
+    public int batchIssueTickets(Long bookingId, List<CreateTicketRequest> ticketRequests) {
+        if (ticketRepository.existsBookingById(bookingId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        }
+
+        List<String> codes = ticketRequests.stream()
+                .map(CreateTicketRequest::getTicketCode)
+                .collect(Collectors.toList());
+        Set<String> uniqueCodes = new HashSet<>(codes);
+        if (uniqueCodes.size() != codes.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate ticket codes found in batch");
+        }
+
+        List<Ticket> tickets = ticketRequests.stream().map(req -> {
+            Ticket t = new Ticket();
+            t.setBookingId(bookingId);
+            t.setAttendeeName(req.getAttendeeName());
+            t.setTicketCode(req.getTicketCode());
+            t.setStatus(TicketStatus.VALID);
+            t.setMetadata(req.getMetadata());
+            return t;
+        }).collect(Collectors.toList());
+
+        ticketRepository.saveAll(tickets);
+        return tickets.size();
+    }
+
+    // S4-F9: Find Unused Tickets for Upcoming Events
+    public List<UnusedTicketDTO> findUnusedTicketsForUpcomingEvents() {
+        Object[] results = ticketRepository.findUnusedTicketsForUpcomingEvents();
+        List<UnusedTicketDTO> tickets = new ArrayList<>();
+
+        if (results != null && results.length > 0) {
+            for (Object result : results) {
+                Object[] row = (Object[]) result;
+                UnusedTicketDTO dto = new UnusedTicketDTO(
+                        ((Number) row[0]).longValue(),
+                        (String) row[1],
+                        (String) row[2],
+                        ((Number) row[3]).longValue(),
+                        (String) row[4],
+                        (LocalDateTime) row[5]
+                );
+                tickets.add(dto);
+            }
+        }
+
+        return tickets;
+    }
+
+    // S4-F8: Event Attendance Summary
+    public EventAttendanceSummaryDTO getEventAttendanceSummary(Long eventId) {
+        Object[] result = ticketRepository.getEventAttendanceSummary(eventId);
+
+        if (result == null || result.length == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for event: " + eventId);
+        }
+
+        Integer total = ((Number) result[1]).intValue();
+        Integer used = result[2] != null ? ((Number) result[2]).intValue() : 0;
+        Integer valid = result[3] != null ? ((Number) result[3]).intValue() : 0;
+        LocalDateTime lastCheckIn = (LocalDateTime) result[4];
+
+        return new EventAttendanceSummaryDTO(eventId, total, used, valid, lastCheckIn);
     }
 
     // S4-F5: Filter Tickets by Metadata
