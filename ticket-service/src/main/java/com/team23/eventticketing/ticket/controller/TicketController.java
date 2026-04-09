@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.team23.eventticketing.ticket.dto.BatchTicketRequest;
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.service.TicketService;
@@ -83,5 +84,11 @@ public class TicketController {
     public ResponseEntity<Ticket> getLatestTicketForBooking(@PathVariable Long bookingId) {
         Ticket ticket = ticketService.getLatestTicketForBooking(bookingId);
         return ResponseEntity.ok(ticket);
+    }
+
+    @PostMapping("/batch")
+    public ResponseEntity<java.util.Map<String, Integer>> batchIssueTickets(@RequestBody BatchTicketRequest request) {
+        int count = ticketService.batchIssueTickets(request.getBookingId(), request.getTickets());
+        return ResponseEntity.status(HttpStatus.CREATED).body(java.util.Map.of("count", count));
     }
 }
