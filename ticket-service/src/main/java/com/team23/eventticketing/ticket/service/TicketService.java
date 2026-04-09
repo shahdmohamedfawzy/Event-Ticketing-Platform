@@ -77,4 +77,15 @@ public class TicketService {
             return ticketRepository.findByIssuedAtBetweenAndStatusOrderByIssuedAtAsc(startDate, endDate, ticketStatus);
         }
     }
+
+    public Ticket getLatestTicketForBooking(Long bookingId) {
+        // Verify booking exists using native SQL query
+        if (ticketRepository.existsBookingById(bookingId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        }
+
+        // Find and return the latest ticket for this booking
+        return ticketRepository.findFirstByBookingIdOrderByIssuedAtDesc(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for booking: " + bookingId));
+    }
 }
