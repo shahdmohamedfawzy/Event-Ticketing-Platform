@@ -2,6 +2,7 @@ package com.team23.eventticketing.ticket.controller;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -83,5 +84,11 @@ public class TicketController {
     public ResponseEntity<Ticket> getLatestTicketForBooking(@PathVariable Long bookingId) {
         Ticket ticket = ticketService.getLatestTicketForBooking(bookingId);
         return ResponseEntity.ok(ticket);
+    }
+
+    @DeleteMapping("/purge")
+    public ResponseEntity<Map<String, Long>> purgeExpiredTickets(@RequestParam int olderThanDays) {
+        long deletedCount = ticketService.purgeExpiredTickets(olderThanDays);
+        return ResponseEntity.ok(Map.of("deletedCount", deletedCount));
     }
 }
