@@ -78,4 +78,10 @@ public class TicketController {
         List<Ticket> tickets = ticketService.getTicketsInDateRange(startDate, endDate, status);
         return ResponseEntity.ok(tickets);
     }
+
+    @GetMapping("/booking/{bookingId}/latest")
+    public ResponseEntity<Ticket> getLatestTicketForBooking(@PathVariable Long bookingId) {
+        Ticket ticket = ticketService.getLatestTicketForBooking(bookingId);
+        return ResponseEntity.ok(ticket);
+    }
 }
