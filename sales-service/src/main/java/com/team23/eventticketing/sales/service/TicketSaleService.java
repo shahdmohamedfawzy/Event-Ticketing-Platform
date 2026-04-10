@@ -4,6 +4,7 @@ import com.team23.eventticketing.sales.dto.RevenueReportDTO;
 import com.team23.eventticketing.sales.dto.UserSaleSummaryDTO;
 import com.team23.eventticketing.sales.model.SaleStatus;
 
+import com.team23.eventticketing.sales.dto.SaleDetailsDTO;
 import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
@@ -67,6 +68,42 @@ public class TicketSaleService {
         ticketSaleRepository.deleteById(id);
     }
 
+    public SaleDetailsDTO getSaleDetails(Long saleId) {
+        TicketSale sale = ticketSaleRepository.findByIdWithPromotions(saleId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Ticket sale not found with id: " + saleId));
+
+        List<SaleDetailsDTO.AppliedPromotionDTO> appliedPromotions = sale.getSalePromotions()
+                .stream()
+                .map(sp -> {
+                    SaleDetailsDTO.AppliedPromotionDTO promo = new SaleDetailsDTO.AppliedPromotionDTO();
+                    promo.setPromotionCode(sp.getPromotion().getCode());
+                    promo.setDiscountType(sp.getPromotion().getDiscountType().name());
+                    promo.setDiscountApplied(sp.getDiscountApplied());
+                    promo.setAppliedAt(sp.getAppliedAt());
+                    return promo;
+                })
+                .toList();
+
+        double totalDiscount = appliedPromotions.stream()
+                .mapToDouble(SaleDetailsDTO.AppliedPromotionDTO::getDiscountApplied)
+                .sum();
+
+        SaleDetailsDTO dto = new SaleDetailsDTO();
+        dto.setSaleId(sale.getId());
+        dto.setBookingId(sale.getBookingId());
+        dto.setUserId(sale.getUserId());
+        dto.setOriginalAmount(sale.getAmount());
+        dto.setMethod(sale.getMethod());
+        dto.setStatus(sale.getStatus());
+        dto.setTransactionDetails(sale.getTransactionDetails());
+        dto.setAppliedPromotions(appliedPromotions);
+        dto.setTotalDiscount(totalDiscount);
+        dto.setFinalAmount(sale.getAmount() - totalDiscount);
+
+        return dto;
+    }
+}
     @Transactional
     public TicketSale processPayment(Long bookingId, ProcessPaymentRequest request) {
 

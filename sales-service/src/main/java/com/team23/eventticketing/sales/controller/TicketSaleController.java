@@ -1,4 +1,6 @@
 package com.team23.eventticketing.sales.controller;
+
+import com.team23.eventticketing.sales.dto.SaleDetailsDTO;
 import com.team23.eventticketing.sales.dto.ProcessPaymentRequest;
 import com.team23.eventticketing.sales.dto.RevenueReportDTO;
 import com.team23.eventticketing.sales.dto.UserSaleSummaryDTO;
@@ -61,6 +63,11 @@ public class TicketSaleController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/{saleId}/details")
+    public ResponseEntity<SaleDetailsDTO> getSaleDetails(@PathVariable Long saleId) {
+        return ResponseEntity.ok(ticketSaleService.getSaleDetails(saleId));
+    }
+}
     @PostMapping("/booking/{bookingId}")
     public ResponseEntity<TicketSale> processPayment(
             @PathVariable Long bookingId,
