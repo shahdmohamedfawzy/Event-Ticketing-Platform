@@ -18,6 +18,7 @@ public class UserService {
         this.userRepository = userRepository;
     }
 
+    // S1-F5 Filter Users by Preference service
     public List<User> searchUsersByPreference(String key, String value) {
 
         if (key == null || key.trim().isEmpty() || value == null || value.trim().isEmpty()) {
