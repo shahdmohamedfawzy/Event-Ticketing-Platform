@@ -50,6 +50,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             @Param("endDate") LocalDateTime endDate);
 
 
+    @Query(value = "SELECT * FROM bookings WHERE metadata ->> :key = :value", nativeQuery = true)
+    List<Booking> findByMetadataKeyValue(@Param("key") String key, @Param("value") String value);
+
     @Modifying
     @Transactional
     @Query(value = "UPDATE tickets SET status = 'CANCELLED' WHERE booking_id = :bookingId AND status = 'VALID'", nativeQuery = true)

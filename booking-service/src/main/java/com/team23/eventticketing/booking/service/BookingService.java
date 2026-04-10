@@ -232,6 +232,13 @@ public class BookingService {
 
         return bookingRepository.save(booking);
     }
+    public List<Booking> filterByMetadata(String key, String value) {
+        if (key == null || key.isBlank() || value == null || value.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key and value must not be blank");
+        }
+        return bookingRepository.findByMetadataKeyValue(key, value);
+    }
+
     public BookingDetailsDTO getBookingDetails(Long bookingId) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
