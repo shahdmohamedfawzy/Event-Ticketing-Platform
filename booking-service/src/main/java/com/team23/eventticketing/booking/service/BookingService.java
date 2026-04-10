@@ -7,10 +7,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+<<<<<<< HEAD
+import com.team23.eventticketing.booking.dto.BookingAnalyticsDTO;
+=======
 
+>>>>>>> origin/booking-service
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+
 
 @Service
 public class BookingService {
@@ -58,6 +63,21 @@ public class BookingService {
         bookingRepository.deleteById(id);
     }
 
+<<<<<<< HEAD
+    public BookingAnalyticsDTO getAnalytics(LocalDateTime startDate, LocalDateTime endDate) {
+        List<Object[]> results = bookingRepository.getAnalyticsData(startDate, endDate);
+        Object[] row = results.get(0);
+
+        long total = ((Number) row[0]).longValue();
+        long completed = ((Number) row[1]).longValue();
+        long cancelled = ((Number) row[2]).longValue();
+        double revenue = ((Number) row[3]).doubleValue();
+
+        double avg = completed > 0 ? revenue / completed : 0;
+        double rate = total > 0 ? (completed * 100.0) / total : 0;
+
+        return new BookingAnalyticsDTO(total, completed, cancelled, revenue, avg, rate);
+=======
     public List<Booking> searchByStatusAndDateRange(String status, LocalDateTime startDate, LocalDateTime endDate) {
         return bookingRepository.searchByStatusAndDateRange(status, startDate, endDate);
     }
@@ -86,5 +106,6 @@ public class BookingService {
         booking.setConfirmedAt(LocalDateTime.now());
 
         return bookingRepository.save(booking);
+>>>>>>> origin/booking-service
     }
 }

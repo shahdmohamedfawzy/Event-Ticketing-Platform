@@ -15,6 +15,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import com.team23.eventticketing.booking.dto.BookingAnalyticsDTO;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDateTime;
+import org.springframework.web.bind.annotation.RequestParam;
 import java.util.List;
 
 @RestController
@@ -57,7 +61,7 @@ public class BookingController {
         return ResponseEntity.noContent().build();
     }
 
-    
+
 
     @GetMapping("/search")
     public ResponseEntity<List<Booking>> searchBookings(
@@ -79,5 +83,12 @@ public class BookingController {
 
         Booking confirmed = bookingService.confirmBooking(bookingId, eventId);
         return ResponseEntity.ok(confirmed);
+    }
+
+    @GetMapping("/analytics")
+    public ResponseEntity<BookingAnalyticsDTO> getAnalytics(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate) {
+        return ResponseEntity.ok(bookingService.getAnalytics(startDate, endDate));
     }
 }
