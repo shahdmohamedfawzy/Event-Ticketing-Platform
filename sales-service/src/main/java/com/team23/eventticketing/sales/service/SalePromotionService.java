@@ -101,32 +101,35 @@ public class SalePromotionService {
                     HttpStatus.BAD_REQUEST, "Promotion already applied");
         }
 
+        // f) Calculate discount based on type
         double discount;
 
         if (promotion.getDiscountType() == DiscountType.PERCENTAGE) {
             discount = sale.getAmount() * promotion.getDiscountValue() / 100;
+
+            // cap percentage too (safe)
+            discount = Math.min(discount, sale.getAmount());
+
         } else {
-            discount = promotion.getDiscountValue();
+            discount = Math.min(promotion.getDiscountValue(), sale.getAmount());
         }
-
-// enforce cap
-        discount = Math.min(discount, sale.getAmount());
-
-// apply safely
-        sale.setAmount(Math.max(0, sale.getAmount() - discount));
-
         // g) Create SalePromotion join entity
         SalePromotion salePromotion = new SalePromotion();
         salePromotion.setTicketSale(sale);
-        salePromotion.setPromotion(promotion);   // ✅ set full object, not just ID
+        salePromotion.setPromotion(promotion);
         salePromotion.setDiscountApplied(discount);
 
         // h) Increment promotion currentUses
         promotion.setCurrentUses(promotion.getCurrentUses() + 1);
 
-        // i) Save everything
+        // i) Save all
         salePromotionRepository.save(salePromotion);
         promotionRepository.save(promotion);
-        return ticketSaleRepository.save(sale);
+        ticketSaleRepository.save(sale);
+
+// ✅ reload fresh with salePromotions included in response
+        return ticketSaleRepository.findByIdWithPromotions(saleId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Ticket sale not found"));
     }
 }
