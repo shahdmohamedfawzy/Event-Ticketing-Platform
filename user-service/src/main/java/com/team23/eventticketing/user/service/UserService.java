@@ -112,6 +112,10 @@ public class UserService {
     public User deactivateUser(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        long pendingCount = userRepository.countPendingBookingsByUserId(id);
+        if (pendingCount > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User has pending bookings");
+        }
         user.setStatus(UserStatus.DEACTIVATED);
         return userRepository.save(user);
     }

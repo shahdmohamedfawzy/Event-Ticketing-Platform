@@ -4,6 +4,9 @@ import com.team23.eventticketing.user.model.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDateTime;
+import java.util.List;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -12,6 +15,9 @@ import java.util.List;
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
 
+    @Query(value = "SELECT COUNT(*) FROM bookings WHERE user_id = :userId AND status = 'PENDING'",
+            nativeQuery = true)
+    long countPendingBookingsByUserId(@Param("userId") Long userId);
     @Query(value = "SELECT * FROM users WHERE jsonb_extract_path_text(preferences, :key) = :value", nativeQuery = true)
     List<User> findUsersByPreference(@Param("key") String key, @Param("value") String value);
 
