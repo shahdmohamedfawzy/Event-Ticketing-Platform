@@ -99,4 +99,17 @@ public class UserController {
         List<TopAttendeeDTO> result = userService.getTopAttendees(startDate, endDate, limit);
         return ResponseEntity.ok(result);
     }
+    @GetMapping("/preferences/category")
+    public ResponseEntity<?> getUsersByCategoryAndBookings(
+            @RequestParam String category,
+            @RequestParam int minBookings
+    ) {
+        try {
+            List<User> users = userService.getUsersByCategoryAndMinBookings(category, minBookings);
+            return ResponseEntity.ok(users);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
 }
