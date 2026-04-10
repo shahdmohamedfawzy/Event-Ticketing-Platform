@@ -102,6 +102,8 @@ public class SalePromotionService {
         }
 
         // f) Calculate discount based on type
+        double originalAmount = sale.getAmount();
+
         double discount;
         if (promotion.getDiscountType() == DiscountType.PERCENTAGE) {
             discount = sale.getAmount() * promotion.getDiscountValue() / 100;
@@ -111,7 +113,7 @@ public class SalePromotionService {
         }
         // Cap discount so it never exceeds sale amount
         discount = Math.min(discount, sale.getAmount());
-        sale.setAmount(sale.getAmount() - discount);
+        sale.setAmount(Math.max(0, sale.getAmount() - discount));
         // g) Create SalePromotion join entity
         SalePromotion salePromotion = new SalePromotion();
         salePromotion.setTicketSale(sale);
