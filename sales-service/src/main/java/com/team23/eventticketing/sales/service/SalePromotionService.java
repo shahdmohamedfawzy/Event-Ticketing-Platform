@@ -102,28 +102,30 @@ public class SalePromotionService {
         }
 
         // f) Calculate discount based on type
+        // f) Calculate discount based on type
         double discount;
 
         if (promotion.getDiscountType() == DiscountType.PERCENTAGE) {
             discount = sale.getAmount() * promotion.getDiscountValue() / 100;
-
-            // cap percentage too (safe)
             discount = Math.min(discount, sale.getAmount());
-
         } else {
-            // ✅ FIXED — DIRECTLY cap here
+            // FIXED: cap so sale amount never goes negative
             discount = Math.min(promotion.getDiscountValue(), sale.getAmount());
         }
-        // g) Create SalePromotion join entity
+
+// g) Create SalePromotion join entity
         SalePromotion salePromotion = new SalePromotion();
         salePromotion.setTicketSale(sale);
-        salePromotion.setPromotion(promotion);   // ✅ set full object, not just ID
+        salePromotion.setPromotion(promotion);
         salePromotion.setDiscountApplied(discount);
 
-        // h) Increment promotion currentUses
+// h) Increment promotion currentUses
         promotion.setCurrentUses(promotion.getCurrentUses() + 1);
 
-        // i) Save all
+// *** UPDATE the sale amount ***
+        sale.setAmount(sale.getAmount() - discount);
+
+// i) Save all
         salePromotionRepository.save(salePromotion);
         promotionRepository.save(promotion);
         ticketSaleRepository.save(sale);
