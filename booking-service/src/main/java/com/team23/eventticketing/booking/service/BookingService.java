@@ -7,11 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-<<<<<<< HEAD
 import com.team23.eventticketing.booking.dto.BookingAnalyticsDTO;
-=======
-
->>>>>>> origin/booking-service
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +59,7 @@ public class BookingService {
         bookingRepository.deleteById(id);
     }
 
-<<<<<<< HEAD
+
     public BookingAnalyticsDTO getAnalytics(LocalDateTime startDate, LocalDateTime endDate) {
         List<Object[]> results = bookingRepository.getAnalyticsData(startDate, endDate);
         Object[] row = results.get(0);
@@ -77,7 +73,8 @@ public class BookingService {
         double rate = total > 0 ? (completed * 100.0) / total : 0;
 
         return new BookingAnalyticsDTO(total, completed, cancelled, revenue, avg, rate);
-=======
+    }
+
     public List<Booking> searchByStatusAndDateRange(String status, LocalDateTime startDate, LocalDateTime endDate) {
         return bookingRepository.searchByStatusAndDateRange(status, startDate, endDate);
     }
@@ -106,6 +103,21 @@ public class BookingService {
         booking.setConfirmedAt(LocalDateTime.now());
 
         return bookingRepository.save(booking);
->>>>>>> origin/booking-service
+
     }
+
+        @Transactional
+        public void cancelBooking(Long id) {
+            Booking booking = bookingRepository.findById(id)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+            if (booking.getStatus() != BookingStatus.PENDING &&
+                    booking.getStatus() != BookingStatus.CONFIRMED) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Only PENDING or CONFIRMED bookings can be cancelled");
+            }
+
+            booking.setStatus(BookingStatus.CANCELLED);
+            bookingRepository.save(booking);
+        }
 }
