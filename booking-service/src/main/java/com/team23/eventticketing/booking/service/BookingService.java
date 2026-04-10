@@ -16,7 +16,10 @@ import java.util.Map;
 import com.team23.eventticketing.booking.dto.BookingItemRequest;
 import com.team23.eventticketing.booking.model.BookingItem;
 import com.team23.eventticketing.booking.model.BookingItemStatus;
-
+import com.team23.eventticketing.booking.dto.BookingDetailsDTO;
+import com.team23.eventticketing.booking.dto.BookingItemDTO;
+import java.util.Comparator;
+import java.util.stream.Collectors;
 
 @Service
 public class BookingService {
@@ -202,5 +205,27 @@ public class BookingService {
         }
 
         return bookingRepository.save(booking);
+    }
+    public BookingDetailsDTO getBookingDetails(Long bookingId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+        List<BookingItem> items = booking.getBookingItems()
+                .stream()
+                .sorted(Comparator.comparingInt(BookingItem::getEventOrder))
+                .collect(Collectors.toList());
+
+        long confirmedCount = items.stream()
+                .filter(i -> i.getStatus() == BookingItemStatus.CONFIRMED)
+                .count();
+
+        List<BookingItemDTO> itemDTOs = items.stream()
+                .map(i -> new BookingItemDTO(i.getId(), i.getEventOrder(), i.getSessionTitle(),
+                        i.getQuantity(), i.getUnitPrice(), i.getStatus().name(), i.getMetadata()))
+                .collect(Collectors.toList());
+
+        return new BookingDetailsDTO(booking.getId(), booking.getUserId(), booking.getEventId(),
+                booking.getStatus().name(), booking.getTotalAmount(), booking.getMetadata(),
+                itemDTOs, itemDTOs.size(), confirmedCount);
     }
 }
