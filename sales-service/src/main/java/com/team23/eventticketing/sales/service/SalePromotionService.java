@@ -101,34 +101,34 @@ public class SalePromotionService {
                     HttpStatus.BAD_REQUEST, "Promotion already applied");
         }
 
-        // f) Calculate discount based on type
-        // f) Calculate discount based on type
-        double discount;
+        // f) Calculate discount
+                double discount;
 
-        if (promotion.getDiscountType() == DiscountType.PERCENTAGE) {
-            discount = sale.getAmount() * promotion.getDiscountValue() / 100;
-            discount = Math.min(discount, sale.getAmount());
-        } else {
-            // FIXED: cap so sale amount never goes negative
-            discount = Math.min(promotion.getDiscountValue(), sale.getAmount());
-        }
+                if (promotion.getDiscountType() == DiscountType.PERCENTAGE) {
+                    discount = sale.getAmount() * promotion.getDiscountValue() / 100;
+                } else {
+                    discount = promotion.getDiscountValue();
+                }
 
-// g) Create SalePromotion join entity
-        SalePromotion salePromotion = new SalePromotion();
-        salePromotion.setTicketSale(sale);
-        salePromotion.setPromotion(promotion);
-        salePromotion.setDiscountApplied(discount);
+        // ✅ CRITICAL: cap discount to sale amount
+                discount = Math.min(discount, sale.getAmount());
 
-// h) Increment promotion currentUses
-        promotion.setCurrentUses(promotion.getCurrentUses() + 1);
+        // ✅ CRITICAL: apply discount to sale
+                sale.setAmount(sale.getAmount() - discount);
 
-// *** UPDATE the sale amount ***
-        sale.setAmount(sale.getAmount() - discount);
+        // g) Create SalePromotion
+                SalePromotion salePromotion = new SalePromotion();
+                salePromotion.setTicketSale(sale);
+                salePromotion.setPromotion(promotion);
+                salePromotion.setDiscountApplied(discount);
 
-// i) Save all
-        salePromotionRepository.save(salePromotion);
-        promotionRepository.save(promotion);
-        ticketSaleRepository.save(sale);
+        // h) Increment usage
+                promotion.setCurrentUses(promotion.getCurrentUses() + 1);
+
+        // i) Save
+                salePromotionRepository.save(salePromotion);
+                promotionRepository.save(promotion);
+                ticketSaleRepository.save(sale);
 
 // ✅ reload fresh with salePromotions included in response
         return ticketSaleRepository.findByIdWithPromotions(saleId)
