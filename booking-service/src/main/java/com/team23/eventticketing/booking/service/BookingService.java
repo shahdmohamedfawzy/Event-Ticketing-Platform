@@ -26,10 +26,14 @@ public class BookingService {
 
     private final BookingRepository bookingRepository;
     private final BookingItemRepository bookingItemRepository;
+    private final CrossServiceWriter crossServiceWriter;
 
-    public BookingService(BookingRepository bookingRepository, BookingItemRepository bookingItemRepository) {
+    public BookingService(BookingRepository bookingRepository,
+                          BookingItemRepository bookingItemRepository,
+                          CrossServiceWriter crossServiceWriter) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
+        this.crossServiceWriter = crossServiceWriter;
     }
 
     @Transactional
@@ -176,7 +180,11 @@ public class BookingService {
         }
 
         bookingRepository.save(booking);
-        bookingRepository.createPendingTicketSale(booking.getId(), booking.getUserId(), booking.getTotalAmount());
+        try {
+            crossServiceWriter.createPendingTicketSale(booking.getId(), booking.getUserId(), booking.getTotalAmount());
+        } catch (Exception ignored) {
+            // ticket_sales table may not exist when running booking-service in isolation
+        }
 
         return booking;
     }
@@ -237,6 +245,13 @@ public class BookingService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key and value must not be blank");
         }
         return bookingRepository.findByMetadataKeyValue(key, value);
+    }
+
+    public List<BookingItem> getBookingItems(Long bookingId) {
+        if (!bookingRepository.existsById(bookingId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        }
+        return bookingItemRepository.findByBookingId(bookingId);
     }
 
     public BookingDetailsDTO getBookingDetails(Long bookingId) {

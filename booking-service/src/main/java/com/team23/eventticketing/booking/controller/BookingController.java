@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import com.team23.eventticketing.booking.dto.BookingItemRequest;
 import com.team23.eventticketing.booking.dto.BookingDetailsDTO;
+import com.team23.eventticketing.booking.model.BookingItem;
 
 @RestController
 @RequestMapping("/api/bookings")
@@ -119,6 +120,11 @@ public class BookingController {
             @PathVariable Long bookingId,
             @RequestBody List<BookingItemRequest> items) {
         return ResponseEntity.ok(bookingService.addItemsToBooking(bookingId, items));
+    }
+
+    @GetMapping("/{bookingId}/items")
+    public ResponseEntity<List<BookingItem>> getBookingItems(@PathVariable Long bookingId) {
+        return ResponseEntity.ok(bookingService.getBookingItems(bookingId));
     }
     @GetMapping("/metadata/search")
     public ResponseEntity<List<Booking>> filterByMetadata(
