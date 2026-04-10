@@ -77,6 +77,15 @@ public class EventController {
         return ResponseEntity.noContent().build();
     }
 
+    // ADDED FOR S2-F5: Filter Events by Detail Attribute (JSONB)
+    @GetMapping("/details/search")
+    public ResponseEntity<List<Event>> searchEventsByDetails(
+            @RequestParam String key,
+            @RequestParam String value,
+            @RequestParam(required = false) String status) {
+        List<Event> events = eventService.searchEventsByDetails(key, value, status);
+        return ResponseEntity.ok(events);
+}
     // ADDED FOR S2-F4: Update Event Status
     @PutMapping("/{id}/status")
     public ResponseEntity<Void> updateEventStatus(@PathVariable Long id, @RequestBody Map<String, String> requestBody) {

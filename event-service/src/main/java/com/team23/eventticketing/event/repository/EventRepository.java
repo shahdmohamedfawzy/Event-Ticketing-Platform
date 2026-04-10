@@ -58,7 +58,14 @@ List<Event> searchEvents(@Param("category") EventCategory category,
                          @Param("eventDate") LocalDateTime eventDate,
                          @Param("details") String details);
 
-<<<<<<< feat/event/S2-F4/55-21769
+    // ADDED FOR S2-F5: Search events by JSONB details key-value pair and optional status
+    @Query(value = "SELECT * FROM events e WHERE " +
+            "e.details->>:#{#key} = :value AND " +
+            "(:status IS NULL OR e.status = cast(:status as varchar))",
+            nativeQuery = true)
+    List<Event> searchByDetailsKeyValueAndStatus(@Param("key") String key,
+                                                 @Param("value") String value,
+                                                 @Param("status") String status);
     // ADDED FOR S2-F4: Check for active bookings before cancelling event
     @Query(value = "SELECT COUNT(*) FROM bookings b WHERE b.event_id = :eventId AND b.status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')", nativeQuery = true)
     long countActiveBookingsByEventId(@Param("eventId") Long eventId);
@@ -68,7 +75,6 @@ List<Event> searchEvents(@Param("category") EventCategory category,
     @Transactional
     @Query(value = "UPDATE events SET status = cast(:status as varchar) WHERE id = :id", nativeQuery = true)
     void updateStatusOnly(@Param("id") Long id, @Param("status") String status);
-=======
     @Query(value = "SELECT COUNT(b.id), COALESCE(SUM(b.total_amount), 0), COALESCE(AVG(b.total_amount), 0) " +
             "FROM bookings b " +
             "WHERE b.event_id = :eventId " +
@@ -94,5 +100,4 @@ List<Event> searchEvents(@Param("category") EventCategory category,
     void updateRating(@Param("id") Long id,
                       @Param("rating") Double rating,
                       @Param("totalRatings") Integer totalRatings);
->>>>>>> event-service
 }
