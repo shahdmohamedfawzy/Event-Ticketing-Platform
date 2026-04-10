@@ -55,6 +55,7 @@ public class UserController {
         return ResponseEntity.noContent().build();
     }
 
+    //PUT request for S1-F7 Set Default Favorite Venue
     @PutMapping("/{userId}/venues/{venueId}/default")
     public ResponseEntity<User> setDefaultFavoriteVenue(
             @PathVariable Long userId,
