@@ -60,12 +60,13 @@ public class TicketSaleController {
         ticketSaleService.delete(id);
         return ResponseEntity.noContent().build();
     }
+
     @PutMapping("/{id}/retry")
     public ResponseEntity<TicketSale> retry(@PathVariable Long id) {
         TicketSale result = ticketSaleService.retryFailedSale(id);
         return ResponseEntity.ok(result);
     }
-}
+
     @GetMapping("/search")
     public ResponseEntity<List<TicketSale>> filterSales(
             @RequestParam(required = false) SaleStatus status,
