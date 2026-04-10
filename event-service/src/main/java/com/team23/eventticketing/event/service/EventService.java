@@ -11,6 +11,9 @@ import com.team23.eventticketing.event.repository.BookingRepository;
 import com.team23.eventticketing.event.dto.RateEventRequest;
 import com.team23.eventticketing.event.model.BookingRef;
 import com.team23.eventticketing.event.model.Event;
+<<<<<<< feat/event/S2-F4/55-21769
+import com.team23.eventticketing.event.model.EventStatus;
+=======
 import com.team23.eventticketing.event.model.EventSession;
 import com.team23.eventticketing.event.model.UserRef;
 import com.team23.eventticketing.event.repository.BookingRepository;
@@ -20,6 +23,7 @@ import com.team23.eventticketing.event.model.BookingRef;
 import com.team23.eventticketing.event.model.EventSession;
 import com.team23.eventticketing.event.model.UserRef;
 import com.team23.eventticketing.event.repository.BookingRepository;
+>>>>>>> event-service
 import com.team23.eventticketing.event.repository.EventRepository;
 import com.team23.eventticketing.event.repository.EventSessionRepository;
 import com.team23.eventticketing.event.repository.UserRefRepository;
@@ -57,6 +61,8 @@ public class EventService {
     @Autowired
     private EventRepository eventRepository;
 
+<<<<<<< feat/event/S2-F4/55-21769
+=======
     @Autowired
     private BookingRepository bookingRepository;
 
@@ -69,6 +75,7 @@ public class EventService {
     @PersistenceContext
     private EntityManager entityManager;
 
+>>>>>>> event-service
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private String toJson(Map<String, Object> map) {
@@ -130,6 +137,33 @@ public class EventService {
         eventRepository.delete(event);
     }
 
+<<<<<<< feat/event/S2-F4/55-21769
+    // ADDED FOR S2-F4: Update event status with cancellation validation
+    @Transactional
+    public void updateEventStatus(Long id, String status) {
+        // Find event or throw 404
+        Event event = eventRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found with id: " + id));
+
+        // Validate status
+        EventStatus newStatus;
+        try {
+            newStatus = EventStatus.valueOf(status.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status. Valid values: UPCOMING, ONGOING, COMPLETED, CANCELLED");
+        }
+
+        // If changing to CANCELLED, check for active bookings
+        if (newStatus == EventStatus.CANCELLED) {
+            long activeBookingsCount = eventRepository.countActiveBookingsByEventId(id);
+            if (activeBookingsCount > 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot cancel event: There are active bookings for this event");
+            }
+        }
+
+        // Update only the status using native query (avoid JSONB issues)
+        eventRepository.updateStatusOnly(id, newStatus.toString());
+=======
        public List<Event> searchEvents(EventCategory category, LocalDate startDate, LocalDate endDate) {
     LocalDateTime start = startDate != null ? startDate.atStartOfDay() : null;
     LocalDateTime end = endDate != null ? endDate.atTime(LocalTime.MAX) : null;
@@ -295,5 +329,6 @@ public Event updateEventDetails(Long id, Map<String, Object> detailsUpdate) {
                 / newTotalRatings;
 
         eventRepository.updateRating(eventId, newRating, newTotalRatings);
+>>>>>>> event-service
     }
 }

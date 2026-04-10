@@ -9,6 +9,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import com.team23.eventticketing.event.dto.EventRevenueDTO;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -76,6 +77,15 @@ public class EventController {
         return ResponseEntity.noContent().build();
     }
 
+    // ADDED FOR S2-F4: Update Event Status
+    @PutMapping("/{id}/status")
+    public ResponseEntity<Void> updateEventStatus(@PathVariable Long id, @RequestBody Map<String, String> requestBody) {
+        String status = requestBody.get("status");
+        if (status == null || status.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status is required in request body");
+        }
+        eventService.updateEventStatus(id, status);
+}
 
     //feature 1
     @GetMapping("/search")
