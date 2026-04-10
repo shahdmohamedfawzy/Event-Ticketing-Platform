@@ -10,7 +10,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
-
     List<TicketSale> findByStatusAndCreatedAtBetween(
             SaleStatus status,
             LocalDateTime start,

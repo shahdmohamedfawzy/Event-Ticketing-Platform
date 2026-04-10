@@ -1,5 +1,4 @@
 package com.team23.eventticketing.sales.service;
-
 import com.team23.eventticketing.sales.dto.RevenueReportDTO;
 import com.team23.eventticketing.sales.dto.UserSaleSummaryDTO;
 import com.team23.eventticketing.sales.model.SaleStatus;
@@ -9,7 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
+import java.util.HashMap;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -61,7 +60,34 @@ public class TicketSaleService {
         }
         ticketSaleRepository.deleteById(id);
     }
+    @Transactional
+    public TicketSale retryFailedSale(Long id) {
 
+        TicketSale sale = ticketSaleRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!"FAILED".equals(sale.getStatus().name())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only FAILED sales can be retried");
+        }
+        sale.setStatus(SaleStatus.COMPLETED);
+        Map<String, Object> details = sale.getTransactionDetails();
+        if (details == null) {
+            details = new HashMap<>();
+        }
+
+        int retryAttempt = 0;
+        if (details.get("retryAttempt") != null) {
+            retryAttempt = (int) details.get("retryAttempt");
+        }
+        details.put("retryAttempt", retryAttempt + 1);
+
+        details.put("gatewayResponse", "approved");
+
+        sale.setTransactionDetails(details);
+
+        return ticketSaleRepository.save(sale);
+    }
+}
     public List<TicketSale> search(SaleStatus status, LocalDateTime start, LocalDateTime end) {
         if (status != null && start != null && end != null) {
             return ticketSaleRepository.findByStatusAndCreatedAtBetween(status, start, end);
