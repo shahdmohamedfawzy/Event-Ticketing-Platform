@@ -1,13 +1,11 @@
 package com.team23.eventticketing.ticket.service;
 
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
-
-import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -15,8 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
-import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
+import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
+import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.model.TicketStatus;
 import com.team23.eventticketing.ticket.repository.TicketRepository;
@@ -49,13 +48,37 @@ public class TicketService {
         Ticket existing = ticketRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found with id: " + id));
 
-        existing.setBookingId(ticket.getBookingId());
-        existing.setAttendeeName(ticket.getAttendeeName());
-        existing.setTicketCode(ticket.getTicketCode());
-        existing.setStatus(ticket.getStatus());
-        existing.setMetadata(ticket.getMetadata());
+        // Validate unique constraint on ticketCode - only check if code is being changed
+        String newCode = ticket.getTicketCode();
+        String existingCode = existing.getTicketCode();
+        if (newCode != null && !newCode.equals(existingCode)) {
+            boolean codeExists = ticketRepository.existsByTicketCode(newCode);
+            if (codeExists) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Ticket code already exists: " + newCode);
+            }
+        }
 
-        return ticketRepository.save(existing);
+        if (ticket.getBookingId() != null) {
+            existing.setBookingId(ticket.getBookingId());
+        }
+        if (ticket.getAttendeeName() != null) {
+            existing.setAttendeeName(ticket.getAttendeeName());
+        }
+        if (newCode != null) {
+            existing.setTicketCode(newCode);
+        }
+        if (ticket.getStatus() != null) {
+            existing.setStatus(ticket.getStatus());
+        }
+        if (ticket.getMetadata() != null) {
+            existing.setMetadata(ticket.getMetadata());
+        }
+
+        try {
+            return ticketRepository.save(existing);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Update failed: " + e.getMessage());
+        }
     }
 
     @Transactional
@@ -82,9 +105,13 @@ public class TicketService {
         if (status == null || status.isEmpty()) {
             return ticketRepository.findByIssuedAtBetweenOrderByIssuedAtAsc(startDate, endDate);
         } else {
-            com.team23.eventticketing.ticket.model.TicketStatus ticketStatus = 
-                com.team23.eventticketing.ticket.model.TicketStatus.valueOf(status.toUpperCase());
-            return ticketRepository.findByIssuedAtBetweenAndStatusOrderByIssuedAtAsc(startDate, endDate, ticketStatus);
+            try {
+                com.team23.eventticketing.ticket.model.TicketStatus ticketStatus = 
+                    com.team23.eventticketing.ticket.model.TicketStatus.valueOf(status.toUpperCase());
+                return ticketRepository.findByIssuedAtBetweenAndStatusOrderByIssuedAtAsc(startDate, endDate, ticketStatus);
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status value: " + status);
+            }
         }
     }
 

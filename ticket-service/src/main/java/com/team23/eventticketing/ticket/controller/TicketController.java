@@ -1,6 +1,8 @@
 package com.team23.eventticketing.ticket.controller;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 
@@ -18,9 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.team23.eventticketing.ticket.dto.BatchTicketRequest;
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
-import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.service.TicketService;
 
@@ -77,10 +79,34 @@ public class TicketController {
 
     @GetMapping("/history")
     public ResponseEntity<List<Ticket>> getTicketsInDateRange(
-            @RequestParam LocalDateTime startDate,
-            @RequestParam LocalDateTime endDate,
+            @RequestParam String startDate,
+            @RequestParam String endDate,
             @RequestParam(required = false) String status) {
-        List<Ticket> tickets = ticketService.getTicketsInDateRange(startDate, endDate, status);
+        LocalDateTime start, end;
+        try {
+            // Try parsing with ISO_LOCAL_DATE_TIME first (e.g., 2026-01-01T10:00:00)
+            start = LocalDateTime.parse(startDate, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            end = LocalDateTime.parse(endDate, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+        } catch (Exception e1) {
+            try {
+                // Fall back to ISO_DATE_TIME (with timezone)
+                start = LocalDateTime.parse(startDate, DateTimeFormatter.ISO_DATE_TIME);
+                end = LocalDateTime.parse(endDate, DateTimeFormatter.ISO_DATE_TIME);
+            } catch (Exception e2) {
+                try {
+                    // Try date-only format (e.g., 2026-01-01)
+                    LocalDate startDate2 = LocalDate.parse(startDate);
+                    LocalDate endDate2 = LocalDate.parse(endDate);
+                    start = startDate2.atStartOfDay();
+                    end = endDate2.atTime(23, 59, 59);
+                } catch (Exception e3) {
+                    // Final fallback to default parser
+                    start = LocalDateTime.parse(startDate);
+                    end = LocalDateTime.parse(endDate);
+                }
+            }
+        }
+        List<Ticket> tickets = ticketService.getTicketsInDateRange(start, end, status);
         return ResponseEntity.ok(tickets);
     }
 

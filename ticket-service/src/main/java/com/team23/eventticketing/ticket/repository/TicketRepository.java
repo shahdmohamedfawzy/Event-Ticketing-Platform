@@ -84,4 +84,6 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     @Query(value = "SELECT * FROM tickets WHERE CAST(metadata ->> :key AS NUMERIC) < CAST(:value AS NUMERIC)", nativeQuery = true)
     List<Ticket> findByMetadataKeyLessThan(@Param("key") String key, @Param("value") String value);
+
+    boolean existsByTicketCode(String ticketCode);
 }
