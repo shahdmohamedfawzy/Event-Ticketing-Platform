@@ -60,7 +60,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     @Modifying
     @Transactional
-    @Query(value = "INSERT INTO ticket_sales (booking_id, user_id, amount, method, status, transaction_details, created_at) " +
-            "VALUES (:bookingId, :userId, :amount, 'CREDIT_CARD', 'PENDING', '{}'::jsonb, NOW())", nativeQuery = true)
+    @Query(value = "INSERT INTO ticket_sales (booking_id, user_id, amount, method, status, created_at) " +
+            "VALUES (:bookingId, :userId, :amount, 'CREDIT_CARD', 'PENDING', NOW())", nativeQuery = true)
     void createPendingTicketSale(@Param("bookingId") Long bookingId, @Param("userId") Long userId, @Param("amount") Double amount);
 }

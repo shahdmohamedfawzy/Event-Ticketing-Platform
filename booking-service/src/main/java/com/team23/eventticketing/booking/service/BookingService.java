@@ -26,14 +26,12 @@ public class BookingService {
 
     private final BookingRepository bookingRepository;
     private final BookingItemRepository bookingItemRepository;
-    private final CrossServiceWriter crossServiceWriter;
 
     public BookingService(BookingRepository bookingRepository,
-                          BookingItemRepository bookingItemRepository,
-                          CrossServiceWriter crossServiceWriter) {
+                          BookingItemRepository bookingItemRepository
+                          ) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
-        this.crossServiceWriter = crossServiceWriter;
     }
 
     @Transactional
@@ -180,11 +178,9 @@ public class BookingService {
         }
 
         bookingRepository.save(booking);
-        try {
-            crossServiceWriter.createPendingTicketSale(booking.getId(), booking.getUserId(), booking.getTotalAmount());
-        } catch (Exception ignored) {
-            // ticket_sales table may not exist when running booking-service in isolation
-        }
+        
+        bookingRepository.createPendingTicketSale(booking.getId(), booking.getUserId(), booking.getTotalAmount());
+        
 
         return booking;
     }
