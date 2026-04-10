@@ -1,5 +1,6 @@
 package com.team23.eventticketing.booking.service;
 
+import com.team23.eventticketing.booking.dto.BookingCostEstimateDTO;
 import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingStatus;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
@@ -83,6 +84,45 @@ public class BookingService {
 
     public List<Booking> searchByStatusAndDateRange(String status, LocalDateTime startDate, LocalDateTime endDate) {
         return bookingRepository.searchByStatusAndDateRange(status, startDate, endDate);
+    }
+
+    public BookingCostEstimateDTO getBookingCostEstimate(Long eventId, Integer ticketCount, String ticketTier) {
+        Double avgCapacity = bookingRepository.findAverageSessionCapacityByEventId(eventId);
+        if (avgCapacity == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No sessions found for event: " + eventId);
+        }
+
+        double basePrice = avgCapacity / 10.0;
+        double tierMultiplier;
+
+        if (ticketTier.equalsIgnoreCase("VIP")){
+            tierMultiplier = 2.5;
+        }
+        else {
+            tierMultiplier = 1.0;
+        }
+
+        double ticketCost = basePrice * tierMultiplier * ticketCount;
+        double serviceFee = ticketCost * 0.15;
+
+        Long activeCount = bookingRepository.countActiveBookingsByEventId(eventId);
+        double demandMultiplier;
+        if (activeCount > 200) {
+
+            demandMultiplier = 1.5;
+
+        } else if (activeCount > 50) {
+
+            demandMultiplier = 1.25;
+            
+        } else {
+            demandMultiplier = 1.0;
+            
+        }
+
+        double estimatedTotal = (ticketCost + serviceFee) * demandMultiplier;
+
+        return new BookingCostEstimateDTO(ticketCost, serviceFee, estimatedTotal, demandMultiplier);
     }
 
     @Transactional

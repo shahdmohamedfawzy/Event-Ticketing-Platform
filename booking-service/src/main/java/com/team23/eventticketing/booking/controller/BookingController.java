@@ -1,5 +1,6 @@
 package com.team23.eventticketing.booking.controller;
 
+import com.team23.eventticketing.booking.dto.BookingCostEstimateDTO;
 import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.service.BookingService;
 import org.springframework.http.HttpStatus;
@@ -18,6 +19,7 @@ import com.team23.eventticketing.booking.dto.BookingAnalyticsDTO;
 import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import com.team23.eventticketing.booking.dto.BookingItemRequest;
 
 
@@ -74,6 +76,16 @@ public class BookingController {
 
         return ResponseEntity.ok(bookings);
 
+    }
+
+    @PostMapping("/estimate")
+    public ResponseEntity<BookingCostEstimateDTO> getBookingCostEstimate(@RequestBody Map<String, Object> request) {
+        Long eventId = ((Number) request.get("eventId")).longValue();
+        Integer ticketCount = ((Number) request.get("ticketCount")).intValue();
+        String ticketTier = (String) request.get("ticketTier");
+
+        BookingCostEstimateDTO estimate = bookingService.getBookingCostEstimate(eventId, ticketCount, ticketTier);
+        return ResponseEntity.ok(estimate);
     }
 
     @PutMapping("/{bookingId}/confirm")
