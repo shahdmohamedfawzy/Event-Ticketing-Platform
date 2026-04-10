@@ -15,9 +15,7 @@ import java.util.List;
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
 
-    @Query(value = "SELECT COUNT(*) FROM bookings WHERE user_id = :userId AND status = 'PENDING'",
-            nativeQuery = true)
-    long countPendingBookingsByUserId(@Param("userId") Long userId);
+    //Query for S1-F5 Filter Users by Preference
     @Query(value = "SELECT * FROM users WHERE jsonb_extract_path_text(preferences, :key) = :value", nativeQuery = true)
     List<User> findUsersByPreference(@Param("key") String key, @Param("value") String value);
 

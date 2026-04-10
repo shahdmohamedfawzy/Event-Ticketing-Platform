@@ -32,7 +32,7 @@ public class UserController {
         this.userService = userService;
     }
 
-
+    //GET Request for S1-F5 Filter Users by Preference
     @GetMapping("/preferences/search")
     public ResponseEntity<List<User>> searchUsersByPreference(
             @RequestParam(required = false) String key,
