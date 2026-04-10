@@ -113,6 +113,33 @@ public class EventService {
         eventRepository.delete(event);
     }
 
+    @Transactional
+public Event updateEventDetails(Long id, Map<String, Object> detailsUpdate) {
+    Event event = eventRepository.findById(id)
+            .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
+
+    Map<String, Object> mergedDetails = new HashMap<>();
+    if (event.getDetails() != null) {
+        mergedDetails.putAll(event.getDetails());
+    }
+    mergedDetails.putAll(detailsUpdate);
+
+    eventRepository.updateWithJsonb(
+            event.getId(),
+            event.getName(),
+            event.getVenue(),
+            event.getCategory().toString(),
+            event.getStatus().toString(),
+            event.getRating(),
+            event.getTotalRatings(),
+            event.getEventDate(),
+            toJson(mergedDetails)
+    );
+
+    return eventRepository.findById(id)
+            .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
+}
+
     public List<EventSessionAlertDTO> getEventsWithUnverifiedSessions() {
         List<Event> events = eventRepository.findEventsWithUnverifiedSessions();
 

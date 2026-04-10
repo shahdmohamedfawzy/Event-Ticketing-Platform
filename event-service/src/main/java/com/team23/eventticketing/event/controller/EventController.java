@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import java.util.Map;
 import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import com.team23.eventticketing.event.dto.VerifySessionRequest;
 
@@ -53,6 +54,23 @@ public class EventController {
         eventService.deleteEvent(id);
         return ResponseEntity.noContent().build();
     }
+
+
+    @PutMapping("/{id}/details")
+public ResponseEntity<Event> updateEventDetails(
+        @PathVariable Long id,
+        @RequestBody Map<String, Object> detailsUpdate) {
+    Event updatedEvent = eventService.updateEventDetails(id, detailsUpdate);
+    return ResponseEntity.ok(updatedEvent);
+}
+
+@ExceptionHandler(RuntimeException.class)
+public ResponseEntity<String> handleNotFound(RuntimeException ex) {
+    if (ex.getMessage().contains("not found")) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
+    }
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ex.getMessage());
+}
 
     @GetMapping("/sessions/unverified")
     public ResponseEntity<List<EventSessionAlertDTO>> getEventsWithUnverifiedSessions() {
