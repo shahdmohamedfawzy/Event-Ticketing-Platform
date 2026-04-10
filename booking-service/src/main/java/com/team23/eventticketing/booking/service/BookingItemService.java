@@ -39,13 +39,13 @@ public class BookingItemService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "BookingItem not found with id: " + id));
 
-        existing.setEventOrder(item.getEventOrder());
-        existing.setSessionId(item.getSessionId());
-        existing.setSessionTitle(item.getSessionTitle());
-        existing.setQuantity(item.getQuantity());
-        existing.setUnitPrice(item.getUnitPrice());
-        existing.setStatus(item.getStatus());
-        existing.setMetadata(item.getMetadata());
+        if (item.getEventOrder() != null) existing.setEventOrder(item.getEventOrder());
+        if (item.getSessionId() != null) existing.setSessionId(item.getSessionId());
+        if (item.getSessionTitle() != null) existing.setSessionTitle(item.getSessionTitle());
+        if (item.getQuantity() != null) existing.setQuantity(item.getQuantity());
+        if (item.getUnitPrice() != null) existing.setUnitPrice(item.getUnitPrice());
+        if (item.getStatus() != null) existing.setStatus(item.getStatus());
+        if (item.getMetadata() != null) existing.setMetadata(item.getMetadata());
 
         return bookingItemRepository.save(existing);
     }

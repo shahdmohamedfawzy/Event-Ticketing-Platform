@@ -10,7 +10,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -56,11 +55,6 @@ public class Booking {
     private List<BookingItem> bookingItems;
 
     public Booking() {
-    }
-
-    @PrePersist
-    protected void onCreate() {
-        this.bookingDate = LocalDateTime.now();
     }
 
     public Long getId() {
