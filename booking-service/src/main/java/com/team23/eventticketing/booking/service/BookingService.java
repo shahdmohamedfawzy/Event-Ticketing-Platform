@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -53,5 +54,9 @@ public class BookingService {
     @Transactional
     public void deleteBooking(Long id) {
         bookingRepository.deleteById(id);
+    }
+
+    public List<Booking> searchByStatusAndDateRange(String status, LocalDateTime startDate, LocalDateTime endDate) {
+        return bookingRepository.searchByStatusAndDateRange(status, startDate, endDate);
     }
 }
