@@ -65,6 +65,7 @@ public class UserController {
         return ResponseEntity.ok(updatedUser);
     }
 
+    //GET request for S1-F3 get booking Summary
     @GetMapping("/{id}/booking-summary")
     public ResponseEntity<UserBookingSummaryDTO> getUserBookingSummary(@PathVariable Long id) {
         UserBookingSummaryDTO summary = userService.getUserBookingSummary(id);

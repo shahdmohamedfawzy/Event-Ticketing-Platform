@@ -95,6 +95,7 @@ public class UserService {
     }
 
 
+    //Booking summary S1-F3 Service
     public UserBookingSummaryDTO getUserBookingSummary(Long userId) {
         if (!userRepository.existsById(userId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");

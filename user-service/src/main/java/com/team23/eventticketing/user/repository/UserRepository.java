@@ -11,6 +11,7 @@ import java.util.List;
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
 
+    //Query for S1-F3 Booking summary
     @Query(value = "SELECT " +
             "u.id, " +
             "u.name, " +
