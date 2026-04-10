@@ -120,6 +120,14 @@ public class BookingController {
             @RequestBody List<BookingItemRequest> items) {
         return ResponseEntity.ok(bookingService.addItemsToBooking(bookingId, items));
     }
+    @GetMapping("/metadata/search")
+    public ResponseEntity<List<Booking>> filterByMetadata(
+            @RequestParam String key,
+            @RequestParam String value) {
+        List<Booking> bookings = bookingService.filterByMetadata(key, value);
+        return ResponseEntity.ok(bookings);
+    }
+
     @GetMapping("/{bookingId}/details")
     public ResponseEntity<BookingDetailsDTO> getBookingDetails(@PathVariable Long bookingId) {
         return ResponseEntity.ok(bookingService.getBookingDetails(bookingId));
