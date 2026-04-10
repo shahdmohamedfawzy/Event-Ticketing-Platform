@@ -1,13 +1,24 @@
 package com.team23.eventticketing.ticket.service;
 
-import com.team23.eventticketing.ticket.model.Ticket;
-import com.team23.eventticketing.ticket.repository.TicketRepository;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
+import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
+import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
+import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
+import com.team23.eventticketing.ticket.model.Ticket;
+import com.team23.eventticketing.ticket.model.TicketStatus;
+import com.team23.eventticketing.ticket.repository.TicketRepository;
 
 @Service
 public class TicketService {
@@ -20,6 +31,9 @@ public class TicketService {
 
     @Transactional
     public Ticket createTicket(Ticket ticket) {
+        if (ticket.getStatus() == null) {
+            ticket.setStatus(TicketStatus.VALID);
+        }
         return ticketRepository.save(ticket);
     }
 
@@ -37,17 +51,196 @@ public class TicketService {
         Ticket existing = ticketRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found with id: " + id));
 
-        existing.setBookingId(ticket.getBookingId());
-        existing.setAttendeeName(ticket.getAttendeeName());
-        existing.setTicketCode(ticket.getTicketCode());
-        existing.setStatus(ticket.getStatus());
-        existing.setMetadata(ticket.getMetadata());
+        // Validate unique constraint on ticketCode - only check if code is being changed
+        String newCode = ticket.getTicketCode();
+        String existingCode = existing.getTicketCode();
+        if (newCode != null && !newCode.equals(existingCode)) {
+            boolean codeExists = ticketRepository.existsByTicketCode(newCode);
+            if (codeExists) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Ticket code already exists: " + newCode);
+            }
+        }
 
-        return ticketRepository.save(existing);
+        if (ticket.getBookingId() != null) {
+            existing.setBookingId(ticket.getBookingId());
+        }
+        if (ticket.getAttendeeName() != null) {
+            existing.setAttendeeName(ticket.getAttendeeName());
+        }
+        if (newCode != null) {
+            existing.setTicketCode(newCode);
+        }
+        if (ticket.getStatus() != null) {
+            existing.setStatus(ticket.getStatus());
+        }
+        if (ticket.getMetadata() != null) {
+            existing.setMetadata(ticket.getMetadata());
+        }
+
+        try {
+            return ticketRepository.save(existing);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Update failed: " + e.getMessage());
+        }
     }
 
     @Transactional
     public void deleteTicket(Long id) {
         ticketRepository.deleteById(id);
+    }
+
+    @Transactional
+    public Ticket issueTicket(Long bookingId, Ticket ticket) {
+        // Verify booking exists using native SQL query
+        if (ticketRepository.existsBookingById(bookingId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        }
+
+        // Check for duplicate ticket code
+        if (ticket.getTicketCode() != null && !ticketRepository.findByTicketCodeIn(List.of(ticket.getTicketCode())).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate ticket codes found");
+        }
+
+        // Set booking ID and initial status
+        ticket.setBookingId(bookingId);
+        ticket.setStatus(com.team23.eventticketing.ticket.model.TicketStatus.VALID);
+        // issuedAt will be set by @PrePersist hook
+
+        return ticketRepository.save(ticket);
+    }
+
+    public List<Ticket> getTicketsInDateRange(LocalDateTime startDate, LocalDateTime endDate, String status) {
+        if (status == null || status.isEmpty()) {
+            return ticketRepository.findByIssuedAtBetweenOrderByIssuedAtAsc(startDate, endDate);
+        } else {
+            try {
+                com.team23.eventticketing.ticket.model.TicketStatus ticketStatus = 
+                    com.team23.eventticketing.ticket.model.TicketStatus.valueOf(status.toUpperCase());
+                return ticketRepository.findByIssuedAtBetweenAndStatusOrderByIssuedAtAsc(startDate, endDate, ticketStatus);
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status value: " + status);
+            }
+        }
+    }
+
+    @Transactional
+    public long purgeExpiredTickets(int olderThanDays) {
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(olderThanDays);
+        long count = ticketRepository.countExpiredOrCancelledBefore(cutoff);
+        ticketRepository.deleteExpiredOrCancelledBefore(cutoff);
+        return count;
+    }
+
+    public Ticket getLatestTicketForBooking(Long bookingId) {
+        // Verify booking exists using native SQL query
+        if (ticketRepository.existsBookingById(bookingId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        }
+
+        // Find and return the latest ticket for this booking
+        return ticketRepository.findFirstByBookingIdOrderByIssuedAtDesc(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for booking: " + bookingId));
+    }
+
+    public List<NearbyTicketDTO> findNearbyTickets(Double lat, Double lon, Double radiusKm) {
+        List<Object[]> rows = ticketRepository.findNearbyTickets(lat, lon, radiusKm);
+        List<NearbyTicketDTO> result = new ArrayList<>();
+        for (Object[] row : rows) {
+            NearbyTicketDTO dto = new NearbyTicketDTO();
+            dto.setTicketId(((Number) row[0]).longValue());
+            dto.setAttendeeName((String) row[1]);
+            dto.setBookingId(((Number) row[2]).longValue());
+            dto.setEventName((String) row[3]);
+            dto.setEventLat(row[4] != null ? ((Number) row[4]).doubleValue() : null);
+            dto.setEventLon(row[5] != null ? ((Number) row[5]).doubleValue() : null);
+            dto.setDistanceKm(row[6] != null ? ((Number) row[6]).doubleValue() : null);
+            result.add(dto);
+        }
+        return result;
+    }
+
+    @Transactional
+    public int batchIssueTickets(Long bookingId, List<CreateTicketRequest> ticketRequests) {
+        if (ticketRepository.existsBookingById(bookingId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        }
+
+        List<String> codes = ticketRequests.stream()
+                .map(CreateTicketRequest::getTicketCode)
+                .collect(Collectors.toList());
+        Set<String> uniqueCodes = new HashSet<>(codes);
+        if (uniqueCodes.size() != codes.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate ticket codes found in batch");
+        }
+        if (!ticketRepository.findByTicketCodeIn(codes).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate ticket codes found in batch");
+        }
+
+        List<Ticket> tickets = ticketRequests.stream().map(req -> {
+            Ticket t = new Ticket();
+            t.setBookingId(bookingId);
+            t.setAttendeeName(req.getAttendeeName());
+            t.setTicketCode(req.getTicketCode());
+            t.setStatus(TicketStatus.VALID);
+            t.setMetadata(req.getMetadata());
+            return t;
+        }).collect(Collectors.toList());
+
+        ticketRepository.saveAll(tickets);
+        return tickets.size();
+    }
+
+    // S4-F9: Find Unused Tickets for Upcoming Events
+    public List<UnusedTicketDTO> findUnusedTicketsForUpcomingEvents() {
+        Object[] results = ticketRepository.findUnusedTicketsForUpcomingEvents();
+        List<UnusedTicketDTO> tickets = new ArrayList<>();
+
+        if (results != null && results.length > 0) {
+            for (Object result : results) {
+                Object[] row = (Object[]) result;
+                UnusedTicketDTO dto = new UnusedTicketDTO(
+                        ((Number) row[0]).longValue(),
+                        (String) row[1],
+                        (String) row[2],
+                        ((Number) row[3]).longValue(),
+                        (String) row[4],
+                        (LocalDateTime) row[5]
+                );
+                tickets.add(dto);
+            }
+        }
+
+        return tickets;
+    }
+
+    // S4-F8: Event Attendance Summary
+    public EventAttendanceSummaryDTO getEventAttendanceSummary(Long eventId) {
+        List<Object[]> results = ticketRepository.getEventAttendanceSummary(eventId);
+
+        if (results == null || results.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for event: " + eventId);
+        }
+
+        Object[] result = results.get(0);
+        Integer total = ((Number) result[0]).intValue();
+        Integer used = result[1] != null ? ((Number) result[1]).intValue() : 0;
+        Integer valid = result[2] != null ? ((Number) result[2]).intValue() : 0;
+        LocalDateTime lastCheckIn = (LocalDateTime) result[3];
+
+        return new EventAttendanceSummaryDTO(eventId, total, used, valid, lastCheckIn);
+    }
+
+    // S4-F5: Filter Tickets by Metadata
+    public List<Ticket> filterTicketsByMetadata(String key, String operator, String value) {
+        if (!operator.equals("eq") && !operator.equals("gt") && !operator.equals("lt")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid operator. Allowed: eq, gt, lt");
+        }
+
+        return switch (operator) {
+            case "eq" -> ticketRepository.findByMetadataKeyEqualsValue(key, value);
+            case "gt" -> ticketRepository.findByMetadataKeyGreaterThan(key, value);
+            case "lt" -> ticketRepository.findByMetadataKeyLessThan(key, value);
+            default -> List.of();
+        };
     }
 }

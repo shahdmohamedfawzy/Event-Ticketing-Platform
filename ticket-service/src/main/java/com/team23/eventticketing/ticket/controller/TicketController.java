@@ -1,7 +1,11 @@
 package com.team23.eventticketing.ticket.controller;
 
-import com.team23.eventticketing.ticket.model.Ticket;
-import com.team23.eventticketing.ticket.service.TicketService;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -11,9 +15,16 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import com.team23.eventticketing.ticket.dto.BatchTicketRequest;
+import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
+import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
+import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
+import com.team23.eventticketing.ticket.model.Ticket;
+import com.team23.eventticketing.ticket.service.TicketService;
 
 @RestController
 @RequestMapping("/api/tickets")
@@ -53,5 +64,100 @@ public class TicketController {
     public ResponseEntity<Void> deleteTicket(@PathVariable Long id) {
         ticketService.deleteTicket(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/booking/{bookingId}")
+    public ResponseEntity<Ticket> issueTicket(@PathVariable Long bookingId, @RequestBody CreateTicketRequest request) {
+        Ticket ticket = new Ticket();
+        ticket.setAttendeeName(request.getAttendeeName());
+        ticket.setTicketCode(request.getTicketCode());
+        ticket.setMetadata(request.getMetadata());
+
+        Ticket issued = ticketService.issueTicket(bookingId, ticket);
+        return ResponseEntity.status(HttpStatus.CREATED).body(issued);
+    }
+
+    @GetMapping("/history")
+    public ResponseEntity<List<Ticket>> getTicketsInDateRange(
+            @RequestParam String startDate,
+            @RequestParam String endDate,
+            @RequestParam(required = false) String status) {
+        LocalDateTime start, end;
+        try {
+            // Try parsing with ISO_LOCAL_DATE_TIME first (e.g., 2026-01-01T10:00:00)
+            start = LocalDateTime.parse(startDate, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            end = LocalDateTime.parse(endDate, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+        } catch (Exception e1) {
+            try {
+                // Fall back to ISO_DATE_TIME (with timezone)
+                start = LocalDateTime.parse(startDate, DateTimeFormatter.ISO_DATE_TIME);
+                end = LocalDateTime.parse(endDate, DateTimeFormatter.ISO_DATE_TIME);
+            } catch (Exception e2) {
+                try {
+                    // Try date-only format (e.g., 2026-01-01)
+                    LocalDate startDate2 = LocalDate.parse(startDate);
+                    LocalDate endDate2 = LocalDate.parse(endDate);
+                    start = startDate2.atStartOfDay();
+                    end = endDate2.atTime(23, 59, 59);
+                } catch (Exception e3) {
+                    // Final fallback to default parser
+                    start = LocalDateTime.parse(startDate);
+                    end = LocalDateTime.parse(endDate);
+                }
+            }
+        }
+        List<Ticket> tickets = ticketService.getTicketsInDateRange(start, end, status);
+        return ResponseEntity.ok(tickets);
+    }
+
+    @GetMapping("/booking/{bookingId}/latest")
+    public ResponseEntity<Ticket> getLatestTicketForBooking(@PathVariable Long bookingId) {
+        Ticket ticket = ticketService.getLatestTicketForBooking(bookingId);
+        return ResponseEntity.ok(ticket);
+    }
+
+    @GetMapping("/nearby")
+    public ResponseEntity<List<NearbyTicketDTO>> findNearbyTickets(
+            @RequestParam Double lat,
+            @RequestParam Double lon,
+            @RequestParam Double radiusKm) {
+        List<NearbyTicketDTO> result = ticketService.findNearbyTickets(lat, lon, radiusKm);
+        return ResponseEntity.ok(result);
+    }
+
+    @PostMapping("/batch")
+    public ResponseEntity<java.util.Map<String, Integer>> batchIssueTickets(@RequestBody BatchTicketRequest request) {
+        int count = ticketService.batchIssueTickets(request.getBookingId(), request.getTickets());
+        return ResponseEntity.status(HttpStatus.CREATED).body(java.util.Map.of("count", count));
+    }
+
+    @DeleteMapping("/purge")
+    public ResponseEntity<Map<String, Long>> purgeExpiredTickets(@RequestParam int olderThanDays) {
+        long deletedCount = ticketService.purgeExpiredTickets(olderThanDays);
+        return ResponseEntity.ok(Map.of("deletedCount", deletedCount));
+    }
+
+    // S4-F9: Find Unused Tickets for Upcoming Events
+    @GetMapping("/unused-upcoming")
+    public ResponseEntity<List<UnusedTicketDTO>> findUnusedTicketsForUpcomingEvents() {
+        List<UnusedTicketDTO> tickets = ticketService.findUnusedTicketsForUpcomingEvents();
+        return ResponseEntity.ok(tickets);
+    }
+
+    // S4-F8: Event Attendance Summary
+    @GetMapping("/event/{eventId}/summary")
+    public ResponseEntity<EventAttendanceSummaryDTO> getEventAttendanceSummary(@PathVariable Long eventId) {
+        EventAttendanceSummaryDTO summary = ticketService.getEventAttendanceSummary(eventId);
+        return ResponseEntity.ok(summary);
+    }
+
+    // S4-F5: Filter Tickets by Metadata
+    @GetMapping("/metadata/search")
+    public ResponseEntity<List<Ticket>> filterTicketsByMetadata(
+            @RequestParam String key,
+            @RequestParam String operator,
+            @RequestParam String value) {
+        List<Ticket> tickets = ticketService.filterTicketsByMetadata(key, operator, value);
+        return ResponseEntity.ok(tickets);
     }
 }
