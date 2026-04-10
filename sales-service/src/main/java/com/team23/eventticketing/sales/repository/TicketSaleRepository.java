@@ -1,4 +1,5 @@
 package com.team23.eventticketing.sales.repository;
+
 import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,10 +9,8 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import java.time.LocalDateTime;
-import java.util.List;
-
 public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
+
     List<TicketSale> findByStatusAndCreatedAtBetween(
             SaleStatus status,
             LocalDateTime start,
@@ -19,7 +18,6 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
     );
 
     List<TicketSale> findByCreatedAtBetween(LocalDateTime start, LocalDateTime end);
-}
 
     @SuppressWarnings("SqlNoDataSourceInspection")
     @Query(
@@ -35,6 +33,8 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
     )
     List<Object[]> getRevenueReportByDateRange(@Param("startDateTime") LocalDateTime startDateTime,
                                                @Param("endDateTime") LocalDateTime endDateTime);
+
+    @SuppressWarnings("SqlNoDataSourceInspection")
     @Query(value = """
             SELECT COUNT(*) > 0
             FROM users u
@@ -42,6 +42,7 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
             """, nativeQuery = true)
     boolean existsUserById(@Param("userId") Long userId);
 
+    @SuppressWarnings("SqlNoDataSourceInspection")
     @Query(value = """
             SELECT ts.method, COUNT(ts.id), COALESCE(SUM(ts.amount), 0)
             FROM ticket_sales ts

@@ -1,14 +1,15 @@
 package com.team23.eventticketing.sales.service;
-import com.team23.eventticketing.sales.model.SaleStatus;
+
 import com.team23.eventticketing.sales.dto.RevenueReportDTO;
 import com.team23.eventticketing.sales.dto.UserSaleSummaryDTO;
+import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import java.time.LocalDateTime;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -49,6 +50,7 @@ public class TicketSaleService {
         existing.setMethod(updated.getMethod());
         existing.setStatus(updated.getStatus());
         existing.setTransactionDetails(updated.getTransactionDetails());
+
         return ticketSaleRepository.save(existing);
     }
 
@@ -60,20 +62,13 @@ public class TicketSaleService {
         ticketSaleRepository.deleteById(id);
     }
 
-    public List<TicketSale> search(
-            SaleStatus status,
-            LocalDateTime start,
-            LocalDateTime end
-    ) {
+    public List<TicketSale> search(SaleStatus status, LocalDateTime start, LocalDateTime end) {
         if (status != null && start != null && end != null) {
             return ticketSaleRepository.findByStatusAndCreatedAtBetween(status, start, end);
         }
-
-        else  {
-            return ticketSaleRepository.findByCreatedAtBetween(start, end);
-        }
+        return ticketSaleRepository.findByCreatedAtBetween(start, end);
     }
-}
+
     public RevenueReportDTO getRevenueReport(LocalDate startDate, LocalDate endDate) {
         if (startDate.isAfter(endDate)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate cannot be after endDate");
