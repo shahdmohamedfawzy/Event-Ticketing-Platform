@@ -3,6 +3,7 @@ package com.team23.eventticketing.event.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.team23.eventticketing.event.model.Event;
+import com.team23.eventticketing.event.model.EventStatus;
 import com.team23.eventticketing.event.repository.EventRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -20,7 +21,6 @@ public class EventService {
 
     @Autowired
     private EventRepository eventRepository;
-
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -84,5 +84,32 @@ public class EventService {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
         eventRepository.delete(event);
+    }
+
+    // ADDED FOR S2-F4: Update event status with cancellation validation
+    @Transactional
+    public void updateEventStatus(Long id, String status) {
+        // Find event or throw 404
+        Event event = eventRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found with id: " + id));
+
+        // Validate status
+        EventStatus newStatus;
+        try {
+            newStatus = EventStatus.valueOf(status.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status. Valid values: UPCOMING, ONGOING, COMPLETED, CANCELLED");
+        }
+
+        // If changing to CANCELLED, check for active bookings
+        if (newStatus == EventStatus.CANCELLED) {
+            long activeBookingsCount = eventRepository.countActiveBookingsByEventId(id);
+            if (activeBookingsCount > 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot cancel event: There are active bookings for this event");
+            }
+        }
+
+        // Update only the status using native query (avoid JSONB issues)
+        eventRepository.updateStatusOnly(id, newStatus.toString());
     }
 }

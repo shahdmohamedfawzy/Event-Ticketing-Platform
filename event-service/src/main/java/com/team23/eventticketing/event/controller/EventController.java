@@ -6,7 +6,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/events")
@@ -49,5 +52,16 @@ public class EventController {
     public ResponseEntity<Void> deleteEvent(@PathVariable Long id) {
         eventService.deleteEvent(id);
         return ResponseEntity.noContent().build();
+    }
+
+    // ADDED FOR S2-F4: Update Event Status
+    @PutMapping("/{id}/status")
+    public ResponseEntity<Void> updateEventStatus(@PathVariable Long id, @RequestBody Map<String, String> requestBody) {
+        String status = requestBody.get("status");
+        if (status == null || status.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status is required in request body");
+        }
+        eventService.updateEventStatus(id, status);
+        return ResponseEntity.ok().build();
     }
 }
