@@ -1,5 +1,5 @@
 package com.team23.eventticketing.sales.controller;
-
+import com.team23.eventticketing.sales.dto.ProcessPaymentRequest;
 import com.team23.eventticketing.sales.dto.RevenueReportDTO;
 import com.team23.eventticketing.sales.dto.UserSaleSummaryDTO;
 import com.team23.eventticketing.sales.model.SaleStatus;
@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -61,6 +60,16 @@ public class TicketSaleController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/booking/{bookingId}")
+    public ResponseEntity<TicketSale> processPayment(
+            @PathVariable Long bookingId,
+            @RequestBody ProcessPaymentRequest request
+    ) {
+        request.validate();
+        TicketSale result = ticketSaleService.processPayment(bookingId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(result);
+    }
+}
     @PutMapping("/{id}/retry")
     public ResponseEntity<TicketSale> retry(@PathVariable Long id) {
         TicketSale result = ticketSaleService.retryFailedSale(id);
