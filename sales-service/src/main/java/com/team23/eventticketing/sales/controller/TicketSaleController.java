@@ -77,10 +77,6 @@ public class TicketSaleController {
         TicketSale result = ticketSaleService.processPayment(bookingId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
-
-
-
-
     @PutMapping("/{id}/retry")
     public ResponseEntity<TicketSale> retry(@PathVariable Long id) {
         TicketSale result = ticketSaleService.retryFailedSale(id);

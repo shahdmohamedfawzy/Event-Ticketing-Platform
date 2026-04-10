@@ -8,6 +8,7 @@ import com.team23.eventticketing.sales.dto.SaleDetailsDTO;
 import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -188,9 +189,9 @@ public class TicketSaleService {
 
     public List<TicketSale> search(SaleStatus status, LocalDateTime start, LocalDateTime end) {
         if (status != null && start != null && end != null) {
-            return ticketSaleRepository.findByStatusAndCreatedAtBetween(status, start, end);
+            return ticketSaleRepository.findByStatusAndCreatedAtBetweenOrderByCreatedAtDesc(status, start, end);
         }
-        return ticketSaleRepository.findByCreatedAtBetween(start, end);
+        return ticketSaleRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(start, end);
     }
 
     public RevenueReportDTO getRevenueReport(LocalDate startDate, LocalDate endDate) {

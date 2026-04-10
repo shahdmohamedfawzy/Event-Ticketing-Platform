@@ -7,7 +7,6 @@ import org.springframework.data.repository.query.Param;
 import java.util.Optional;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
     @Query("SELECT ts FROM TicketSale ts " +
             "LEFT JOIN FETCH ts.salePromotions sp " +
@@ -19,13 +18,13 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
     @Query(value = "SELECT status FROM bookings WHERE id = :bookingId", nativeQuery = true)
     String findBookingStatusByBookingId(@Param("bookingId") Long bookingId);
   
-    List<TicketSale> findByStatusAndCreatedAtBetween(
+    List<TicketSale> findByStatusAndCreatedAtBetweenOrderByCreatedAtDesc(
             SaleStatus status,
             LocalDateTime start,
             LocalDateTime end
     );
 
-    List<TicketSale> findByCreatedAtBetween(LocalDateTime start, LocalDateTime end);
+    List<TicketSale> findByCreatedAtBetweenOrderByCreatedAtDesc(LocalDateTime start, LocalDateTime end);
 
     @SuppressWarnings("SqlNoDataSourceInspection")
     @Query(
