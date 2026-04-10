@@ -2,11 +2,14 @@ package com.team23.eventticketing.user.controller;
 
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
+import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.service.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -69,9 +72,9 @@ public class UserController {
     //PUT request for S1-F7 Set Default Favorite Venue
     @PutMapping("/{userId}/venues/{venueId}/default")
     public ResponseEntity<User> setDefaultFavoriteVenue(
-            @PathVariable Long userId,
-            @PathVariable Long venueId) {
-
+            @PathVariable("userId") Long userId,
+            @PathVariable("venueId") Long venueId)
+    {
         User updatedUser = userService.setDefaultFavoriteVenue(userId, venueId);
         return ResponseEntity.ok(updatedUser);
     }
@@ -114,5 +117,38 @@ public class UserController {
             return LocalDateTime.parse(dateStr);
         } catch (Exception ignored) {}
         return LocalDate.parse(dateStr.substring(0, 10)).atStartOfDay();
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<String> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        return ResponseEntity.badRequest().body("Email or phone number already exists.");
+    }
+
+    // POST request for S1-TC_S1_11: Create a favorite venue
+    @PostMapping("/{id}/venues")
+    public ResponseEntity<FavoriteVenue> createFavoriteVenue(
+            @PathVariable Long id,
+            @RequestBody FavoriteVenue venue) {
+
+        FavoriteVenue createdVenue = userService.createFavoriteVenue(id, venue);
+        return ResponseEntity.status(HttpStatus.CREATED).body(createdVenue);
+    }
+
+    // GET request for S1-TC_S1_12: Get all favorite venues for a user
+    @GetMapping("/{id}/venues")
+    public ResponseEntity<List<FavoriteVenue>> getFavoriteVenues(@PathVariable Long id) {
+
+        List<FavoriteVenue> venues = userService.getFavoriteVenues(id);
+        return ResponseEntity.ok(venues);
+    }
+
+    // DELETE request for S1-TC_S1_13: Delete a favorite venue
+    @DeleteMapping("/{userId}/venues/{venueId}")
+    public ResponseEntity<Void> deleteFavoriteVenue(
+            @PathVariable Long userId,
+            @PathVariable Long venueId) {
+
+        userService.deleteFavoriteVenue(userId, venueId);
+        return ResponseEntity.noContent().build();
     }
 }

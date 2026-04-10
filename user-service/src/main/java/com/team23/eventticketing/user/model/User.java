@@ -40,10 +40,12 @@ public class User {
     private String phone;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false)
     private UserRole role;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false)
     private UserStatus status = UserStatus.ACTIVE;
 
@@ -54,7 +56,6 @@ public class User {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
-    @JsonIgnore
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<FavoriteVenue> favoriteVenues;
 
@@ -143,6 +144,10 @@ public class User {
     }
 
     public void setFavoriteVenues(List<FavoriteVenue> favoriteVenues) {
+        // This forces every venue in the list to link back to THIS user before saving
+        if (favoriteVenues != null) {
+            favoriteVenues.forEach(venue -> venue.setUser(this));
+        }
         this.favoriteVenues = favoriteVenues;
     }
 }

@@ -31,23 +31,30 @@ public class UserService {
     //Transactional for S1-F7 Set Default Favorite Venue
     @Transactional
     public User setDefaultFavoriteVenue(Long userId, Long venueId) {
-
+        // 1. Find user - throw 404 if not found [cite: 435]
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
+        // 2. Find venue - throw 404 if not found [cite: 435]
         FavoriteVenue targetVenue = favoriteVenueRepository.findById(venueId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Venue not found"));
 
+        // 3. Verify ownership - throw 400 if it doesn't belong to the user [cite: 436]
+        // Note: Ensure targetVenue.getUser() is properly mapped in your entity
         if (targetVenue.getUser() == null || !targetVenue.getUser().getId().equals(userId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Venue does not belong to this user");
         }
 
-        for (FavoriteVenue venue : user.getFavoriteVenues()) {
-            venue.setIsDefault(false);
+        // 4. Set isDefault = false on ALL existing venues for this user [cite: 437]
+        if (user.getFavoriteVenues() != null) {
+            user.getFavoriteVenues().forEach(venue -> venue.setIsDefault(false));
         }
 
+        // 5. Set target venue to default [cite: 437]
         targetVenue.setIsDefault(true);
 
+        // 6. Save changes and return the updated user [cite: 438]
+        favoriteVenueRepository.save(targetVenue);
         return userRepository.save(user);
     }
 
@@ -183,6 +190,34 @@ public class UserService {
             ));
         }
         return result;
+    }
+
+    @Transactional
+    public FavoriteVenue createFavoriteVenue(Long userId, FavoriteVenue venue) {
+        User user = getUserById(userId);
+        venue.setUser(user);
+
+        if (venue.getIsDefault() == null) {
+            venue.setIsDefault(false); // TC_S1_14
+        }
+
+        return favoriteVenueRepository.save(venue);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FavoriteVenue> getFavoriteVenues(Long userId) {
+        // Ensures user exists, otherwise throws 404
+        getUserById(userId);
+        return favoriteVenueRepository.findByUserId(userId);
+    }
+
+    @Transactional
+    public void deleteFavoriteVenue(Long userId, Long venueId) {
+        // TC_S1_13: Delete venue
+        if (!favoriteVenueRepository.existsById(venueId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Venue not found");
+        }
+        favoriteVenueRepository.deleteById(venueId);
     }
 }
 
