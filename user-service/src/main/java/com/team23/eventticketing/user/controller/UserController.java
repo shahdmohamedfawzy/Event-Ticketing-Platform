@@ -1,7 +1,9 @@
 package com.team23.eventticketing.user.controller;
 
+import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.service.UserService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -11,8 +13,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -66,5 +70,14 @@ public class UserController {
     public ResponseEntity<User> updateUserPreferences(@PathVariable Long id, @RequestBody Map<String, Object> preferences) {
         User updated = userService.updateUserPreferences(id, preferences);
         return ResponseEntity.ok(updated);
+    }
+
+    @GetMapping("/reports/top-attendees")
+    public ResponseEntity<List<TopAttendeeDTO>> getTopAttendees(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
+            @RequestParam int limit) {
+        List<TopAttendeeDTO> result = userService.getTopAttendees(startDate, endDate, limit);
+        return ResponseEntity.ok(result);
     }
 }
