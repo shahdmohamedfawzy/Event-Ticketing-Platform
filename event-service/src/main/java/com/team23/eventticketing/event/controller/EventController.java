@@ -76,49 +76,6 @@ public class EventController {
         return ResponseEntity.noContent().build();
     }
 
-        @GetMapping("/{id}/revenue")
-public ResponseEntity<EventRevenueDTO> getEventRevenue(
-        @PathVariable Long id,
-        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
-
-    return ResponseEntity.ok(eventService.getEventRevenue(id, startDate, endDate));
-}
-
-    @PutMapping("/{id}/details")
-public ResponseEntity<Event> updateEventDetails(
-        @PathVariable Long id,
-        @RequestBody Map<String, Object> detailsUpdate) {
-    Event updatedEvent = eventService.updateEventDetails(id, detailsUpdate);
-    return ResponseEntity.ok(updatedEvent);
-}
-
-@ExceptionHandler(RuntimeException.class)
-public ResponseEntity<String> handleNotFound(RuntimeException ex) {
-    if (ex.getMessage().contains("not found")) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
-    }
-    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ex.getMessage());
-}
-
-    @GetMapping("/sessions/unverified")
-    public ResponseEntity<List<EventSessionAlertDTO>> getEventsWithUnverifiedSessions() {
-        return ResponseEntity.ok(eventService.getEventsWithUnverifiedSessions());
-    }
-
-    @PutMapping("/{eventId}/sessions/{sessionId}/verify")
-    public ResponseEntity<Event> verifySession(@PathVariable Long eventId,
-                                               @PathVariable Long sessionId,
-                                               @RequestBody VerifySessionRequest request) {
-        return ResponseEntity.ok(eventService.verifySession(eventId, sessionId, request.getVerifiedBy()));
-    }
-    @PostMapping("/{id}/rate")
-    public ResponseEntity<Void> rateEvent(@PathVariable Long id,
-                                          @RequestBody RateEventRequest request) {
-        eventService.rateEvent(id, request);
-        return ResponseEntity.ok().build();
-    }
-
 
     //feature 1
     @GetMapping("/search")

@@ -15,6 +15,7 @@ import com.team23.eventticketing.event.model.EventSession;
 import com.team23.eventticketing.event.model.UserRef;
 import com.team23.eventticketing.event.repository.BookingRepository;
 import com.team23.eventticketing.event.model.EventCategory;
+import com.team23.eventticketing.event.model.EventCategory;
 import com.team23.eventticketing.event.model.BookingRef;
 import com.team23.eventticketing.event.model.EventSession;
 import com.team23.eventticketing.event.model.UserRef;

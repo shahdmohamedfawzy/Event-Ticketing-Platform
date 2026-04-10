@@ -2,6 +2,7 @@ package com.team23.eventticketing.event.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.Type;
 
 import java.time.LocalDateTime;
@@ -11,6 +12,7 @@ import java.util.Map;
 
 import com.team23.eventticketing.event.converter.JsonConverter;
 import jakarta.persistence.Convert;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "events")
@@ -46,7 +48,7 @@ public class Event {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
-    @Convert(converter = JsonConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> details;
 
