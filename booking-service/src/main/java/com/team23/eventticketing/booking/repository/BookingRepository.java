@@ -9,14 +9,15 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 import java.util.List;
-
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, Long> {
-<<<<<<< HEAD
+
     @Query(value = """
     SELECT
         COUNT(*) as total,
@@ -28,7 +29,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     """, nativeQuery = true)
     List<Object[]> getAnalyticsData(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
-=======
+
 
     @Query(value = "SELECT id, status FROM events WHERE id = :eventId", nativeQuery = true)
     List<Map<String, Object>> findEventByIdNative(@Param("eventId") Long eventId);
@@ -41,5 +42,10 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             @Param("status") String status,
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate);
->>>>>>> origin/booking-service
+
+
+    @Modifying
+    @Transactional
+    @Query(value = "UPDATE tickets SET status = 'CANCELLED' WHERE booking_id = :bookingId AND status = 'VALID'", nativeQuery = true)
+    void cancelValidTickets(@Param("bookingId") Long bookingId);
 }
