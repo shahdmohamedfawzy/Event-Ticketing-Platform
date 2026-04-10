@@ -54,4 +54,10 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Transactional
     @Query(value = "UPDATE tickets SET status = 'CANCELLED' WHERE booking_id = :bookingId AND status = 'VALID'", nativeQuery = true)
     void cancelValidTickets(@Param("bookingId") Long bookingId);
+
+    @Modifying
+    @Transactional
+    @Query(value = "INSERT INTO ticket_sales (booking_id, user_id, amount, method, status, transaction_details, created_at) " +
+            "VALUES (:bookingId, :userId, :amount, 'CREDIT_CARD', 'PENDING', '{}'::jsonb, NOW())", nativeQuery = true)
+    void createPendingTicketSale(@Param("bookingId") Long bookingId, @Param("userId") Long userId, @Param("amount") Double amount);
 }

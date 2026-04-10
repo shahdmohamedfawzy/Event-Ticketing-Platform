@@ -152,6 +152,32 @@ public class BookingService {
 
     }
 
+    @Transactional
+    public Booking completeBooking(Long id) {
+        Booking booking = bookingRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + id));
+
+        if (booking.getStatus() != BookingStatus.CHECKED_IN) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Can only complete a CHECKED_IN booking");
+        }
+
+        booking.setStatus(BookingStatus.COMPLETED);
+
+        if (booking.getTotalAmount() == null || booking.getTotalAmount() == 0) {
+            List<BookingItem> items = bookingItemRepository.findByBookingId(booking.getId());
+            double total = 0;
+            for (BookingItem item : items) {
+                total += item.getQuantity() * item.getUnitPrice();
+            }
+            booking.setTotalAmount(total);
+        }
+
+        bookingRepository.save(booking);
+        bookingRepository.createPendingTicketSale(booking.getId(), booking.getUserId(), booking.getTotalAmount());
+
+        return booking;
+    }
+
         @Transactional
         public void cancelBooking(Long id) {
             Booking booking = bookingRepository.findById(id)

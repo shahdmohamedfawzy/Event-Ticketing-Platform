@@ -97,6 +97,12 @@ public class BookingController {
         return ResponseEntity.ok(confirmed);
     }
 
+    @PutMapping("/{id}/complete")
+    public ResponseEntity<Booking> completeBooking(@PathVariable Long id) {
+        Booking completed = bookingService.completeBooking(id);
+        return ResponseEntity.ok(completed);
+    }
+
     @GetMapping("/analytics")
     public ResponseEntity<BookingAnalyticsDTO> getAnalytics(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
