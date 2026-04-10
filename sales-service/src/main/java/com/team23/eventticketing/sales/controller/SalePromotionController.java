@@ -1,6 +1,7 @@
 package com.team23.eventticketing.sales.controller;
 
 import com.team23.eventticketing.sales.model.SalePromotion;
+import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.service.SalePromotionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -53,5 +54,14 @@ public class SalePromotionController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         salePromotionService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{saleId}/promotions/{promotionId}")
+    public ResponseEntity<TicketSale> applyPromotion(
+            @PathVariable Long saleId,
+            @PathVariable Long promotionId) {
+
+        TicketSale updated = salePromotionService.applyPromotion(saleId, promotionId);
+        return ResponseEntity.ok(updated);
     }
 }
