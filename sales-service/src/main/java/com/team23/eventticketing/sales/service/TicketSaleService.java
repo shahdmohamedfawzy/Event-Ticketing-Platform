@@ -27,7 +27,7 @@ public class TicketSaleService {
 
     private final TicketSaleRepository ticketSaleRepository;
 
-    public TicketSaleService(TicketSaleRepository ticketSaleRepository ) {
+    public TicketSaleService(TicketSaleRepository ticketSaleRepository) {
         this.ticketSaleRepository = ticketSaleRepository;
     }
 
@@ -103,7 +103,7 @@ public class TicketSaleService {
 
         return dto;
     }
-}
+
     @Transactional
     public TicketSale processPayment(Long bookingId, ProcessPaymentRequest request) {
 
@@ -156,9 +156,6 @@ public class TicketSaleService {
         return ticketSaleRepository.save(ticketSale);
     }
 
-
-
-
     @Transactional
     public TicketSale refundSale(Long id, String reason) {
         // 1. Find or throw 404
@@ -188,12 +185,6 @@ public class TicketSaleService {
         // 5. Save and return
         return ticketSaleRepository.save(sale);
     }
-
-
-
-
-
-
 
     public TicketSale retryFailedSale(Long id) {
         TicketSale sale = ticketSaleRepository.findById(id)

@@ -67,7 +67,7 @@ public class TicketSaleController {
     public ResponseEntity<SaleDetailsDTO> getSaleDetails(@PathVariable Long saleId) {
         return ResponseEntity.ok(ticketSaleService.getSaleDetails(saleId));
     }
-}
+
     @PostMapping("/booking/{bookingId}")
     public ResponseEntity<TicketSale> processPayment(
             @PathVariable Long bookingId,
