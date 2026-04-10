@@ -1,7 +1,7 @@
 package com.team23.eventticketing.user.controller;
 
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
-import com.team23.evaentticketing.user.dto.UserBookingSummaryDTO;
+import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.service.UserService;
 import org.springframework.format.annotation.DateTimeFormat;
