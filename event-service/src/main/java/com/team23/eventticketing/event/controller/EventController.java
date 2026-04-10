@@ -17,6 +17,10 @@ import com.team23.eventticketing.event.dto.VerifySessionRequest;
 import java.util.Map;
 import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import com.team23.eventticketing.event.dto.VerifySessionRequest;
+import java.util.Map;
+import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
+import com.team23.eventticketing.event.dto.VerifySessionRequest;
+
 
 @RestController
 @RequestMapping("/api/events")
@@ -71,6 +75,19 @@ public ResponseEntity<EventRevenueDTO> getEventRevenue(
 }
 
 
+    @PutMapping("/{eventId}/sessions/{sessionId}/verify")
+    public ResponseEntity<Event> verifySession(@PathVariable Long eventId,
+                                               @PathVariable Long sessionId,
+                                               @RequestBody VerifySessionRequest request) {
+        return ResponseEntity.ok(eventService.verifySession(eventId, sessionId, request.getVerifiedBy()));
+    }
+    @PostMapping("/{id}/rate")
+    public ResponseEntity<Void> rateEvent(@PathVariable Long id,
+                                          @RequestBody RateEventRequest request) {
+        eventService.rateEvent(id, request);
+        return ResponseEntity.ok().build();
+    }
+
     @PutMapping("/{id}/details")
 public ResponseEntity<Event> updateEventDetails(
         @PathVariable Long id,
@@ -91,7 +108,7 @@ public ResponseEntity<String> handleNotFound(RuntimeException ex) {
     public ResponseEntity<List<EventSessionAlertDTO>> getEventsWithUnverifiedSessions() {
         return ResponseEntity.ok(eventService.getEventsWithUnverifiedSessions());
     }
-  
+
     @PutMapping("/{eventId}/sessions/{sessionId}/verify")
     public ResponseEntity<Event> verifySession(@PathVariable Long eventId,
                                                @PathVariable Long sessionId,
