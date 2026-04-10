@@ -71,12 +71,13 @@ public class TicketSaleController {
     @PostMapping("/booking/{bookingId}")
     public ResponseEntity<TicketSale> processPayment(
             @PathVariable Long bookingId,
-            @RequestBody ProcessPaymentRequest request
-    ) {
-        request.validate();
-        TicketSale result = ticketSaleService.processPayment(bookingId, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(result);
+            @RequestBody ProcessPaymentRequest request) {
+
+        TicketSale sale = ticketSaleService.processPayment(bookingId, request);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(sale);
     }
+
     @PutMapping("/{id}/retry")
     public ResponseEntity<TicketSale> retry(@PathVariable Long id) {
         TicketSale result = ticketSaleService.retryFailedSale(id);

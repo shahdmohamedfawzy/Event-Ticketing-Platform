@@ -13,10 +13,21 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
             "LEFT JOIN FETCH sp.promotion " +
             "WHERE ts.id = :id")
     Optional<TicketSale> findByIdWithPromotions(@Param("id") Long id);
-    Optional<TicketSale> findByBookingId(Long bookingId);
-    boolean existsByBookingIdAndStatus(Long bookingId, SaleStatus status);
+
+    @Query(value = "SELECT COUNT(*) > 0 FROM bookings WHERE id = :bookingId", nativeQuery = true)
+    boolean existsBookingById(@Param("bookingId") Long bookingId);
+
     @Query(value = "SELECT status FROM bookings WHERE id = :bookingId", nativeQuery = true)
     String findBookingStatusByBookingId(@Param("bookingId") Long bookingId);
+
+    @Query(value = """
+    SELECT b.user_id, b.total_amount
+    FROM bookings b
+    WHERE b.id = :bookingId
+""", nativeQuery = true)
+    Object[] findBookingDataById(@Param("bookingId") Long bookingId);
+
+    boolean existsByBookingId(Long bookingId);
   
     List<TicketSale> findByStatusAndCreatedAtBetweenOrderByCreatedAtDesc(
             SaleStatus status,

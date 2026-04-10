@@ -108,44 +108,61 @@ public class TicketSaleService {
     @Transactional
     public TicketSale processPayment(Long bookingId, ProcessPaymentRequest request) {
 
-        if (bookingId <= 0) {
+        // 1. Validate bookingId
+        if (bookingId == null || bookingId <= 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
         }
 
-        if (request.getMethod() == null) {
+        // 2. Validate request
+        if (request == null || request.getMethod() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment method required");
         }
 
+        // 3. Check booking exists
+        if (!ticketSaleRepository.existsBookingById(bookingId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
+        }
+
+        // 4. Check booking status
         String bookingStatus = ticketSaleRepository.findBookingStatusByBookingId(bookingId);
 
         if (bookingStatus == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
         }
 
-        if (!bookingStatus.equals("COMPLETED")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking must be completed before payment");
+        if (!"COMPLETED".equalsIgnoreCase(bookingStatus)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Booking must be completed before payment");
         }
 
-        // 1. Get TicketSale
-        TicketSale ticketSale = ticketSaleRepository.findByBookingId(bookingId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "TicketSale not found"));
-
-
-        // 3. Already paid check
-        if (ticketSaleRepository.existsByBookingIdAndStatus(bookingId, SaleStatus.COMPLETED)) {
+        // 5. Already paid check
+        if (ticketSaleRepository.existsByBookingId(bookingId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
         }
 
-        // 4. Update status
-        ticketSale.setStatus(SaleStatus.PENDING);
+        // 6. Fetch booking data (IMPORTANT FIX)
+        Object[] result = ticketSaleRepository.findBookingDataById(bookingId);
 
-        // 5. Set payment method
+        if (result == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
+        }
+
+        Long userId = ((Number) result[0]).longValue();
+        Double amount = ((Number) result[1]).doubleValue();
+
+        // 7. Create NEW TicketSale
+        TicketSale ticketSale = new TicketSale();
+        ticketSale.setBookingId(bookingId);
+        ticketSale.setUserId(userId);
+        ticketSale.setAmount(amount);
         ticketSale.setMethod(request.getMethod());
+        ticketSale.setStatus(SaleStatus.COMPLETED);
+        ticketSale.setCreatedAt(LocalDateTime.now());
 
-        // 6. JSONB
+        // 8. JSONB transactionDetails
         Map<String, Object> details = new HashMap<>();
 
-        if (request.getCardLastFour() != null) {
+        if (request.getCardLastFour() != null && !request.getCardLastFour().isBlank()) {
             details.put("cardLastFour", request.getCardLastFour());
         }
 
@@ -153,10 +170,10 @@ public class TicketSaleService {
         details.put("paymentTime", LocalDateTime.now().toString());
 
         ticketSale.setTransactionDetails(details);
-        ticketSale.setStatus(SaleStatus.COMPLETED);
+
+        // 9. Save
         return ticketSaleRepository.save(ticketSale);
     }
-
 
 
     public TicketSale retryFailedSale(Long id) {
