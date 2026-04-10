@@ -78,15 +78,7 @@ public class TicketSaleController {
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
 
-    @PutMapping("/{id}/refund")
-    public ResponseEntity<TicketSale> refundSale(
-            @PathVariable Long id,
-            @RequestBody Map<String, String> body) {
 
-        String reason = body.get("reason");
-        TicketSale updated = ticketSaleService.refundSale(id, reason);
-        return ResponseEntity.ok(updated);
-    }
 
 
     @PutMapping("/{id}/retry")
