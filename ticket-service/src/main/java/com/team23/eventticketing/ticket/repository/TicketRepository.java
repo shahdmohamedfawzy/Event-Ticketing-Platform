@@ -23,6 +23,8 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     Optional<Ticket> findFirstByBookingIdOrderByIssuedAtDesc(Long bookingId);
 
+    List<Ticket> findByTicketCodeIn(List<String> ticketCodes);
+
     @Query(value = """
             SELECT
                 t.id                                                          AS ticketId,
