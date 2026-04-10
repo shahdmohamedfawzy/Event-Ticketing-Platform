@@ -21,7 +21,7 @@ public class SalePromotion {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, name = "discount_applied")
     private Double discountApplied;
 
     @Column(nullable = false)

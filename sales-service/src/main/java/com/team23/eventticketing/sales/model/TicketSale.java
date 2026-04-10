@@ -16,6 +16,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -57,11 +58,16 @@ public class TicketSale {
 
     public TicketSale() {
     }
-
     @PrePersist
     protected void onCreate() {
         if (this.createdAt  == null){
             this.createdAt=LocalDateTime.now();
+        }
+        if (transactionDetails == null) {
+            transactionDetails = new HashMap<>();
+        }
+        if (status == null) {
+            status = SaleStatus.PENDING;
         }
     }
 
