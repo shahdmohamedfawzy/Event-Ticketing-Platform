@@ -183,6 +183,7 @@ public class TicketSaleService {
         sale.setTransactionDetails(details);
 
         return ticketSaleRepository.save(sale);
+
     }
 
     public List<TicketSale> search(SaleStatus status, LocalDateTime start, LocalDateTime end) {
