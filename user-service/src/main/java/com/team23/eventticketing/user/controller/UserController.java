@@ -1,6 +1,7 @@
 package com.team23.eventticketing.user.controller;
 
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
+import com.team23.evaentticketing.user.dto.UserBookingSummaryDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.service.UserService;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -28,6 +30,17 @@ public class UserController {
 
     public UserController(UserService userService) {
         this.userService = userService;
+    }
+
+
+    @GetMapping("/preferences/search")
+    public ResponseEntity<List<User>> searchUsersByPreference(
+            @RequestParam(required = false) String key,
+            @RequestParam(required = false) String value) {
+
+        List<User> users = userService.searchUsersByPreference(key, value);
+
+        return ResponseEntity.ok(users);
     }
 
     @PostMapping
@@ -58,6 +71,21 @@ public class UserController {
     public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
         userService.deleteUser(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{userId}/venues/{venueId}/default")
+    public ResponseEntity<User> setDefaultFavoriteVenue(
+            @PathVariable Long userId,
+            @PathVariable Long venueId) {
+
+        User updatedUser = userService.setDefaultFavoriteVenue(userId, venueId);
+        return ResponseEntity.ok(updatedUser);
+    }
+
+    @GetMapping("/{id}/booking-summary")
+    public ResponseEntity<UserBookingSummaryDTO> getUserBookingSummary(@PathVariable Long id) {
+        UserBookingSummaryDTO summary = userService.getUserBookingSummary(id);
+        return ResponseEntity.ok(summary);
     }
 
     @PutMapping("/{id}/deactivate")
