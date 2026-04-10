@@ -13,13 +13,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
 import java.time.LocalDate;
 import com.team23.eventticketing.booking.dto.BookingAnalyticsDTO;
 import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDateTime;
-import org.springframework.web.bind.annotation.RequestParam;
 import java.util.List;
+import com.team23.eventticketing.booking.dto.BookingItemRequest;
+
 
 @RestController
 @RequestMapping("/api/bookings")
@@ -95,5 +95,11 @@ public class BookingController {
     public ResponseEntity<Void> cancelBooking(@PathVariable Long id) {
         bookingService.cancelBooking(id);
         return ResponseEntity.ok().build();
+    }
+    @PostMapping("/{bookingId}/items")
+    public ResponseEntity<Booking> addItems(
+            @PathVariable Long bookingId,
+            @RequestBody List<BookingItemRequest> items) {
+        return ResponseEntity.ok(bookingService.addItemsToBooking(bookingId, items));
     }
 }

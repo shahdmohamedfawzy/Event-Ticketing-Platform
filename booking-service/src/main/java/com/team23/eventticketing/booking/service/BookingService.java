@@ -2,6 +2,7 @@ package com.team23.eventticketing.booking.service;
 
 import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingStatus;
+import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -11,15 +12,20 @@ import com.team23.eventticketing.booking.dto.BookingAnalyticsDTO;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import com.team23.eventticketing.booking.dto.BookingItemRequest;
+import com.team23.eventticketing.booking.model.BookingItem;
+import com.team23.eventticketing.booking.model.BookingItemStatus;
 
 
 @Service
 public class BookingService {
 
     private final BookingRepository bookingRepository;
+    private final BookingItemRepository bookingItemRepository;
 
-    public BookingService(BookingRepository bookingRepository) {
+    public BookingService(BookingRepository bookingRepository, BookingItemRepository bookingItemRepository) {
         this.bookingRepository = bookingRepository;
+        this.bookingItemRepository = bookingItemRepository;
     }
 
     @Transactional
@@ -120,4 +126,41 @@ public class BookingService {
             booking.setStatus(BookingStatus.CANCELLED);
             bookingRepository.save(booking);
         }
+
+    @Transactional
+    public Booking addItemsToBooking(Long bookingId, List<BookingItemRequest> requests) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+        if (booking.getStatus() != BookingStatus.PENDING &&
+                booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cannot add items to this booking");
+        }
+
+        for (BookingItemRequest req : requests) {
+            if (req.getSessionId() == null || req.getSessionTitle() == null ||
+                    req.getQuantity() == null || req.getUnitPrice() == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Missing required item fields");
+            }
+        }
+
+        int maxOrder = bookingItemRepository.findMaxEventOrder(bookingId);
+
+        for (BookingItemRequest req : requests) {
+            BookingItem item = new BookingItem();
+            item.setEventOrder(++maxOrder);
+            item.setSessionId(req.getSessionId());
+            item.setSessionTitle(req.getSessionTitle());
+            item.setQuantity(req.getQuantity());
+            item.setUnitPrice(req.getUnitPrice());
+            item.setStatus(BookingItemStatus.RESERVED);
+            item.setMetadata(req.getMetadata());
+            item.setBooking(booking);
+            booking.getBookingItems().add(item);
+        }
+
+        return bookingRepository.save(booking);
+    }
 }
