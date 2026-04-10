@@ -8,7 +8,8 @@ import java.util.Optional;
 import java.time.LocalDateTime;
 import java.util.List;
 public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
-    @Query("SELECT ts FROM TicketSale ts " +
+    // eagerly loads salePromotions AND their linked promotion in one query
+    @Query("SELECT DISTINCT ts FROM TicketSale ts " +
             "LEFT JOIN FETCH ts.salePromotions sp " +
             "LEFT JOIN FETCH sp.promotion " +
             "WHERE ts.id = :id")

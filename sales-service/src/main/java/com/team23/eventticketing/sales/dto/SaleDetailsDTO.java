@@ -3,6 +3,7 @@ package com.team23.eventticketing.sales.dto;
 import com.team23.eventticketing.sales.model.PaymentMethod;
 import com.team23.eventticketing.sales.model.SaleStatus;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -19,12 +20,12 @@ public class SaleDetailsDTO {
     private Double totalDiscount;
     private Double finalAmount;
 
-    // --- Nested DTO ---
     public static class AppliedPromotionDTO {
-        private String promotionCode;
-        private String discountType;
-        private Double discountApplied;
-        private java.time.LocalDateTime appliedAt;
+
+        private String promotionCode;   // matches test: promotionCode
+        private String discountType;    // matches test: discountType
+        private Double discountApplied; // matches test: discountApplied
+        private LocalDateTime appliedAt;// matches test: appliedAt
 
         public AppliedPromotionDTO() {}
 
@@ -37,8 +38,8 @@ public class SaleDetailsDTO {
         public Double getDiscountApplied() { return discountApplied; }
         public void setDiscountApplied(Double discountApplied) { this.discountApplied = discountApplied; }
 
-        public java.time.LocalDateTime getAppliedAt() { return appliedAt; }
-        public void setAppliedAt(java.time.LocalDateTime appliedAt) { this.appliedAt = appliedAt; }
+        public LocalDateTime getAppliedAt() { return appliedAt; }
+        public void setAppliedAt(LocalDateTime appliedAt) { this.appliedAt = appliedAt; }
     }
 
     public SaleDetailsDTO() {}
