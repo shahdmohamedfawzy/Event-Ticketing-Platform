@@ -31,6 +31,9 @@ public class TicketService {
 
     @Transactional
     public Ticket createTicket(Ticket ticket) {
+        if (ticket.getStatus() == null) {
+            ticket.setStatus(TicketStatus.VALID);
+        }
         return ticketRepository.save(ticket);
     }
 
@@ -91,6 +94,11 @@ public class TicketService {
         // Verify booking exists using native SQL query
         if (ticketRepository.existsBookingById(bookingId) == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        }
+
+        // Check for duplicate ticket code
+        if (ticket.getTicketCode() != null && !ticketRepository.findByTicketCodeIn(List.of(ticket.getTicketCode())).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate ticket codes found");
         }
 
         // Set booking ID and initial status
