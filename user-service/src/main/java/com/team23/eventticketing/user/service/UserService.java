@@ -28,6 +28,7 @@ public class UserService {
         this.favoriteVenueRepository = favoriteVenueRepository;
     }
 
+    //Transactional for S1-F7 Set Default Favorite Venue
     @Transactional
     public User setDefaultFavoriteVenue(Long userId, Long venueId) {
 
