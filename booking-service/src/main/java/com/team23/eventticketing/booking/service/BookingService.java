@@ -6,8 +6,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
+import com.team23.eventticketing.booking.dto.BookingAnalyticsDTO;
+import java.time.LocalDateTime;
 import java.util.List;
+
 
 @Service
 public class BookingService {
@@ -53,5 +55,20 @@ public class BookingService {
     @Transactional
     public void deleteBooking(Long id) {
         bookingRepository.deleteById(id);
+    }
+
+    public BookingAnalyticsDTO getAnalytics(LocalDateTime startDate, LocalDateTime endDate) {
+        List<Object[]> results = bookingRepository.getAnalyticsData(startDate, endDate);
+        Object[] row = results.get(0);
+
+        long total = ((Number) row[0]).longValue();
+        long completed = ((Number) row[1]).longValue();
+        long cancelled = ((Number) row[2]).longValue();
+        double revenue = ((Number) row[3]).doubleValue();
+
+        double avg = completed > 0 ? revenue / completed : 0;
+        double rate = total > 0 ? (completed * 100.0) / total : 0;
+
+        return new BookingAnalyticsDTO(total, completed, cancelled, revenue, avg, rate);
     }
 }
