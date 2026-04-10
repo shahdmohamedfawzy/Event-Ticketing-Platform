@@ -35,7 +35,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("endDate") LocalDateTime endDate,
             @Param("limit") int limit
     );
-
+    
+    //Query for S1-F3 Booking summary
     @Query(value = "SELECT " +
             "u.id, " +
             "u.name, " +
