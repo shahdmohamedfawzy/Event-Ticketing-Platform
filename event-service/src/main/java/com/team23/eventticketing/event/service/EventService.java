@@ -10,6 +10,7 @@ import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.model.EventSession;
 import com.team23.eventticketing.event.model.UserRef;
 import com.team23.eventticketing.event.repository.BookingRepository;
+import com.team23.eventticketing.event.model.EventCategory;
 import com.team23.eventticketing.event.repository.EventRepository;
 import com.team23.eventticketing.event.repository.EventSessionRepository;
 import com.team23.eventticketing.event.repository.UserRefRepository;
@@ -24,6 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.List;
@@ -268,4 +270,11 @@ public class EventService {
             );
         }).collect(Collectors.toList());
     }
+
+       public List<Event> searchEvents(EventCategory category, LocalDate startDate, LocalDate endDate) {
+    LocalDateTime start = startDate != null ? startDate.atStartOfDay() : null;
+    LocalDateTime end = endDate != null ? endDate.atTime(LocalTime.MAX) : null;
+    return eventRepository.searchEvents(category, start, end);
+}
+
 }

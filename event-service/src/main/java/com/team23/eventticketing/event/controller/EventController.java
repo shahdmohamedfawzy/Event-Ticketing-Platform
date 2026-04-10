@@ -2,11 +2,15 @@ package com.team23.eventticketing.event.controller;
 
 import com.team23.eventticketing.event.dto.RateEventRequest;
 import com.team23.eventticketing.event.model.Event;
+import com.team23.eventticketing.event.model.EventCategory;
 import com.team23.eventticketing.event.service.EventService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
 import com.team23.eventticketing.event.dto.EventRevenueDTO;
 import org.springframework.format.annotation.DateTimeFormat;
 import java.time.LocalDate;
@@ -108,4 +112,16 @@ public ResponseEntity<String> handleNotFound(RuntimeException ex) {
         eventService.rateEvent(id, request);
         return ResponseEntity.ok().build();
     }
+
+
+    //feature 1
+    @GetMapping("/search")
+public ResponseEntity<List<Event>> searchEvents(
+        @RequestParam(required = false) EventCategory category,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+    List<Event> events = eventService.searchEvents(category, startDate, endDate);
+    return ResponseEntity.ok(events);
+}
+
 }
