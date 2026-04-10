@@ -7,10 +7,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.team23.eventticketing.event.dto.EventRevenueDTO;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import com.team23.eventticketing.event.dto.VerifySessionRequest;
+
 
 @RestController
 @RequestMapping("/api/events")
@@ -55,6 +59,14 @@ public class EventController {
         return ResponseEntity.noContent().build();
     }
 
+        @GetMapping("/{id}/revenue")
+public ResponseEntity<EventRevenueDTO> getEventRevenue(
+        @PathVariable Long id,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+
+    return ResponseEntity.ok(eventService.getEventRevenue(id, startDate, endDate));
+}
 
     @PutMapping("/{id}/details")
 public ResponseEntity<Event> updateEventDetails(
