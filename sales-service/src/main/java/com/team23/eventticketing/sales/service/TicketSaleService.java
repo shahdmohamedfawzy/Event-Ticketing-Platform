@@ -113,7 +113,7 @@ public class TicketSaleService {
         ticketSale.setStatus(SaleStatus.COMPLETED);
         return ticketSaleRepository.save(ticketSale);
     }
-}
+
     public TicketSale retryFailedSale(Long id) {
         TicketSale sale = ticketSaleRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
