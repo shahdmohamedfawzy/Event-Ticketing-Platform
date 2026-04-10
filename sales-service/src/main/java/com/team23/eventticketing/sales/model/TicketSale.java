@@ -1,6 +1,7 @@
 package com.team23.eventticketing.sales.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -52,8 +53,8 @@ public class TicketSale {
     @Column(name = "created_at",nullable = false)
     private LocalDateTime createdAt;
 
-    @JsonIgnore
     @OneToMany(mappedBy = "ticketSale", cascade = CascadeType.ALL)
+    @JsonIgnoreProperties("ticketSale")
     private List<SalePromotion> salePromotions;
 
     public TicketSale() {

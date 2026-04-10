@@ -121,9 +121,14 @@ public class SalePromotionService {
         // h) Increment promotion currentUses
         promotion.setCurrentUses(promotion.getCurrentUses() + 1);
 
-        // i) Save everything
+        // i) Save all
         salePromotionRepository.save(salePromotion);
         promotionRepository.save(promotion);
-        return ticketSaleRepository.save(sale);
+        ticketSaleRepository.save(sale);
+
+// ✅ reload fresh with salePromotions included in response
+        return ticketSaleRepository.findByIdWithPromotions(saleId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Ticket sale not found"));
     }
 }

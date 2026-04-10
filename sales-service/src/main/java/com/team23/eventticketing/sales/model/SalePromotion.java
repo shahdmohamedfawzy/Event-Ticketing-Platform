@@ -1,6 +1,7 @@
 package com.team23.eventticketing.sales.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -27,14 +28,14 @@ public class SalePromotion {
     @Column(nullable = false)
     private LocalDateTime appliedAt;
 
-    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "ticket_sale_id")
+    @JsonIgnoreProperties("salePromotions")
     private TicketSale ticketSale;
 
-    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "promotion_id")
+    @JsonIgnoreProperties("salePromotions")
     private Promotion promotion;
 
     public SalePromotion() {

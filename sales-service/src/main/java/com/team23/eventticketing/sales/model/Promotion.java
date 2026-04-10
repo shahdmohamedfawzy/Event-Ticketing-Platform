@@ -1,6 +1,7 @@
 package com.team23.eventticketing.sales.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -42,8 +43,8 @@ public class Promotion {
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> metadata;
 
-    @JsonIgnore
     @OneToMany(mappedBy = "promotion", cascade = CascadeType.ALL)
+    @JsonIgnoreProperties("promotion")
     private List<SalePromotion> salePromotions;
 
     @PrePersist

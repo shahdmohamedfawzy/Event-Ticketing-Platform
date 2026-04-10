@@ -29,7 +29,8 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
     Object[] findBookingDataById(@Param("bookingId") Long bookingId);
 
     boolean existsByBookingId(Long bookingId);
-  
+
+    Optional<TicketSale> findByBookingId(Long bookingId);
     List<TicketSale> findByStatusAndCreatedAtBetweenOrderByCreatedAtDesc(
             SaleStatus status,
             LocalDateTime start,

@@ -113,6 +113,7 @@ public class TicketSaleService {
 
         return result;
     }
+
     @Transactional
     public TicketSale processPayment(Long bookingId, ProcessPaymentRequest request) {
 
@@ -131,43 +132,30 @@ public class TicketSaleService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
         }
 
-        // 4. Check booking status
+        // 4. Check booking status (must be COMPLETED)
         String bookingStatus = ticketSaleRepository.findBookingStatusByBookingId(bookingId);
 
-        if (bookingStatus == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
-        }
-
-        if (!"COMPLETED".equalsIgnoreCase(bookingStatus)) {
+        if (bookingStatus == null || !bookingStatus.trim().equalsIgnoreCase("COMPLETED")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Booking must be completed before payment");
         }
 
-        // 5. Already paid check
-        if (ticketSaleRepository.existsByBookingId(bookingId)) {
+        // 5. Fetch EXISTING TicketSale (created earlier during booking completion)
+        TicketSale ticketSale = ticketSaleRepository.findByBookingId(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "TicketSale not found"));
+
+        // 6. Check if already paid
+        if (ticketSale.getStatus() == SaleStatus.COMPLETED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
         }
 
-        // 6. Fetch booking data (IMPORTANT FIX)
-        Object[] result = ticketSaleRepository.findBookingDataById(bookingId);
-
-        if (result == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
-        }
-
-        Long userId = ((Number) result[0]).longValue();
-        Double amount = ((Number) result[1]).doubleValue();
-
-        // 7. Create NEW TicketSale
-        TicketSale ticketSale = new TicketSale();
-        ticketSale.setBookingId(bookingId);
-        ticketSale.setUserId(userId);
-        ticketSale.setAmount(amount);
+        // 7. Update sale (NOT create new)
         ticketSale.setMethod(request.getMethod());
         ticketSale.setStatus(SaleStatus.COMPLETED);
         ticketSale.setCreatedAt(LocalDateTime.now());
 
-        // 8. JSONB transactionDetails
+        // 8. Build JSONB transactionDetails
         Map<String, Object> details = new HashMap<>();
 
         if (request.getCardLastFour() != null && !request.getCardLastFour().isBlank()) {
@@ -179,7 +167,7 @@ public class TicketSaleService {
 
         ticketSale.setTransactionDetails(details);
 
-        // 9. Save
+        // 9. Save updated sale
         return ticketSaleRepository.save(ticketSale);
     }
 
