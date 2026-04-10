@@ -1,6 +1,8 @@
 package com.team23.eventticketing.sales.controller;
-
 import com.team23.eventticketing.sales.dto.ProcessPaymentRequest;
+import com.team23.eventticketing.sales.dto.RevenueReportDTO;
+import com.team23.eventticketing.sales.dto.UserSaleSummaryDTO;
+import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.service.TicketSaleService;
 import org.springframework.http.HttpStatus;
@@ -12,8 +14,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -64,5 +68,36 @@ public class TicketSaleController {
         request.validate();
         TicketSale result = ticketSaleService.processPayment(bookingId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
+    }
+}
+    @PutMapping("/{id}/retry")
+    public ResponseEntity<TicketSale> retry(@PathVariable Long id) {
+        TicketSale result = ticketSaleService.retryFailedSale(id);
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<List<TicketSale>> filterSales(
+            @RequestParam(required = false) SaleStatus status,
+            @RequestParam LocalDate startDate,
+            @RequestParam LocalDate endDate
+    ) {
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.atTime(23, 59, 59);
+        List<TicketSale> result = ticketSaleService.search(status, start, end);
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/reports/revenue")
+    public ResponseEntity<RevenueReportDTO> getRevenueReport(@RequestParam LocalDate startDate,
+                                                             @RequestParam LocalDate endDate) {
+        RevenueReportDTO report = ticketSaleService.getRevenueReport(startDate, endDate);
+        return ResponseEntity.ok(report);
+    }
+
+    @GetMapping("/user/{userId}/summary")
+    public ResponseEntity<UserSaleSummaryDTO> getUserSaleSummary(@PathVariable Long userId) {
+        UserSaleSummaryDTO summary = ticketSaleService.getUserSaleSummary(userId);
+        return ResponseEntity.ok(summary);
     }
 }
