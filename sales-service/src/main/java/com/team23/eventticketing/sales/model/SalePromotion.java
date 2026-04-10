@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.time.LocalDateTime;
 
@@ -35,7 +36,7 @@ public class SalePromotion {
 
     @ManyToOne
     @JoinColumn(name = "promotion_id")
-    @JsonIgnoreProperties("salePromotions")
+    @JsonIgnore
     private Promotion promotion;
 
     public SalePromotion() {
