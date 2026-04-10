@@ -8,9 +8,13 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, Long> {
+
+    @Query(value = "SELECT id, status FROM events WHERE id = :eventId", nativeQuery = true)
+    List<Map<String, Object>> findEventByIdNative(@Param("eventId") Long eventId);
 
     @Query(value = "SELECT * FROM bookings WHERE " +
             "(:status IS NULL OR status = :status) AND " +

@@ -57,6 +57,8 @@ public class BookingController {
         return ResponseEntity.noContent().build();
     }
 
+    
+
     @GetMapping("/search")
     public ResponseEntity<List<Booking>> searchBookings(
         @RequestParam(required = false) String status,
@@ -68,5 +70,14 @@ public class BookingController {
 
         return ResponseEntity.ok(bookings);
 
+    }
+
+    @PutMapping("/{bookingId}/confirm")
+    public ResponseEntity<Booking> confirmBooking(
+        @PathVariable Long bookingId,
+        @RequestParam Long eventId) {
+
+        Booking confirmed = bookingService.confirmBooking(bookingId, eventId);
+        return ResponseEntity.ok(confirmed);
     }
 }
