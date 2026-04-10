@@ -111,7 +111,7 @@ public class SalePromotionService {
         }
         // Cap discount so it never exceeds sale amount
         discount = Math.min(discount, sale.getAmount());
-
+        sale.setAmount(sale.getAmount() - discount);
         // g) Create SalePromotion join entity
         SalePromotion salePromotion = new SalePromotion();
         salePromotion.setTicketSale(sale);
