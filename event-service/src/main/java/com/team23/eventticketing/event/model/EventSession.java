@@ -1,9 +1,12 @@
 package com.team23.eventticketing.event.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.team23.eventticketing.event.converter.JsonConverter;
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.Map;
 
 @Entity
@@ -28,9 +31,10 @@ public class EventSession {
     @Column(nullable = false)
     private Integer capacity;
 
-    private Boolean verified = false;
+    @Column(nullable = false)
+    private Boolean verified;
 
-    @Convert(converter = JsonConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> metadata;
 
@@ -42,13 +46,16 @@ public class EventSession {
     @JsonIgnore
     private Event event;
 
-    // Constructor
     public EventSession() {
-        this.createdAt = LocalDateTime.now();
-        this.verified = false;
     }
 
-    // Getters and Setters
+    @PrePersist
+    public void prePersist() {
+        if (verified == null) verified = false;
+        if (createdAt == null) createdAt = LocalDateTime.now();
+        if (metadata == null) metadata = new HashMap<>();
+    }
+
     public Long getId() {
         return id;
     }

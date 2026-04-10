@@ -17,20 +17,19 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
      List<Event> findByCategory(EventCategory category);
 
-  @Query("SELECT e FROM Event e WHERE " +
-       "(:category IS NULL OR e.category = :category) AND " +
-       "(cast(:startDate as java.time.LocalDateTime) IS NULL OR e.eventDate >= :startDate) AND " +
-       "(cast(:endDate as java.time.LocalDateTime) IS NULL OR e.eventDate <= :endDate) " +
-       "ORDER BY e.eventDate ASC")
-List<Event> searchEvents(@Param("category") EventCategory category,
-                         @Param("startDate") LocalDateTime startDate,
-                         @Param("endDate") LocalDateTime endDate);
-
+    @Query("SELECT e FROM Event e WHERE " +
+            "(:category IS NULL OR e.category = :category) AND " +
+            "(:startDate IS NULL OR e.eventDate >= :startDate) AND " +
+            "(:endDate IS NULL OR e.eventDate <= :endDate) " +
+            "ORDER BY e.eventDate ASC")
+    List<Event> searchEvents(@Param("category") EventCategory category,
+                             @Param("startDate") LocalDateTime startDate,
+                             @Param("endDate") LocalDateTime endDate);
 
     @Modifying
     @Transactional
     @Query(value = "INSERT INTO events (name, venue, category, status, rating, total_ratings, event_date, created_at, details) " +
-            "VALUES (:name, :venue, cast(:category as varchar), cast(:status as varchar), :rating, :totalRatings, :eventDate, :createdAt, cast(:details as jsonb))",
+            "VALUES (:name, :venue, cast(:category as event_category), cast(:status as event_status), :rating, :totalRatings, :eventDate, :createdAt, cast(:details as jsonb))",
             nativeQuery = true)
     void saveWithJsonb(@Param("name") String name,
                        @Param("venue") String venue,
@@ -44,8 +43,8 @@ List<Event> searchEvents(@Param("category") EventCategory category,
 
     @Modifying
     @Transactional
-    @Query(value = "UPDATE events SET name = :name, venue = :venue, category = cast(:category as varchar), " +
-            "status = cast(:status as varchar), rating = :rating, total_ratings = :totalRatings, " +
+    @Query(value = "UPDATE events SET name = :name, venue = :venue, category = cast(:category as event_category), " +
+            "status = cast(:status as event_status), rating = :rating, total_ratings = :totalRatings, " +
             "event_date = :eventDate, details = cast(:details as jsonb) WHERE id = :id",
             nativeQuery = true)
     void updateWithJsonb(@Param("id") Long id,
@@ -70,8 +69,8 @@ List<Event> searchEvents(@Param("category") EventCategory category,
     List<Object[]> findTopRatedEventsWithBookingCount(@Param("limit") int limit);
     // ADDED FOR S2-F5: Search events by JSONB details key-value pair and optional status
     @Query(value = "SELECT * FROM events e WHERE " +
-            "e.details->>:#{#key} = :value AND " +
-            "(:status IS NULL OR e.status = cast(:status as varchar))",
+            "e.details ->> :key = :value AND " +
+            "(:status IS NULL OR e.status::text = :status)",
             nativeQuery = true)
     List<Event> searchByDetailsKeyValueAndStatus(@Param("key") String key,
                                                  @Param("value") String value,

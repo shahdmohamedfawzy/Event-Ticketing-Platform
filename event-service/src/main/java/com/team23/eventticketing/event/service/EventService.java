@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.Comparator;
 
 @Service
 public class EventService {
@@ -64,25 +65,8 @@ public class EventService {
     }
 
     public Event createEvent(Event event) {
-        event.setCreatedAt(LocalDateTime.now());
-        eventRepository.saveWithJsonb(
-                event.getName(),
-                event.getVenue(),
-                event.getCategory().toString(),
-                event.getStatus().toString(),
-                event.getRating(),
-                event.getTotalRatings(),
-                event.getEventDate(),
-                event.getCreatedAt(),
-                toJson(event.getDetails())
-        );
-        List<Event> allEvents = eventRepository.findAll();
-        if (!allEvents.isEmpty()) {
-            return allEvents.get(allEvents.size() - 1);
-        }
-        return event;
+        return eventRepository.save(event);
     }
-
     public List<Event> getAllEvents() {
         return eventRepository.findAll();
     }
@@ -92,21 +76,20 @@ public class EventService {
     }
 
     public Event updateEvent(Long id, Event eventDetails) {
-        eventRepository.updateWithJsonb(
-                id,
-                eventDetails.getName(),
-                eventDetails.getVenue(),
-                eventDetails.getCategory().toString(),
-                eventDetails.getStatus().toString(),
-                eventDetails.getRating(),
-                eventDetails.getTotalRatings(),
-                eventDetails.getEventDate(),
-                toJson(eventDetails.getDetails())
-        );
-        return eventRepository.findById(id)
+        Event existing = eventRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
-    }
 
+        existing.setName(eventDetails.getName());
+        existing.setVenue(eventDetails.getVenue());
+        existing.setCategory(eventDetails.getCategory());
+        existing.setStatus(eventDetails.getStatus());
+        existing.setRating(eventDetails.getRating());
+        existing.setTotalRatings(eventDetails.getTotalRatings());
+        existing.setEventDate(eventDetails.getEventDate());
+        existing.setDetails(eventDetails.getDetails());
+
+        return eventRepository.save(existing);
+    }
     public void deleteEvent(Long id) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
@@ -117,7 +100,13 @@ public class EventService {
     public List<Event> searchEvents(EventCategory category, LocalDate startDate, LocalDate endDate) {
         LocalDateTime start = startDate != null ? startDate.atStartOfDay() : null;
         LocalDateTime end = endDate != null ? endDate.atTime(LocalTime.MAX) : null;
-        return eventRepository.searchEvents(category, start, end);
+
+        return eventRepository.findAll().stream()
+                .filter(event -> category == null || event.getCategory() == category)
+                .filter(event -> start == null || !event.getEventDate().isBefore(start))
+                .filter(event -> end == null || !event.getEventDate().isAfter(end))
+                .sorted(Comparator.comparing(Event::getEventDate))
+                .collect(Collectors.toList());
     }
 
     @Transactional
@@ -133,23 +122,9 @@ public class EventService {
             mergedDetails.putAll(detailsUpdate);
         }
 
-        eventRepository.updateWithJsonb(
-                event.getId(),
-                event.getName(),
-                event.getVenue(),
-                event.getCategory().toString(),
-                event.getStatus().toString(),
-                event.getRating(),
-                event.getTotalRatings(),
-                event.getEventDate(),
-                toJson(mergedDetails)
-        );
+        event.setDetails(mergedDetails);
+        return eventRepository.save(event);
 
-        entityManager.flush();
-        entityManager.clear();
-
-        return eventRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
     }
 
     // ── [S2-F3] Get Event Booking Revenue Summary ─────────────────────────────

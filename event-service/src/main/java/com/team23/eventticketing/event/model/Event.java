@@ -1,18 +1,14 @@
 package com.team23.eventticketing.event.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.annotations.Type;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
-import com.team23.eventticketing.event.converter.JsonConverter;
-import jakarta.persistence.Convert;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "events")
@@ -28,22 +24,24 @@ public class Event {
     @Column(nullable = false)
     private String venue;
 
+    @Column(nullable = false)
+    private LocalDateTime eventDate;
+
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false)
     private EventCategory category;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false)
-    private EventStatus status = EventStatus.UPCOMING;
+    private EventStatus status;
 
     @Column(nullable = false)
-    private Double rating = 0.0;
+    private Double rating;
 
     @Column(nullable = false)
-    private Integer totalRatings = 0;
-
-    @Column(nullable = false)
-    private LocalDateTime eventDate;
+    private Integer totalRatings;
 
     @Column(nullable = false)
     private LocalDateTime createdAt;
@@ -52,16 +50,22 @@ public class Event {
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> details;
 
-    @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<EventSession> eventSessions = new ArrayList<>();
 
     public Event() {
-        this.createdAt = LocalDateTime.now();
-        this.rating = 0.0;
-        this.totalRatings = 0;
     }
 
-    // Getters and Setters
+    @PrePersist
+    public void prePersist() {
+        if (status == null) status = EventStatus.UPCOMING;
+        if (rating == null) rating = 0.0;
+        if (totalRatings == null) totalRatings = 0;
+        if (createdAt == null) createdAt = LocalDateTime.now();
+        if (details == null) details = new HashMap<>();
+        if (eventSessions == null) eventSessions = new ArrayList<>();
+    }
+
     public Long getId() {
         return id;
     }
@@ -84,6 +88,14 @@ public class Event {
 
     public void setVenue(String venue) {
         this.venue = venue;
+    }
+
+    public LocalDateTime getEventDate() {
+        return eventDate;
+    }
+
+    public void setEventDate(LocalDateTime eventDate) {
+        this.eventDate = eventDate;
     }
 
     public EventCategory getCategory() {
@@ -118,14 +130,6 @@ public class Event {
         this.totalRatings = totalRatings;
     }
 
-    public LocalDateTime getEventDate() {
-        return eventDate;
-    }
-
-    public void setEventDate(LocalDateTime eventDate) {
-        this.eventDate = eventDate;
-    }
-
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
@@ -150,4 +154,3 @@ public class Event {
         this.eventSessions = eventSessions;
     }
 }
-
