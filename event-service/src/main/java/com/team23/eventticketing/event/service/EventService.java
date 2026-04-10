@@ -6,6 +6,9 @@ import com.team23.eventticketing.event.dto.EventRevenueDTO;
 import com.team23.eventticketing.event.repository.BookingRepository;
 import com.team23.eventticketing.event.dto.RateEventRequest;
 import com.team23.eventticketing.event.model.BookingRef;
+import com.team23.eventticketing.event.repository.BookingRepository;
+import com.team23.eventticketing.event.dto.RateEventRequest;
+import com.team23.eventticketing.event.model.BookingRef;
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.model.BookingRef;
 import com.team23.eventticketing.event.model.EventSession;
@@ -24,6 +27,11 @@ import org.springframework.web.server.ResponseStatusException;
 import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import java.util.stream.Collectors;
 import jakarta.persistence.EntityManager;
+
+import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
+import java.util.stream.Collectors;
+import jakarta.persistence.EntityManager;
+
 
 
 
@@ -116,23 +124,6 @@ public class EventService {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
         eventRepository.delete(event);
-    }
-
-    public List<EventSessionAlertDTO> getEventsWithUnverifiedSessions() {
-        List<Event> events = eventRepository.findEventsWithUnverifiedSessions();
-
-        return events.stream().map(event -> {
-            List<EventSession> unverified = event.getEventSessions().stream()
-                    .filter(s -> !Boolean.TRUE.equals(s.getVerified()))
-                    .collect(Collectors.toList());
-
-            return new EventSessionAlertDTO(
-                    event.getId(),
-                    event.getName(),
-                    event.getStatus().toString(),
-                    unverified
-            );
-        }).collect(Collectors.toList());
     }
 
     @Transactional
@@ -298,5 +289,22 @@ public Event updateEventDetails(Long id, Map<String, Object> detailsUpdate) {
     return eventRepository.findById(id)
             .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
 }
+
+    public List<EventSessionAlertDTO> getEventsWithUnverifiedSessions() {
+        List<Event> events = eventRepository.findEventsWithUnverifiedSessions();
+
+        return events.stream().map(event -> {
+            List<EventSession> unverified = event.getEventSessions().stream()
+                    .filter(s -> !Boolean.TRUE.equals(s.getVerified()))
+                    .collect(Collectors.toList());
+
+            return new EventSessionAlertDTO(
+                    event.getId(),
+                    event.getName(),
+                    event.getStatus().toString(),
+                    unverified
+            );
+        }).collect(Collectors.toList());
+    }
 
 }

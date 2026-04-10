@@ -14,6 +14,8 @@ import java.util.List;
 import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import com.team23.eventticketing.event.dto.VerifySessionRequest;
 import java.util.Map;
+import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
+import com.team23.eventticketing.event.dto.VerifySessionRequest;
 
 @RestController
 @RequestMapping("/api/events")
@@ -58,24 +60,6 @@ public class EventController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/sessions/unverified")
-    public ResponseEntity<List<EventSessionAlertDTO>> getEventsWithUnverifiedSessions() {
-        return ResponseEntity.ok(eventService.getEventsWithUnverifiedSessions());
-    }
-
-    @PutMapping("/{eventId}/sessions/{sessionId}/verify")
-    public ResponseEntity<Event> verifySession(@PathVariable Long eventId,
-                                               @PathVariable Long sessionId,
-                                               @RequestBody VerifySessionRequest request) {
-        return ResponseEntity.ok(eventService.verifySession(eventId, sessionId, request.getVerifiedBy()));
-    }
-    @PostMapping("/{id}/rate")
-    public ResponseEntity<Void> rateEvent(@PathVariable Long id,
-                                          @RequestBody RateEventRequest request) {
-        eventService.rateEvent(id, request);
-        return ResponseEntity.ok().build();
-    }
-
         @GetMapping("/{id}/revenue")
 public ResponseEntity<EventRevenueDTO> getEventRevenue(
         @PathVariable Long id,
@@ -102,4 +86,21 @@ public ResponseEntity<String> handleNotFound(RuntimeException ex) {
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ex.getMessage());
 }
 
+    @GetMapping("/sessions/unverified")
+    public ResponseEntity<List<EventSessionAlertDTO>> getEventsWithUnverifiedSessions() {
+        return ResponseEntity.ok(eventService.getEventsWithUnverifiedSessions());
+    }
+  
+    @PutMapping("/{eventId}/sessions/{sessionId}/verify")
+    public ResponseEntity<Event> verifySession(@PathVariable Long eventId,
+                                               @PathVariable Long sessionId,
+                                               @RequestBody VerifySessionRequest request) {
+        return ResponseEntity.ok(eventService.verifySession(eventId, sessionId, request.getVerifiedBy()));
+    }
+    @PostMapping("/{id}/rate")
+    public ResponseEntity<Void> rateEvent(@PathVariable Long id,
+                                          @RequestBody RateEventRequest request) {
+        eventService.rateEvent(id, request);
+        return ResponseEntity.ok().build();
+    }
 }
