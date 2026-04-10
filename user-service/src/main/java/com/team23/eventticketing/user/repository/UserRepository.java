@@ -50,4 +50,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
             "WHERE u.id = :userId " +
             "GROUP BY u.id, u.name", nativeQuery = true)
     List<Object[]> getUserBookingSummaryNative(@Param("userId") Long userId);
+
+
+    @Query(value = "SELECT COUNT(*) FROM bookings WHERE user_id = :userId AND status = 'PENDING'",
+            nativeQuery = true)
+    long countPendingBookingsByUserId(@Param("userId") Long userId);
 }
