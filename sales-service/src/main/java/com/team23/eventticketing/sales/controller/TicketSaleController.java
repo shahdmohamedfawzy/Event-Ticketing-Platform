@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/sales")
@@ -69,6 +70,17 @@ public class TicketSaleController {
         TicketSale result = ticketSaleService.processPayment(bookingId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
+
+    @PutMapping("/{id}/refund")
+    public ResponseEntity<TicketSale> refundSale(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body) {
+
+        String reason = body.get("reason");
+        TicketSale updated = ticketSaleService.refundSale(id, reason);
+        return ResponseEntity.ok(updated);
+    }
+
 
     @PutMapping("/{id}/retry")
     public ResponseEntity<TicketSale> retry(@PathVariable Long id) {
