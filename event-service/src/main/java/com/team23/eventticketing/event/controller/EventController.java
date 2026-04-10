@@ -22,6 +22,7 @@ import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import com.team23.eventticketing.event.dto.VerifySessionRequest;
 
 
+
 @RestController
 @RequestMapping("/api/events")
 public class EventController {
@@ -73,20 +74,6 @@ public ResponseEntity<EventRevenueDTO> getEventRevenue(
 
     return ResponseEntity.ok(eventService.getEventRevenue(id, startDate, endDate));
 }
-
-
-    @PutMapping("/{eventId}/sessions/{sessionId}/verify")
-    public ResponseEntity<Event> verifySession(@PathVariable Long eventId,
-                                               @PathVariable Long sessionId,
-                                               @RequestBody VerifySessionRequest request) {
-        return ResponseEntity.ok(eventService.verifySession(eventId, sessionId, request.getVerifiedBy()));
-    }
-    @PostMapping("/{id}/rate")
-    public ResponseEntity<Void> rateEvent(@PathVariable Long id,
-                                          @RequestBody RateEventRequest request) {
-        eventService.rateEvent(id, request);
-        return ResponseEntity.ok().build();
-    }
 
     @PutMapping("/{id}/details")
 public ResponseEntity<Event> updateEventDetails(
