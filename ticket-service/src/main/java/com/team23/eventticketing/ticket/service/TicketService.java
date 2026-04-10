@@ -137,6 +137,9 @@ public class TicketService {
         if (uniqueCodes.size() != codes.size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate ticket codes found in batch");
         }
+        if (!ticketRepository.findByTicketCodeIn(codes).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate ticket codes found in batch");
+        }
 
         List<Ticket> tickets = ticketRequests.stream().map(req -> {
             Ticket t = new Ticket();
