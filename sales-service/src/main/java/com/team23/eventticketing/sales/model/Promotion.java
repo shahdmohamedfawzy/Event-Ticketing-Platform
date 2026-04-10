@@ -30,18 +30,18 @@ public class Promotion {
     private String code;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(name = "discount_type",nullable = false)
     private DiscountType discountType;
 
-    @Column(nullable = false)
+    @Column(name = "discount_value",nullable = false)
     private Double discountValue;
 
-    @Column(nullable = false)
+    @Column(name = "max_uses",nullable = false)
     private Integer maxUses;
 
     private Integer currentUses = 0;
 
-    @Column(nullable = false)
+    @Column(name = "expiry_date",nullable = false)
     private LocalDateTime expiryDate;
 
     private Boolean active = true;

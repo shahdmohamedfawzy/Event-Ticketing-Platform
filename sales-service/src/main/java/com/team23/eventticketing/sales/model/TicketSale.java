@@ -27,10 +27,10 @@ public class TicketSale {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(name = "booking_id",nullable = false)
     private Long bookingId;
 
-    @Column(nullable = false)
+    @Column(name = "user_id",nullable = false)
     private Long userId;
 
     @Column(nullable = false)
@@ -45,10 +45,10 @@ public class TicketSale {
     private SaleStatus status;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
+    @Column(name = "transaction_details",columnDefinition = "jsonb")
     private Map<String, Object> transactionDetails;
 
-    @Column(nullable = false)
+    @Column(name = "created_at",nullable = false)
     private LocalDateTime createdAt;
 
     @JsonIgnore
