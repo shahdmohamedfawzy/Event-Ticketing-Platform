@@ -52,8 +52,7 @@ public class Event {
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> details;
 
-    @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    @JsonIgnore
+    @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, fetch = FetchType.EAGER)
     private List<EventSession> eventSessions = new ArrayList<>();
 
     public Event() {

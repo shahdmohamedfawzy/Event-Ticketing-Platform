@@ -58,6 +58,16 @@ List<Event> searchEvents(@Param("category") EventCategory category,
                          @Param("eventDate") LocalDateTime eventDate,
                          @Param("details") String details);
 
+    // ADDED FOR S2-F6: Get top rated events with booking counts
+    @Query(value = "SELECT e.id as eventId, e.name as name, e.rating as rating, " +
+            "COALESCE(COUNT(b.id), 0) as totalBookings " +
+            "FROM events e " +
+            "LEFT JOIN bookings b ON b.event_id = e.id AND b.status = 'COMPLETED' " +
+            "GROUP BY e.id, e.name, e.rating " +
+            "ORDER BY e.rating DESC " +
+            "LIMIT :limit",
+            nativeQuery = true)
+    List<Object[]> findTopRatedEventsWithBookingCount(@Param("limit") int limit);
     // ADDED FOR S2-F5: Search events by JSONB details key-value pair and optional status
     @Query(value = "SELECT * FROM events e WHERE " +
             "e.details->>:#{#key} = :value AND " +
