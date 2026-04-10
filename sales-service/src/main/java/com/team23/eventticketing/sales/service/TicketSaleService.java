@@ -87,5 +87,6 @@ public class TicketSaleService {
 
         // 5. Save and return
         return ticketSaleRepository.save(sale);
+
     }
 }
