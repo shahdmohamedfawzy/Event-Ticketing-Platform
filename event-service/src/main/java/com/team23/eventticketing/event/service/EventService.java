@@ -3,6 +3,7 @@ package com.team23.eventticketing.event.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.team23.eventticketing.event.model.Event;
+import com.team23.eventticketing.event.model.EventCategory;
 import com.team23.eventticketing.event.repository.EventRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -10,7 +11,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -85,4 +88,11 @@ public class EventService {
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
         eventRepository.delete(event);
     }
+
+       public List<Event> searchEvents(EventCategory category, LocalDate startDate, LocalDate endDate) {
+    LocalDateTime start = startDate != null ? startDate.atStartOfDay() : null;
+    LocalDateTime end = endDate != null ? endDate.atTime(LocalTime.MAX) : null;
+    return eventRepository.searchEvents(category, start, end);
+}
+
 }

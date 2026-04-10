@@ -1,6 +1,7 @@
 package com.team23.eventticketing.event.repository;
 
 import com.team23.eventticketing.event.model.Event;
+import com.team23.eventticketing.event.model.EventCategory;
 import com.team23.eventticketing.event.model.EventStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,18 +13,19 @@ import java.util.List;
 
 public interface EventRepository extends JpaRepository<Event, Long> {
 
-    List<Event> findByStatus(EventStatus status);
+  List<Event> findByStatus(EventStatus status);
 
-    List<Event> findByCategory(String category);
+     List<Event> findByCategory(EventCategory category);
 
-    @Query("SELECT e FROM Event e WHERE " +
-            "(:category IS NULL OR e.category = :category) AND " +
-            "(:startDate IS NULL OR e.eventDate >= :startDate) AND " +
-            "(:endDate IS NULL OR e.eventDate <= :endDate) " +
-            "ORDER BY e.eventDate ASC")
-    List<Event> searchEvents(@Param("category") String category,
-                             @Param("startDate") LocalDateTime startDate,
-                             @Param("endDate") LocalDateTime endDate);
+  @Query("SELECT e FROM Event e WHERE " +
+       "(:category IS NULL OR e.category = :category) AND " +
+       "(cast(:startDate as java.time.LocalDateTime) IS NULL OR e.eventDate >= :startDate) AND " +
+       "(cast(:endDate as java.time.LocalDateTime) IS NULL OR e.eventDate <= :endDate) " +
+       "ORDER BY e.eventDate ASC")
+List<Event> searchEvents(@Param("category") EventCategory category,
+                         @Param("startDate") LocalDateTime startDate,
+                         @Param("endDate") LocalDateTime endDate);
+
 
     @Modifying
     @Transactional
