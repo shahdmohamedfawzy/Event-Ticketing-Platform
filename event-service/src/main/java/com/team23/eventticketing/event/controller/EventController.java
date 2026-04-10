@@ -2,6 +2,7 @@ package com.team23.eventticketing.event.controller;
 
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.service.EventService;
+import com.team23.eventticketing.event.dto.TopEventDTO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -49,5 +50,13 @@ public class EventController {
     public ResponseEntity<Void> deleteEvent(@PathVariable Long id) {
         eventService.deleteEvent(id);
         return ResponseEntity.noContent().build();
+    }
+
+    // ADDED FOR S2-F6: Top Rated Events Report
+    @GetMapping("/reports/top-rated")
+    public ResponseEntity<List<TopEventDTO>> getTopRatedEvents(
+            @RequestParam(defaultValue = "10") int limit) {
+        List<TopEventDTO> topEvents = eventService.getTopRatedEvents(limit);
+        return ResponseEntity.ok(topEvents);
     }
 }
