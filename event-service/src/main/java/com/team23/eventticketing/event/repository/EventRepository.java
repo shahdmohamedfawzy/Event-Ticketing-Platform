@@ -55,4 +55,13 @@ public interface EventRepository extends JpaRepository<Event, Long> {
                          @Param("totalRatings") Integer totalRatings,
                          @Param("eventDate") LocalDateTime eventDate,
                          @Param("details") String details);
+
+    // ADDED FOR S2-F5: Search events by JSONB details key-value pair and optional status
+    @Query(value = "SELECT * FROM events e WHERE " +
+            "e.details->>:#{#key} = :value AND " +
+            "(:status IS NULL OR e.status = cast(:status as varchar))",
+            nativeQuery = true)
+    List<Event> searchByDetailsKeyValueAndStatus(@Param("key") String key,
+                                                 @Param("value") String value,
+                                                 @Param("status") String status);
 }

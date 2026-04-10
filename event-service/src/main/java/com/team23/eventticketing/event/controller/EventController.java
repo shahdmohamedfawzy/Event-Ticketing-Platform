@@ -50,4 +50,14 @@ public class EventController {
         eventService.deleteEvent(id);
         return ResponseEntity.noContent().build();
     }
+
+    // ADDED FOR S2-F5: Filter Events by Detail Attribute (JSONB)
+    @GetMapping("/details/search")
+    public ResponseEntity<List<Event>> searchEventsByDetails(
+            @RequestParam String key,
+            @RequestParam String value,
+            @RequestParam(required = false) String status) {
+        List<Event> events = eventService.searchEventsByDetails(key, value, status);
+        return ResponseEntity.ok(events);
+    }
 }
