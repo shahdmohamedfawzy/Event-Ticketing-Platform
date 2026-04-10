@@ -99,4 +99,14 @@ public class UserController {
         List<TopAttendeeDTO> result = userService.getTopAttendees(startDate, endDate, limit);
         return ResponseEntity.ok(result);
     }
+    @GetMapping("/search")
+    public ResponseEntity<List<User>> searchUsers(
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String email,
+            @RequestParam(required = false) String role
+    ) {
+        List<User> users = userService.searchUsers(name, email, role);
+        return ResponseEntity.ok(users);
+    }
+
 }
