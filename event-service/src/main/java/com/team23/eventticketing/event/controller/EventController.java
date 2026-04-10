@@ -9,6 +9,8 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.team23.eventticketing.event.dto.EventRevenueDTO;
+import org.springframework.format.annotation.DateTimeFormat;
 
 import java.time.LocalDate;
 import com.team23.eventticketing.event.dto.EventRevenueDTO;
@@ -25,6 +27,10 @@ import java.util.Map;
 import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import com.team23.eventticketing.event.dto.VerifySessionRequest;
 
+
+import java.util.Map;
+import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
+import com.team23.eventticketing.event.dto.VerifySessionRequest;
 
 
 @RestController
@@ -124,4 +130,46 @@ public ResponseEntity<List<Event>> searchEvents(
     return ResponseEntity.ok(events);
 }
 
+        @GetMapping("/{id}/revenue")
+public ResponseEntity<EventRevenueDTO> getEventRevenue(
+        @PathVariable Long id,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+
+    return ResponseEntity.ok(eventService.getEventRevenue(id, startDate, endDate));
+}
+
+    @PutMapping("/{id}/details")
+public ResponseEntity<Event> updateEventDetails(
+        @PathVariable Long id,
+        @RequestBody Map<String, Object> detailsUpdate) {
+    Event updatedEvent = eventService.updateEventDetails(id, detailsUpdate);
+    return ResponseEntity.ok(updatedEvent);
+}
+
+@ExceptionHandler(RuntimeException.class)
+public ResponseEntity<String> handleNotFound(RuntimeException ex) {
+    if (ex.getMessage().contains("not found")) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
+    }
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ex.getMessage());
+}
+
+    @GetMapping("/sessions/unverified")
+    public ResponseEntity<List<EventSessionAlertDTO>> getEventsWithUnverifiedSessions() {
+        return ResponseEntity.ok(eventService.getEventsWithUnverifiedSessions());
+    }
+
+    @PutMapping("/{eventId}/sessions/{sessionId}/verify")
+    public ResponseEntity<Event> verifySession(@PathVariable Long eventId,
+                                               @PathVariable Long sessionId,
+                                               @RequestBody VerifySessionRequest request) {
+        return ResponseEntity.ok(eventService.verifySession(eventId, sessionId, request.getVerifiedBy()));
+    }
+    @PostMapping("/{id}/rate")
+    public ResponseEntity<Void> rateEvent(@PathVariable Long id,
+                                          @RequestBody RateEventRequest request) {
+        eventService.rateEvent(id, request);
+        return ResponseEntity.ok().build();
+    }
 }
