@@ -194,6 +194,14 @@ public class UserService {
         }
         return result;
     }
+    public List<User> getUsersByCategoryAndMinBookings(String category, int minBookings) {
+
+        // ✅ Validation
+        if (category == null || category.trim().isEmpty()) {
+            throw new IllegalArgumentException("Category must not be blank");
+        }
+
+        return userRepository.findUsersByCategoryAndMinBookings(category, minBookings);
     public FavoriteVenueDTO addFavoriteVenue(Long userId, FavoriteVenueDTO dto) {
 
         User user = userRepository.findById(userId)
