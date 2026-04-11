@@ -202,59 +202,61 @@ public class UserService {
         }
 
         return userRepository.findUsersByCategoryAndMinBookings(category, minBookings);
-    public FavoriteVenueDTO addFavoriteVenue(Long userId, FavoriteVenueDTO dto) {
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "User not found"));
-
-        FavoriteVenue venue = new FavoriteVenue();
-        venue.setLabel(dto.getLabel());
-        venue.setVenueName(dto.getVenueName());
-        venue.setLocation(dto.getLocation());
-        venue.setCapacity(dto.getCapacity());
-        venue.setIsDefault(dto.getIsDefault());
-        venue.setMetadata(dto.getMetadata());
-        venue.setUser(user);
-
-        FavoriteVenue savedVenue = favoriteVenueRepository.save(venue);
-
-        return new FavoriteVenueDTO(
-                savedVenue.getLabel(),
-                savedVenue.getVenueName(),
-                savedVenue.getLocation(),
-                savedVenue.getCapacity(),
-                savedVenue.getIsDefault(),
-                savedVenue.getMetadata()
-        );
     }
-    public UserProfileDTO getUserProfile(Long userId) {
+        public FavoriteVenueDTO addFavoriteVenue (Long userId, FavoriteVenueDTO dto){
 
-        User user = userRepository.findWithFavoriteVenuesById(userId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "User not found"));
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND, "User not found"));
 
-        List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
-                .stream()
-                .map(v -> new FavoriteVenueDTO(
-                        v.getLabel(),
-                        v.getVenueName(),
-                        v.getLocation(),
-                        v.getCapacity(),
-                        v.getIsDefault(),
-                        v.getMetadata()
-                ))
-                .collect(Collectors.toList());
+            FavoriteVenue venue = new FavoriteVenue();
+            venue.setLabel(dto.getLabel());
+            venue.setVenueName(dto.getVenueName());
+            venue.setLocation(dto.getLocation());
+            venue.setCapacity(dto.getCapacity());
+            venue.setIsDefault(dto.getIsDefault());
+            venue.setMetadata(dto.getMetadata());
+            venue.setUser(user);
 
-        return new UserProfileDTO(
-                user.getId(),
-                user.getName(),
-                user.getEmail(),
-                user.getPhone(),
-                user.getPreferences(),
-                venueDTOs
-        );
-    };
+            FavoriteVenue savedVenue = favoriteVenueRepository.save(venue);
+
+            return new FavoriteVenueDTO(
+                    savedVenue.getLabel(),
+                    savedVenue.getVenueName(),
+                    savedVenue.getLocation(),
+                    savedVenue.getCapacity(),
+                    savedVenue.getIsDefault(),
+                    savedVenue.getMetadata()
+            );
+        }
+        public UserProfileDTO getUserProfile (Long userId){
+
+            User user = userRepository.findWithFavoriteVenuesById(userId)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND, "User not found"));
+
+            List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
+                    .stream()
+                    .map(v -> new FavoriteVenueDTO(
+                            v.getLabel(),
+                            v.getVenueName(),
+                            v.getLocation(),
+                            v.getCapacity(),
+                            v.getIsDefault(),
+                            v.getMetadata()
+                    ))
+                    .collect(Collectors.toList());
+
+            return new UserProfileDTO(
+                    user.getId(),
+                    user.getName(),
+                    user.getEmail(),
+                    user.getPhone(),
+                    user.getPreferences(),
+                    venueDTOs
+            );
+
+    }
     public List<User> searchUsers(String name, String email, String role) {
         return userRepository.searchUsers(name, email, role);
     }
