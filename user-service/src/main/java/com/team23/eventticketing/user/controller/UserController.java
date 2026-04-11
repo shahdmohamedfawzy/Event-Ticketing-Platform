@@ -199,10 +199,4 @@ public class UserController {
         userService.deleteFavoriteVenue(userId, venueId);
         return ResponseEntity.noContent().build();
     }
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
-            @RequestParam int limit) {
-        List<TopAttendeeDTO> result = userService.getTopAttendees(startDate, endDate, limit);
-        return ResponseEntity.ok(result);
-    }
 }
