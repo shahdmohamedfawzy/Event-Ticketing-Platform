@@ -1,5 +1,10 @@
 package com.team23.eventticketing.user.service;
-
+import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
+import com.team23.eventticketing.user.dto.TopAttendeeDTO;
+import com.team23.eventticketing.user.dto.UserProfileDTO;
+import com.team23.eventticketing.user.model.User;
+import com.team23.eventticketing.user.model.UserStatus;
+import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserStatus;
@@ -8,19 +13,59 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.team23.eventticketing.user.model.FavoriteVenue;
+import com.team23.eventticketing.user.repository.FavoriteVenueRepository;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+ 
 
 @Service
 public class UserService {
 
     private final UserRepository userRepository;
+    private final FavoriteVenueRepository favoriteVenueRepository;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(UserRepository userRepository, FavoriteVenueRepository favoriteVenueRepository) {
         this.userRepository = userRepository;
+        this.favoriteVenueRepository = favoriteVenueRepository;
+    }
+
+    //Transactional for S1-F7 Set Default Favorite Venue
+    @Transactional
+    public User setDefaultFavoriteVenue(Long userId, Long venueId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        FavoriteVenue targetVenue = favoriteVenueRepository.findById(venueId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Venue not found"));
+
+
+        if (targetVenue.getUser() == null || !targetVenue.getUser().getId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Venue does not belong to this user");
+        }
+
+        if (user.getFavoriteVenues() != null) {
+            user.getFavoriteVenues().forEach(venue -> venue.setIsDefault(false));
+        }
+
+        targetVenue.setIsDefault(true);
+
+        favoriteVenueRepository.save(targetVenue);
+        return userRepository.save(user);
+    }
+
+    // S1-F5 Filter Users by Preference service
+    public List<User> searchUsersByPreference(String key, String value) {
+
+        if (key == null || key.trim().isEmpty() || value == null || value.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Preference key and value must not be blank");
+        }
+
+        return userRepository.findUsersByPreference(key, value);
     }
 
     @Transactional
@@ -69,6 +114,10 @@ public class UserService {
 
     @Transactional
     public void deleteUser(Long id) {
+        if (!userRepository.existsById(id)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+
         userRepository.deleteById(id);
     }
 
@@ -76,6 +125,11 @@ public class UserService {
     public User deactivateUser(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        long activeCount = userRepository.countActiveBookingsByUserId(id);
+        if (activeCount > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot deactivate: User has pending or confirmed bookings");
+        }
+
         user.setStatus(UserStatus.DEACTIVATED);
         return userRepository.save(user);
     }
@@ -96,7 +150,32 @@ public class UserService {
 
         return userRepository.save(user);
     }
+    //Booking summary S1-F3 Service
+    public UserBookingSummaryDTO getUserBookingSummary(Long userId) {
+        if (!userRepository.existsById(userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
 
+        List<Object[]> results = userRepository.getUserBookingSummaryNative(userId);
+
+        if (results.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User summary data could not be generated");
+        }
+
+        Object[] row = results.get(0);
+
+        UserBookingSummaryDTO dto = new UserBookingSummaryDTO();
+
+        dto.setUserId(((Number) row[0]).longValue());
+        dto.setName((String) row[1]);
+        dto.setTotalBookings(((Number) row[2]).intValue());
+        dto.setCompletedBookings(((Number) row[3]).intValue());
+        dto.setCancelledBookings(((Number) row[4]).intValue());
+        dto.setTotalSpent(((Number) row[5]).doubleValue());
+        dto.setAverageBookingAmount(((Number) row[6]).doubleValue());
+
+        return dto;
+    }
     public List<TopAttendeeDTO> getTopAttendees(LocalDateTime startDate, LocalDateTime endDate, int limit) {
         if (startDate.isAfter(endDate)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
@@ -113,4 +192,101 @@ public class UserService {
         }
         return result;
     }
+    public List<User> getUsersByCategoryAndMinBookings(String category, int minBookings) {
+
+        // ✅ Validation
+        if (category == null || category.trim().isEmpty()) {
+            throw new IllegalArgumentException("Category must not be blank");
+        }
+
+        return userRepository.findUsersByCategoryAndMinBookings(category, minBookings);
+    }
+        public FavoriteVenueDTO addFavoriteVenue (Long userId, FavoriteVenueDTO dto){
+
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND, "User not found"));
+
+            FavoriteVenue venue = new FavoriteVenue();
+            venue.setLabel(dto.getLabel());
+            venue.setVenueName(dto.getVenueName());
+            venue.setLocation(dto.getLocation());
+            venue.setCapacity(dto.getCapacity());
+            venue.setIsDefault(dto.getIsDefault());
+            venue.setMetadata(dto.getMetadata());
+            venue.setUser(user);
+
+            FavoriteVenue savedVenue = favoriteVenueRepository.save(venue);
+
+            return new FavoriteVenueDTO(
+                    savedVenue.getLabel(),
+                    savedVenue.getVenueName(),
+                    savedVenue.getLocation(),
+                    savedVenue.getCapacity(),
+                    savedVenue.getIsDefault(),
+                    savedVenue.getMetadata()
+            );
+        }
+        public UserProfileDTO getUserProfile (Long userId){
+
+            User user = userRepository.findWithFavoriteVenuesById(userId)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND, "User not found"));
+
+            List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
+                    .stream()
+                    .map(v -> new FavoriteVenueDTO(
+                            v.getLabel(),
+                            v.getVenueName(),
+                            v.getLocation(),
+                            v.getCapacity(),
+                            v.getIsDefault(),
+                            v.getMetadata()
+                    ))
+                    .collect(Collectors.toList());
+
+            return new UserProfileDTO(
+                    user.getId(),
+                    user.getName(),
+                    user.getEmail(),
+                    user.getPhone(),
+                    user.getPreferences(),
+                    venueDTOs
+            );
+
+    }
+    public List<User> searchUsers(String name, String email, String role) {
+        return userRepository.searchUsers(name, email, role);
+    }
+
+
+    @Transactional
+    public FavoriteVenue createFavoriteVenue(Long userId, FavoriteVenue venue) {
+        User user = getUserById(userId);
+        venue.setUser(user);
+
+        if (venue.getIsDefault() == null) {
+            venue.setIsDefault(false); // TC_S1_14
+        }
+
+        return favoriteVenueRepository.save(venue);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FavoriteVenue> getFavoriteVenues(Long userId) {
+        // Ensures user exists, otherwise throws 404
+        getUserById(userId);
+        return favoriteVenueRepository.findByUserId(userId);
+    }
+
+    @Transactional
+    public void deleteFavoriteVenue(Long userId, Long venueId) {
+        // TC_S1_13: Delete venue
+        if (!favoriteVenueRepository.existsById(venueId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Venue not found");
+        }
+        favoriteVenueRepository.deleteById(venueId);
+    }
 }
+
+
