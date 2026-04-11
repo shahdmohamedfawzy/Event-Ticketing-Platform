@@ -20,9 +20,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query(value = """
         SELECT * FROM users u
         WHERE 
-        (:name IS NULL OR LOWER(u.name) LIKE LOWER(CONCAT('%', :name, '%')))
-        AND (:email IS NULL OR LOWER(u.email) LIKE LOWER(CONCAT('%', :email, '%')))
-        AND (:role IS NULL OR u.role = :role)
+        (CAST(:name AS text) IS NULL OR u.name ILIKE CONCAT('%', CAST(:name AS text), '%'))
+        AND (CAST(:email AS text) IS NULL OR u.email ILIKE CONCAT('%', CAST(:email AS text), '%'))
+        AND (CAST(:role AS text) IS NULL OR CAST(u.role AS text) = CAST(:role AS text))
         """, nativeQuery = true)
     List<User> searchUsers(
             @Param("name") String name,
@@ -51,7 +51,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("endDate") LocalDateTime endDate,
             @Param("limit") int limit
     );
-    
+
     //Query for S1-F3 Booking summary
     @Query(value = "SELECT " +
             "u.id, " +
