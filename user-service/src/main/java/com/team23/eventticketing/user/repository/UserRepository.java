@@ -5,6 +5,9 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDateTime;
+import java.util.List;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -14,6 +17,21 @@ import java.util.Optional;
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
 
+    @Query(value = """
+        SELECT * FROM users u
+        WHERE 
+        (:name IS NULL OR LOWER(u.name) LIKE LOWER(CONCAT('%', :name, '%')))
+        AND (:email IS NULL OR LOWER(u.email) LIKE LOWER(CONCAT('%', :email, '%')))
+        AND (:role IS NULL OR u.role = :role)
+        """, nativeQuery = true)
+    List<User> searchUsers(
+            @Param("name") String name,
+            @Param("email") String email,
+            @Param("role") String role
+    );
+
+
+    //Query for S1-F5 Filter Users by Preference
     @Query(value = "SELECT * FROM users WHERE jsonb_extract_path_text(preferences, :key) = :value", nativeQuery = true)
     List<User> findUsersByPreference(@Param("key") String key, @Param("value") String value);
 
@@ -33,7 +51,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("endDate") LocalDateTime endDate,
             @Param("limit") int limit
     );
-
+    
+    //Query for S1-F3 Booking summary
     @Query(value = "SELECT " +
             "u.id, " +
             "u.name, " +
@@ -50,4 +69,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("SELECT u FROM User u LEFT JOIN FETCH u.favoriteVenues WHERE u.id = :id")
     Optional<User> findWithFavoriteVenuesById(@Param("id") Long id);
+
+    @Query(value = "SELECT COUNT(*) FROM bookings WHERE user_id = :userId AND status = 'PENDING'",
+            nativeQuery = true)
+    long countPendingBookingsByUserId(@Param("userId") Long userId);
 }
