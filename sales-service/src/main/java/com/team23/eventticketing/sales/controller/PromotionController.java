@@ -1,5 +1,6 @@
 package com.team23.eventticketing.sales.controller;
 
+import com.team23.eventticketing.sales.dto.PromotionUsageDTO;
 import com.team23.eventticketing.sales.model.Promotion;
 import com.team23.eventticketing.sales.service.PromotionService;
 import org.springframework.http.HttpStatus;
@@ -11,12 +12,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/promotions")
+@RequestMapping({"/api/promotions", "/api/sales/promotions"})
 public class PromotionController {
 
     private final PromotionService promotionService;
@@ -53,5 +55,11 @@ public class PromotionController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         promotionService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/top-used")
+    public ResponseEntity<List<PromotionUsageDTO>> getTopUsedPromotions(@RequestParam Integer limit) {
+        List<PromotionUsageDTO> result = promotionService.getTopUsedPromotions(limit);
+        return ResponseEntity.ok(result);
     }
 }

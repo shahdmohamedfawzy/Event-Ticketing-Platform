@@ -5,7 +5,8 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
+import java.time.LocalDateTime;
+import java.util.List;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.stereotype.Repository;
@@ -51,7 +52,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("endDate") LocalDateTime endDate,
             @Param("limit") int limit
     );
-
     //Query for S1-F3 Booking summary
     @Query(value = "SELECT " +
             "u.id, " +
@@ -86,4 +86,5 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query(value = "SELECT COUNT(*) FROM bookings WHERE user_id = :userId AND status IN ('PENDING', 'CONFIRMED')",
             nativeQuery = true)
     long countActiveBookingsByUserId(@Param("userId") Long userId);
+}
 }

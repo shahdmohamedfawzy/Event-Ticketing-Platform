@@ -1,20 +1,13 @@
 package com.team23.eventticketing.sales.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.Table;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.persistence.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -29,19 +22,19 @@ public class Promotion {
     @Column(nullable = false, unique = true)
     private String code;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(name = "discount_type", nullable = false)
     private DiscountType discountType;
 
-    @Column(nullable = false)
+    @Column(name = "discount_value",nullable = false)
     private Double discountValue;
 
-    @Column(nullable = false)
+    @Column(name = "max_uses",nullable = false)
     private Integer maxUses;
 
     private Integer currentUses = 0;
 
-    @Column(nullable = false)
+    @Column(name = "expiry_date",nullable = false)
     private LocalDateTime expiryDate;
 
     private Boolean active = true;
@@ -50,10 +43,16 @@ public class Promotion {
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> metadata;
 
-    @JsonIgnore
     @OneToMany(mappedBy = "promotion", cascade = CascadeType.ALL)
+    @JsonIgnoreProperties("promotion")
     private List<SalePromotion> salePromotions;
 
+    @PrePersist
+    void prePersist() {
+        if (currentUses == null) currentUses = 0;
+        if (active == null) active = true;
+        if (metadata == null) metadata = new HashMap<>();
+    }
     public Promotion() {
     }
 

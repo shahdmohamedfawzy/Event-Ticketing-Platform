@@ -1,22 +1,30 @@
 package com.team23.eventticketing.user.controller;
-
 import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
 import com.team23.eventticketing.user.dto.UserProfileDTO;
 import com.team23.eventticketing.user.model.FavoriteVenue;
+import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.service.UserService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -72,7 +80,6 @@ public class UserController {
         userService.deleteUser(id);
         return ResponseEntity.noContent().build();
     }
-
     //PUT request for S1-F7 Set Default Favorite Venue
     @PutMapping("/{userId}/venues/{venueId}/default")
     public ResponseEntity<User> setDefaultFavoriteVenue(
@@ -89,7 +96,6 @@ public class UserController {
         UserBookingSummaryDTO summary = userService.getUserBookingSummary(id);
         return ResponseEntity.ok(summary);
     }
-
     @PutMapping("/{id}/deactivate")
     public ResponseEntity<User> deactivateUser(@PathVariable Long id) {
         User deactivated = userService.deactivateUser(id);
@@ -192,5 +198,11 @@ public class UserController {
 
         userService.deleteFavoriteVenue(userId, venueId);
         return ResponseEntity.noContent().build();
+    }
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
+            @RequestParam int limit) {
+        List<TopAttendeeDTO> result = userService.getTopAttendees(startDate, endDate, limit);
+        return ResponseEntity.ok(result);
     }
 }

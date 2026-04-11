@@ -1,11 +1,13 @@
 package com.team23.eventticketing.user.service;
-
 import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.dto.UserProfileDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserStatus;
 import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
+import com.team23.eventticketing.user.dto.TopAttendeeDTO;
+import com.team23.eventticketing.user.model.User;
+import com.team23.eventticketing.user.model.UserStatus;
 import com.team23.eventticketing.user.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+ 
 
 @Service
 public class UserService {
@@ -122,7 +125,6 @@ public class UserService {
     public User deactivateUser(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-
         long activeCount = userRepository.countActiveBookingsByUserId(id);
         if (activeCount > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot deactivate: User has pending or confirmed bookings");
@@ -148,8 +150,6 @@ public class UserService {
 
         return userRepository.save(user);
     }
-
-
     //Booking summary S1-F3 Service
     public UserBookingSummaryDTO getUserBookingSummary(Long userId) {
         if (!userRepository.existsById(userId)) {
@@ -176,8 +176,6 @@ public class UserService {
 
         return dto;
     }
-
-
     public List<TopAttendeeDTO> getTopAttendees(LocalDateTime startDate, LocalDateTime endDate, int limit) {
         if (startDate.isAfter(endDate)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");

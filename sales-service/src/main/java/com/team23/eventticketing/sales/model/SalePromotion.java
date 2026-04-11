@@ -1,6 +1,7 @@
 package com.team23.eventticketing.sales.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -10,6 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.time.LocalDateTime;
 
@@ -21,20 +23,20 @@ public class SalePromotion {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, name = "discount_applied")
     private Double discountApplied;
 
     @Column(nullable = false)
     private LocalDateTime appliedAt;
 
-    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "ticket_sale_id")
+    @JsonIgnoreProperties("salePromotions")
     private TicketSale ticketSale;
 
-    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "promotion_id")
+    @JsonIgnore
     private Promotion promotion;
 
     public SalePromotion() {

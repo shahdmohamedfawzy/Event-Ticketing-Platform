@@ -1,6 +1,7 @@
 package com.team23.eventticketing.sales.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -16,6 +17,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,40 +29,47 @@ public class TicketSale {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(name = "booking_id",nullable = false)
     private Long bookingId;
 
-    @Column(nullable = false)
+    @Column(name = "user_id",nullable = false)
     private Long userId;
 
     @Column(nullable = false)
     private Double amount;
 
-    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false)
     private PaymentMethod method;
 
-    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false)
     private SaleStatus status;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(columnDefinition = "jsonb")
+    @Column(name = "transaction_details",columnDefinition = "jsonb")
     private Map<String, Object> transactionDetails;
 
-    @Column(nullable = false)
+    @Column(name = "created_at",nullable = false)
     private LocalDateTime createdAt;
 
-    @JsonIgnore
     @OneToMany(mappedBy = "ticketSale", cascade = CascadeType.ALL)
+    @JsonIgnoreProperties("ticketSale")
     private List<SalePromotion> salePromotions;
 
     public TicketSale() {
     }
-
     @PrePersist
     protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
+        if (this.createdAt  == null){
+            this.createdAt=LocalDateTime.now();
+        }
+        if (transactionDetails == null) {
+            transactionDetails = new HashMap<>();
+        }
+        if (status == null) {
+            status = SaleStatus.PENDING;
+        }
     }
 
     public Long getId() {
