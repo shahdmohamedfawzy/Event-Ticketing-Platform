@@ -83,7 +83,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u FROM User u LEFT JOIN FETCH u.favoriteVenues WHERE u.id = :id")
     Optional<User> findWithFavoriteVenuesById(@Param("id") Long id);
 
-    @Query(value = "SELECT COUNT(*) FROM bookings WHERE user_id = :userId AND status = 'PENDING'",
+    @Query(value = "SELECT COUNT(*) FROM bookings WHERE user_id = :userId AND status IN ('PENDING', 'CONFIRMED')",
             nativeQuery = true)
-    long countPendingBookingsByUserId(@Param("userId") Long userId);
+    long countActiveBookingsByUserId(@Param("userId") Long userId);
 }

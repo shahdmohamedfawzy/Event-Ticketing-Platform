@@ -34,29 +34,23 @@ public class UserService {
     //Transactional for S1-F7 Set Default Favorite Venue
     @Transactional
     public User setDefaultFavoriteVenue(Long userId, Long venueId) {
-        // 1. Find user - throw 404 if not found [cite: 435]
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        // 2. Find venue - throw 404 if not found [cite: 435]
         FavoriteVenue targetVenue = favoriteVenueRepository.findById(venueId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Venue not found"));
 
-        // 3. Verify ownership - throw 400 if it doesn't belong to the user [cite: 436]
-        // Note: Ensure targetVenue.getUser() is properly mapped in your entity
+
         if (targetVenue.getUser() == null || !targetVenue.getUser().getId().equals(userId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Venue does not belong to this user");
         }
 
-        // 4. Set isDefault = false on ALL existing venues for this user [cite: 437]
         if (user.getFavoriteVenues() != null) {
             user.getFavoriteVenues().forEach(venue -> venue.setIsDefault(false));
         }
 
-        // 5. Set target venue to default [cite: 437]
         targetVenue.setIsDefault(true);
 
-        // 6. Save changes and return the updated user [cite: 438]
         favoriteVenueRepository.save(targetVenue);
         return userRepository.save(user);
     }
@@ -124,10 +118,12 @@ public class UserService {
     public User deactivateUser(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        long pendingCount = userRepository.countPendingBookingsByUserId(id);
-        if (pendingCount > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User has pending bookings");
+
+        long activeCount = userRepository.countActiveBookingsByUserId(id);
+        if (activeCount > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot deactivate: User has pending or confirmed bookings");
         }
+
         user.setStatus(UserStatus.DEACTIVATED);
         return userRepository.save(user);
     }
