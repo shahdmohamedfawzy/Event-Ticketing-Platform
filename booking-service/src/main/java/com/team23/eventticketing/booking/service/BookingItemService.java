@@ -1,7 +1,11 @@
 package com.team23.eventticketing.booking.service;
 
+import com.team23.eventticketing.booking.dto.BookingItemRequest;
+import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingItem;
+import com.team23.eventticketing.booking.model.BookingItemStatus;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
+import com.team23.eventticketing.booking.repository.BookingRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,13 +17,35 @@ import java.util.List;
 public class BookingItemService {
 
     private final BookingItemRepository bookingItemRepository;
+    private final BookingRepository bookingRepository;
 
-    public BookingItemService(BookingItemRepository bookingItemRepository) {
+    public BookingItemService(BookingItemRepository bookingItemRepository,
+                              BookingRepository bookingRepository) {
         this.bookingItemRepository = bookingItemRepository;
+        this.bookingRepository = bookingRepository;
     }
 
     @Transactional
-    public BookingItem createBookingItem(BookingItem item) {
+    public BookingItem createBookingItem(BookingItemRequest req) {
+        if (req.getBookingId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "bookingId is required");
+        }
+        Booking booking = bookingRepository.findById(req.getBookingId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Booking not found with id: " + req.getBookingId()));
+
+        BookingItem item = new BookingItem();
+        item.setBooking(booking);
+        item.setSessionId(req.getSessionId());
+        item.setSessionTitle(req.getSessionTitle());
+        item.setQuantity(req.getQuantity());
+        item.setUnitPrice(req.getUnitPrice());
+        item.setStatus(BookingItemStatus.RESERVED);
+        item.setMetadata(req.getMetadata());
+
+        int maxOrder = bookingItemRepository.findMaxEventOrder(booking.getId());
+        item.setEventOrder(maxOrder + 1);
+
         return bookingItemRepository.save(item);
     }
 

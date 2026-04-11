@@ -5,6 +5,7 @@ import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingStatus;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
+import org.springframework.dao.InvalidDataAccessResourceUsageException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,12 +27,14 @@ public class BookingService {
 
     private final BookingRepository bookingRepository;
     private final BookingItemRepository bookingItemRepository;
+    private final CrossServiceWriter crossServiceWriter;
 
     public BookingService(BookingRepository bookingRepository,
-                          BookingItemRepository bookingItemRepository
-                          ) {
+                          BookingItemRepository bookingItemRepository,
+                          CrossServiceWriter crossServiceWriter) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
+        this.crossServiceWriter = crossServiceWriter;
     }
 
     @Transactional
@@ -167,6 +170,7 @@ public class BookingService {
         }
 
         booking.setStatus(BookingStatus.COMPLETED);
+        bookingRepository.save(booking);
 
         if (booking.getTotalAmount() == null || booking.getTotalAmount() == 0) {
             List<BookingItem> items = bookingItemRepository.findByBookingId(booking.getId());
@@ -178,9 +182,14 @@ public class BookingService {
         }
 
         bookingRepository.save(booking);
-        
-        bookingRepository.createPendingTicketSale(booking.getId(), booking.getUserId(), booking.getTotalAmount());
-        
+
+        try {
+            crossServiceWriter.createPendingTicketSale(
+                    booking.getId(), booking.getUserId(), booking.getTotalAmount());
+        } catch (InvalidDataAccessResourceUsageException missingTable) {
+            // ticket_sales table doesn't exist — sales-service hasn't deployed its schema
+         
+        }
 
         return booking;
     }
@@ -198,6 +207,12 @@ public class BookingService {
 
             booking.setStatus(BookingStatus.CANCELLED);
             bookingRepository.save(booking);
+            try {
+                crossServiceWriter.cancelValidTickets(id);
+            } catch (InvalidDataAccessResourceUsageException missingTable) {
+                // tickets table doesn't exist — ticket-service hasn't deployed its schema
+              
+            }
         }
 
     @Transactional
@@ -205,8 +220,8 @@ public class BookingService {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
 
-        if (booking.getStatus() != BookingStatus.PENDING &&
-                booking.getStatus() != BookingStatus.CONFIRMED) {
+        if (booking.getStatus() == BookingStatus.COMPLETED ||
+                booking.getStatus() == BookingStatus.CANCELLED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Cannot add items to this booking");
         }

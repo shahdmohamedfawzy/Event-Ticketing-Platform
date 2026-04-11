@@ -36,6 +36,7 @@ public class Booking {
     private String contactEmail;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable = false)
     private BookingStatus status;
 

@@ -3,11 +3,15 @@ package com.team23.eventticketing.booking.dto;
 import java.util.Map;
 
 public class BookingItemRequest {
+    private Long bookingId;
     private Long sessionId;
     private String sessionTitle;
     private Integer quantity;
     private Double unitPrice;
     private Map<String, Object> metadata;
+
+    public Long getBookingId() { return bookingId; }
+    public void setBookingId(Long bookingId) { this.bookingId = bookingId; }
 
     public Long getSessionId() { return sessionId; }
     public void setSessionId(Long sessionId) { this.sessionId = sessionId; }
