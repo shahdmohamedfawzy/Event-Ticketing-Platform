@@ -124,6 +124,7 @@ public class UserController {
 
         UserProfileDTO dto = userService.getUserProfile(id);
         return ResponseEntity.ok(dto);
+    }
     @GetMapping("/search")
     public ResponseEntity<List<User>> searchUsers(
             @RequestParam(required = false) String name,
