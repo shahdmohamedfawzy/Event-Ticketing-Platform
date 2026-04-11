@@ -3,84 +3,84 @@
     "studentId": "55-0325",
     "name": "Nourhan Mohamed",
     "githubUsername": "nourhaann",
-    "service": ""
+    "service": "user-service"
   },
   {
     "studentId": "55-6182",
     "name": "Gasser Mohamed",
     "githubUsername": "GasserElharesy",
-    "service": ""
+    "service": "ticket-service"
   },
   {
     "studentId": "55-1491",
     "name": "Youssef Sameh",
     "githubUsername": "youssefrizk2",
-    "service": ""
+    "service": "user-service"
   },
   {
-    "studentId": "55-0300",
+    "studentId": "58-0300",
     "name": "Loay Mohamed",
     "githubUsername": "Loay12232",
-    "service": ""
+    "service": "ticket-service"
   },
   {
     "studentId": "55-0317",
     "name": "Ali Hani",
     "githubUsername": "AliHani1",
-    "service": ""
+    "service": "sales-service"
   },
   {
     "studentId": "55-5060",
     "name": "Khaled Amr",
     "githubUsername": "Khaledismail320",
-    "service": ""
+    "service": "booking-service"
   },
   {
     "studentId": "55-23548",
     "name": "Rahma Mohamed",
     "githubUsername": "rahmamohamed0",
-    "service": ""
+    "service": "booking-service"
   },
   {
     "studentId": "55-21769",
     "name": "Mohamed Hamdy",
     "githubUsername": "mohamedhamzaa",
-    "service": ""
+    "service": "event-service"
   },
   {
     "studentId": "55-1393",
     "name": "Sara elgazzar",
     "githubUsername": "sarrahelgazzar",
-    "service": ""
+    "service": "event-service"
   },
   {
     "studentId": "55-6177",
     "name": "Omar Mohamed Osman ",
     "githubUsername": "Omar3osman",
-    "service": ""
+    "service": "user-service"
   },
   {
     "studentId": "55-8608",
     "name": "Mohamed Reda",
     "githubUsername": "mohdreda2003",
-    "service": ""
+    "service": "ticket-service"
   },
   {
     "studentId": "55-0551",
     "name": "Shahd Mohamed",
     "githubUsername": "shahdmohamedfawzy",
-    "service": ""
+    "service": "sales-service"
   },
   {
     "studentId": "55-0810",
     "name": "Mohamed walid",
-    "githubUsername": "mohameddwalid",
-    "service": ""
+    "githubUsername": "mohamedwalidd03",
+    "service": "sales-service"
   },
   {
     "studentId": "55-12614",
     "name": "Saif Ahmed",
     "githubUsername": "saifahmedd",
-    "service": ""
+    "service": "event-service"
   }
 ]
