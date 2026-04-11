@@ -66,6 +66,19 @@ public interface UserRepository extends JpaRepository<User, Long> {
             "WHERE u.id = :userId " +
             "GROUP BY u.id, u.name", nativeQuery = true)
     List<Object[]> getUserBookingSummaryNative(@Param("userId") Long userId);
+    @Query(value = """
+        SELECT u.*
+        FROM users u
+        JOIN bookings b ON b.user_id = u.id
+        WHERE u.preferences ->> 'favoriteCategory' = :category
+          AND b.status = 'COMPLETED'
+        GROUP BY u.id
+        HAVING COUNT(b.id) >= :minBookings
+    """, nativeQuery = true)
+    List<User> findUsersByCategoryAndMinBookings(
+            @Param("category") String category,
+            @Param("minBookings") int minBookings
+    );
 
     @Query("SELECT u FROM User u LEFT JOIN FETCH u.favoriteVenues WHERE u.id = :id")
     Optional<User> findWithFavoriteVenuesById(@Param("id") Long id);
