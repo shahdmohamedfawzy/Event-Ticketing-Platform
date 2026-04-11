@@ -1,5 +1,6 @@
 package com.team23.eventticketing.booking.controller;
 
+import com.team23.eventticketing.booking.dto.BookingItemRequest;
 import com.team23.eventticketing.booking.model.BookingItem;
 import com.team23.eventticketing.booking.service.BookingItemService;
 import org.springframework.http.HttpStatus;
@@ -16,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/booking-items")
+@RequestMapping("/api/bookings/items")
 public class BookingItemController {
 
     private final BookingItemService bookingItemService;
@@ -26,8 +27,8 @@ public class BookingItemController {
     }
 
     @PostMapping
-    public ResponseEntity<BookingItem> createBookingItem(@RequestBody BookingItem item) {
-        BookingItem created = bookingItemService.createBookingItem(item);
+    public ResponseEntity<BookingItem> createBookingItem(@RequestBody BookingItemRequest request) {
+        BookingItem created = bookingItemService.createBookingItem(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 

@@ -1,21 +1,40 @@
 package com.team23.eventticketing.booking.service;
 
+import com.team23.eventticketing.booking.dto.BookingCostEstimateDTO;
 import com.team23.eventticketing.booking.model.Booking;
+import com.team23.eventticketing.booking.model.BookingStatus;
+import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
+import org.springframework.dao.InvalidDataAccessResourceUsageException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
+import com.team23.eventticketing.booking.dto.BookingAnalyticsDTO;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import com.team23.eventticketing.booking.dto.BookingItemRequest;
+import com.team23.eventticketing.booking.model.BookingItem;
+import com.team23.eventticketing.booking.model.BookingItemStatus;
+import com.team23.eventticketing.booking.dto.BookingDetailsDTO;
+import com.team23.eventticketing.booking.dto.BookingItemDTO;
+import java.util.Comparator;
+import java.util.stream.Collectors;
 
 @Service
 public class BookingService {
 
     private final BookingRepository bookingRepository;
+    private final BookingItemRepository bookingItemRepository;
+    private final CrossServiceWriter crossServiceWriter;
 
-    public BookingService(BookingRepository bookingRepository) {
+    public BookingService(BookingRepository bookingRepository,
+                          BookingItemRepository bookingItemRepository,
+                          CrossServiceWriter crossServiceWriter) {
         this.bookingRepository = bookingRepository;
+        this.bookingItemRepository = bookingItemRepository;
+        this.crossServiceWriter = crossServiceWriter;
     }
 
     @Transactional
@@ -39,13 +58,13 @@ public class BookingService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Booking not found with id: " + id));
 
-        existing.setUserId(booking.getUserId());
-        existing.setEventId(booking.getEventId());
-        existing.setContactEmail(booking.getContactEmail());
-        existing.setStatus(booking.getStatus());
-        existing.setTotalAmount(booking.getTotalAmount());
-        existing.setMetadata(booking.getMetadata());
-        existing.setConfirmedAt(booking.getConfirmedAt());
+        if (booking.getUserId() != null) existing.setUserId(booking.getUserId());
+        if (booking.getEventId() != null) existing.setEventId(booking.getEventId());
+        if (booking.getContactEmail() != null) existing.setContactEmail(booking.getContactEmail());
+        if (booking.getStatus() != null) existing.setStatus(booking.getStatus());
+        if (booking.getTotalAmount() != null) existing.setTotalAmount(booking.getTotalAmount());
+        if (booking.getMetadata() != null) existing.setMetadata(booking.getMetadata());
+        if (booking.getConfirmedAt() != null) existing.setConfirmedAt(booking.getConfirmedAt());
 
         return bookingRepository.save(existing);
     }
@@ -53,5 +72,219 @@ public class BookingService {
     @Transactional
     public void deleteBooking(Long id) {
         bookingRepository.deleteById(id);
+    }
+
+
+    public BookingAnalyticsDTO getAnalytics(LocalDateTime startDate, LocalDateTime endDate) {
+        List<Object[]> results = bookingRepository.getAnalyticsData(startDate, endDate);
+        Object[] row = results.get(0);
+
+        long total = ((Number) row[0]).longValue();
+        long completed = ((Number) row[1]).longValue();
+        long cancelled = ((Number) row[2]).longValue();
+        double revenue = ((Number) row[3]).doubleValue();
+
+        double avg = completed > 0 ? revenue / completed : 0;
+        double rate = total > 0 ? (completed * 100.0) / total : 0;
+
+        return new BookingAnalyticsDTO(total, completed, cancelled, revenue, avg, rate);
+    }
+
+    public List<Booking> searchByStatusAndDateRange(String status, LocalDateTime startDate, LocalDateTime endDate) {
+        return bookingRepository.searchByStatusAndDateRange(status, startDate, endDate);
+    }
+
+    public BookingCostEstimateDTO getBookingCostEstimate(Long eventId, Integer ticketCount, String ticketTier) {
+        Double avgCapacity = bookingRepository.findAverageSessionCapacityByEventId(eventId);
+        if (avgCapacity == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No sessions found for event: " + eventId);
+        }
+
+        double basePrice = avgCapacity / 10.0;
+        double tierMultiplier;
+
+        if (ticketTier.equalsIgnoreCase("VIP")){
+            tierMultiplier = 2.5;
+        }
+        else {
+            tierMultiplier = 1.0;
+        }
+
+        double ticketCost = basePrice * tierMultiplier * ticketCount;
+        double serviceFee = ticketCost * 0.15;
+
+        Long activeCount = bookingRepository.countActiveBookingsByEventId(eventId);
+        double demandMultiplier;
+        if (activeCount > 200) {
+
+            demandMultiplier = 1.5;
+
+        } else if (activeCount > 50) {
+
+            demandMultiplier = 1.25;
+            
+        } else {
+            demandMultiplier = 1.0;
+            
+        }
+
+        double estimatedTotal = (ticketCost + serviceFee) * demandMultiplier;
+
+        return new BookingCostEstimateDTO(ticketCost, serviceFee, estimatedTotal, demandMultiplier);
+    }
+
+    @Transactional
+    public Booking confirmBooking(Long bookingId, Long eventId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId));
+
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Can only confirm a PENDING booking");
+        }
+
+        List<Map<String, Object>> eventResults = bookingRepository.findEventByIdNative(eventId);
+        if (eventResults.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found with id: " + eventId);
+        }
+
+        String eventStatus = eventResults.get(0).get("status").toString();
+        if (!"UPCOMING".equals(eventStatus)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event is not UPCOMING");
+        }
+
+        booking.setEventId(eventId);
+        booking.setStatus(BookingStatus.CONFIRMED);
+        booking.setConfirmedAt(LocalDateTime.now());
+
+        return bookingRepository.save(booking);
+
+    }
+
+    @Transactional
+    public Booking completeBooking(Long id) {
+        Booking booking = bookingRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + id));
+
+        if (booking.getStatus() != BookingStatus.CHECKED_IN) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Can only complete a CHECKED_IN booking");
+        }
+
+        booking.setStatus(BookingStatus.COMPLETED);
+        bookingRepository.save(booking);
+
+        if (booking.getTotalAmount() == null || booking.getTotalAmount() == 0) {
+            List<BookingItem> items = bookingItemRepository.findByBookingId(booking.getId());
+            double total = 0;
+            for (BookingItem item : items) {
+                total += item.getQuantity() * item.getUnitPrice();
+            }
+            booking.setTotalAmount(total);
+        }
+
+        bookingRepository.save(booking);
+
+        try {
+            crossServiceWriter.createPendingTicketSale(
+                    booking.getId(), booking.getUserId(), booking.getTotalAmount());
+        } catch (InvalidDataAccessResourceUsageException missingTable) {
+            // ticket_sales table doesn't exist — sales-service hasn't deployed its schema
+         
+        }
+
+        return booking;
+    }
+
+        @Transactional
+        public void cancelBooking(Long id) {
+            Booking booking = bookingRepository.findById(id)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+            if (booking.getStatus() != BookingStatus.PENDING &&
+                    booking.getStatus() != BookingStatus.CONFIRMED) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Only PENDING or CONFIRMED bookings can be cancelled");
+            }
+
+            booking.setStatus(BookingStatus.CANCELLED);
+            bookingRepository.save(booking);
+            try {
+                crossServiceWriter.cancelValidTickets(id);
+            } catch (InvalidDataAccessResourceUsageException missingTable) {
+                // tickets table doesn't exist — ticket-service hasn't deployed its schema
+              
+            }
+        }
+
+    @Transactional
+    public Booking addItemsToBooking(Long bookingId, List<BookingItemRequest> requests) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+        if (booking.getStatus() == BookingStatus.COMPLETED ||
+                booking.getStatus() == BookingStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cannot add items to this booking");
+        }
+
+        for (BookingItemRequest req : requests) {
+            if (req.getSessionId() == null || req.getSessionTitle() == null ||
+                    req.getQuantity() == null || req.getUnitPrice() == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Missing required item fields");
+            }
+        }
+
+        int maxOrder = bookingItemRepository.findMaxEventOrder(bookingId);
+
+        for (BookingItemRequest req : requests) {
+            BookingItem item = new BookingItem();
+            item.setEventOrder(++maxOrder);
+            item.setSessionId(req.getSessionId());
+            item.setSessionTitle(req.getSessionTitle());
+            item.setQuantity(req.getQuantity());
+            item.setUnitPrice(req.getUnitPrice());
+            item.setStatus(BookingItemStatus.RESERVED);
+            item.setMetadata(req.getMetadata());
+            item.setBooking(booking);
+            booking.getBookingItems().add(item);
+        }
+
+        return bookingRepository.save(booking);
+    }
+    public List<Booking> filterByMetadata(String key, String value) {
+        if (key == null || key.isBlank() || value == null || value.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key and value must not be blank");
+        }
+        return bookingRepository.findByMetadataKeyValue(key, value);
+    }
+
+    public List<BookingItem> getBookingItems(Long bookingId) {
+        if (!bookingRepository.existsById(bookingId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        }
+        return bookingItemRepository.findByBookingId(bookingId);
+    }
+
+    public BookingDetailsDTO getBookingDetails(Long bookingId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+
+        List<BookingItem> items = booking.getBookingItems()
+                .stream()
+                .sorted(Comparator.comparingInt(BookingItem::getEventOrder))
+                .collect(Collectors.toList());
+
+        long confirmedCount = items.stream()
+                .filter(i -> i.getStatus() == BookingItemStatus.CONFIRMED)
+                .count();
+
+        List<BookingItemDTO> itemDTOs = items.stream()
+                .map(i -> new BookingItemDTO(i.getId(), i.getEventOrder(), i.getSessionTitle(),
+                        i.getQuantity(), i.getUnitPrice(), i.getStatus().name(), i.getMetadata()))
+                .collect(Collectors.toList());
+
+        return new BookingDetailsDTO(booking.getId(), booking.getUserId(), booking.getEventId(),
+                booking.getStatus().name(), booking.getTotalAmount(), booking.getMetadata(),
+                itemDTOs, itemDTOs.size(), confirmedCount);
     }
 }
