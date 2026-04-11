@@ -1,6 +1,8 @@
 package com.team23.eventticketing.user.service;
 
+import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
+import com.team23.eventticketing.user.dto.UserProfileDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserStatus;
 import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
@@ -16,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class UserService {
@@ -191,6 +194,58 @@ public class UserService {
         }
         return result;
     }
+    public FavoriteVenueDTO addFavoriteVenue(Long userId, FavoriteVenueDTO dto) {
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"));
+
+        FavoriteVenue venue = new FavoriteVenue();
+        venue.setLabel(dto.getLabel());
+        venue.setVenueName(dto.getVenueName());
+        venue.setLocation(dto.getLocation());
+        venue.setCapacity(dto.getCapacity());
+        venue.setIsDefault(dto.getIsDefault());
+        venue.setMetadata(dto.getMetadata());
+        venue.setUser(user);
+
+        FavoriteVenue savedVenue = favoriteVenueRepository.save(venue);
+
+        return new FavoriteVenueDTO(
+                savedVenue.getLabel(),
+                savedVenue.getVenueName(),
+                savedVenue.getLocation(),
+                savedVenue.getCapacity(),
+                savedVenue.getIsDefault(),
+                savedVenue.getMetadata()
+        );
+    }
+    public UserProfileDTO getUserProfile(Long userId) {
+
+        User user = userRepository.findWithFavoriteVenuesById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"));
+
+        List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
+                .stream()
+                .map(v -> new FavoriteVenueDTO(
+                        v.getLabel(),
+                        v.getVenueName(),
+                        v.getLocation(),
+                        v.getCapacity(),
+                        v.getIsDefault(),
+                        v.getMetadata()
+                ))
+                .collect(Collectors.toList());
+
+        return new UserProfileDTO(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getPreferences(),
+                venueDTOs
+        );
     public List<User> searchUsers(String name, String email, String role) {
         return userRepository.searchUsers(name, email, role);
     }
@@ -224,4 +279,5 @@ public class UserService {
         favoriteVenueRepository.deleteById(venueId);
     }
 }
+
 

@@ -1,7 +1,9 @@
 package com.team23.eventticketing.user.controller;
 
+import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
+import com.team23.eventticketing.user.dto.UserProfileDTO;
 import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.service.UserService;
@@ -108,6 +110,20 @@ public class UserController {
         List<TopAttendeeDTO> result = userService.getTopAttendees(start, end, limit);
         return ResponseEntity.ok(result);
     }
+    @PostMapping("/{id}/favorite-venues")
+    public ResponseEntity<FavoriteVenueDTO> addFavoriteVenue(
+            @PathVariable Long id,
+            @RequestBody FavoriteVenueDTO dto) {
+
+        FavoriteVenueDTO savedVenue = userService.addFavoriteVenue(id, dto);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(savedVenue);
+    }
+    @GetMapping("/{id}/profile")
+    public ResponseEntity<UserProfileDTO> getUserProfile(@PathVariable Long id) {
+
+        UserProfileDTO dto = userService.getUserProfile(id);
+        return ResponseEntity.ok(dto);
     @GetMapping("/search")
     public ResponseEntity<List<User>> searchUsers(
             @RequestParam(required = false) String name,
