@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
  
 
@@ -217,15 +218,30 @@ public class UserService {
         if (startDate.isAfter(endDate)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
         }
+        String cacheKey = "user-service::S1-F6::" + startDate + "::" + endDate + "::" + limit;
+
+        try {
+            Object cached = redisTemplate.opsForValue().get(cacheKey);
+            if (cached != null) {
+                return (List<TopAttendeeDTO>) cached;
+            }
+        } catch (Exception e) {
+            log.warn("Redis read failed for S1-F6: {}", e.getMessage());
+        }
         List<Object[]> rows = userRepository.findTopAttendeesBySpending(startDate, endDate, limit);
         List<TopAttendeeDTO> result = new ArrayList<>();
         for (Object[] row : rows) {
-            result.add(new TopAttendeeDTO(
-                    ((Number) row[0]).longValue(),
-                    (String) row[1],
-                    ((Number) row[2]).doubleValue(),
-                    ((Number) row[3]).longValue()
-            ));
+            result.add(TopAttendeeDTO.builder()
+                    .userId(((Number) row[0]).longValue())
+                    .name((String) row[1])
+                    .totalSpent(((Number) row[2]).doubleValue())
+                    .bookingCount(((Number) row[3]).longValue())
+                    .build());
+        }
+        try {
+            redisTemplate.opsForValue().set(cacheKey, result, 10, TimeUnit.MINUTES);
+        } catch (Exception e) {
+            log.warn("Redis write failed for S1-F6: {}", e.getMessage());
         }
         return result;
     }
