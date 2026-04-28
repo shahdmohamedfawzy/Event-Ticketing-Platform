@@ -5,10 +5,10 @@ import com.team23.eventticketing.user.dto.UserProfileDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserStatus;
 import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
-import com.team23.eventticketing.user.dto.TopAttendeeDTO;
-import com.team23.eventticketing.user.model.User;
-import com.team23.eventticketing.user.model.UserStatus;
+import com.team23.eventticketing.user.observer.EntityObserver;
+import com.team23.eventticketing.user.observer.MongoEventLogger;
 import com.team23.eventticketing.user.repository.UserRepository;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,24 +16,42 @@ import org.springframework.web.server.ResponseStatusException;
 import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.repository.FavoriteVenueRepository;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
  
 
 @Service
 public class UserService {
-
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
     private final UserRepository userRepository;
     private final FavoriteVenueRepository favoriteVenueRepository;
+    private final RedisTemplate<String, Object> redisTemplate;
+    private final List<EntityObserver> observers = new ArrayList<>();
 
-    public UserService(UserRepository userRepository, FavoriteVenueRepository favoriteVenueRepository) {
+    public UserService(UserRepository userRepository, FavoriteVenueRepository favoriteVenueRepository,RedisTemplate<String, Object> redisTemplate,
+                       MongoEventLogger mongoEventLogger) {
         this.userRepository = userRepository;
         this.favoriteVenueRepository = favoriteVenueRepository;
+        this.redisTemplate = redisTemplate;
+        register(mongoEventLogger);
+    }
+    public void register(EntityObserver observer) {
+        observers.add(observer);
     }
 
+    public void unregister(EntityObserver observer) {
+        observers.remove(observer);
+    }
+
+    private void notifyObservers(String eventType, Object payload) {
+        for (EntityObserver observer : observers) {
+            observer.onEvent(eventType, payload);
+        }
+    }
     //Transactional for S1-F7 Set Default Favorite Venue
     @Transactional
     public User setDefaultFavoriteVenue(Long userId, Long venueId) {
@@ -131,8 +149,18 @@ public class UserService {
         }
 
         user.setStatus(UserStatus.DEACTIVATED);
-        return userRepository.save(user);
-    }
+        User saved = userRepository.save(user);
+
+        // NEW: Observer
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("userId", id);
+        payload.put("status", "DEACTIVATED");
+        notifyObservers("USER_DEACTIVATED", payload);
+
+        // NEW: Cache invalidation
+        invalidateUserCaches(id);
+
+        return saved;    }
 
     @Transactional
     public User updateUserPreferences(Long id, Map<String, Object> newPreferences) {
@@ -147,8 +175,17 @@ public class UserService {
             currentPreferences.putAll(newPreferences);
             user.setPreferences(currentPreferences);
         }
+        User saved = userRepository.save(user);
 
-        return userRepository.save(user);
+        // NEW: Observer
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("userId", id);
+        payload.put("updatedFields", newPreferences);
+        notifyObservers("USER_UPDATED", payload);
+
+        invalidateUserCaches(id);
+
+        return saved;
     }
     //Booking summary S1-F3 Service
     public UserBookingSummaryDTO getUserBookingSummary(Long userId) {
@@ -287,6 +324,36 @@ public class UserService {
         }
         favoriteVenueRepository.deleteById(venueId);
     }
+
+    private void invalidateUserCaches(Long userId) {
+        try {
+            // entity detail cache
+            redisTemplate.delete("user-service::user::" + userId);
+
+            // feature result caches — wildcard patterns
+            String[] patterns = {
+                    "user-service::S1-F1::*",
+                    "user-service::S1-F3::" + userId,
+                    "user-service::S1-F5::*",
+                    "user-service::S1-F6::*",
+                    "user-service::S1-F8::" + userId,
+                    "user-service::S1-F9::*",
+                    "user-service::S1-F12::" + userId
+            };
+
+            for (String pattern : patterns) {
+                if (pattern.contains("*")) {
+                    Set<String> keys = redisTemplate.keys(pattern);
+                    if (keys != null && !keys.isEmpty()) {
+                        redisTemplate.delete(keys);
+                    }
+                } else {
+                    redisTemplate.delete(pattern);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Cache invalidation failed for userId {}: {}", userId, e.getMessage());
+
+        }
+    }
 }
-
-
