@@ -223,7 +223,9 @@ public class UserService {
         try {
             Object cached = redisTemplate.opsForValue().get(cacheKey);
             if (cached != null) {
-                return (List<TopAttendeeDTO>) cached;
+                @SuppressWarnings("unchecked")
+                List<TopAttendeeDTO> cachedList = (List<TopAttendeeDTO>) cached;
+                return cachedList;
             }
         } catch (Exception e) {
             log.warn("Redis read failed for S1-F6: {}", e.getMessage());
@@ -281,6 +283,16 @@ public class UserService {
             );
         }
         public UserProfileDTO getUserProfile (Long userId){
+            String cacheKey = "user-service::S1-F8::" + userId;
+
+            try {
+                Object cached = redisTemplate.opsForValue().get(cacheKey);
+                if (cached != null) {
+                    return (UserProfileDTO) cached;
+                }
+            } catch (Exception e) {
+                log.warn("Redis read failed for S1-F8: {}", e.getMessage());
+            }
 
             User user = userRepository.findWithFavoriteVenuesById(userId)
                     .orElseThrow(() -> new ResponseStatusException(
@@ -298,15 +310,22 @@ public class UserService {
                     ))
                     .collect(Collectors.toList());
 
-            return new UserProfileDTO(
-                    user.getId(),
-                    user.getName(),
-                    user.getEmail(),
-                    user.getPhone(),
-                    user.getPreferences(),
-                    venueDTOs
-            );
+            UserProfileDTO dto = UserProfileDTO.builder()
+                    .userId(user.getId())
+                    .name(user.getName())
+                    .email(user.getEmail())
+                    .phone(user.getPhone())
+                    .preferences(user.getPreferences())
+                    .favoriteVenues(venueDTOs)
+                    .build();
 
+            // write to cache
+            try {
+                redisTemplate.opsForValue().set(cacheKey, dto, 15, TimeUnit.MINUTES);
+            } catch (Exception e) {
+                log.warn("Redis write failed for S1-F8: {}", e.getMessage());
+            }
+            return dto;
     }
     public List<User> searchUsers(String name, String email, String role) {
         return userRepository.searchUsers(name, email, role);

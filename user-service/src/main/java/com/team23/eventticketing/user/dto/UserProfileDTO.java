@@ -25,6 +25,60 @@ public class UserProfileDTO {
         this.favoriteVenues = favoriteVenues;
         this.totalFavoriteVenues = favoriteVenues.size();
     }
+    private UserProfileDTO() {}
+    public static Builder builder() {
+        return new Builder();
+    }
+    public static class Builder {
+        private Long userId;
+        private String name;
+        private String email;
+        private String phone;
+        private Map<String, Object> preferences;
+        private List<FavoriteVenueDTO> favoriteVenues;
+
+        public Builder userId(Long userId) {
+            this.userId = userId;
+            return this;
+        }
+
+        public Builder name(String name) {
+            this.name = name;
+            return this;
+        }
+
+        public Builder email(String email) {
+            this.email = email;
+            return this;
+        }
+
+        public Builder phone(String phone) {
+            this.phone = phone;
+            return this;
+        }
+
+        public Builder preferences(Map<String, Object> preferences) {
+            this.preferences = preferences;
+            return this;
+        }
+
+        public Builder favoriteVenues(List<FavoriteVenueDTO> favoriteVenues) {
+            this.favoriteVenues = favoriteVenues;
+            return this;
+        }
+
+        public UserProfileDTO build() {
+            UserProfileDTO dto = new UserProfileDTO();
+            dto.userId = this.userId;
+            dto.name = this.name;
+            dto.email = this.email;
+            dto.phone = this.phone;
+            dto.preferences = this.preferences;
+            dto.favoriteVenues = this.favoriteVenues;
+            dto.totalFavoriteVenues = favoriteVenues.size();
+            return dto;
+        }
+    }
 
     // Getters
     public Long getUserId() { return userId; }
