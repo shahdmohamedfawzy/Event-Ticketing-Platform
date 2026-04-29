@@ -238,6 +238,8 @@ services:
       SPRING_DATA_REDIS_PASSWORD: redispass
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
+      SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+      SPRING_JPA_HIBERNATE_DDL_AUTO: "none"
 
 volumes:
   pgdata:

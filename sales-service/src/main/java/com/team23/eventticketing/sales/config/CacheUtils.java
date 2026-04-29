@@ -2,7 +2,7 @@ package com.team23.eventticketing.sales.config;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.Set;
@@ -12,10 +12,9 @@ import java.util.concurrent.TimeUnit;
 public class CacheUtils {
 
     private static final Logger log = LoggerFactory.getLogger(CacheUtils.class);
+    private final StringRedisTemplate redisTemplate;
 
-    private final RedisTemplate<String, Object> redisTemplate;
-
-    public CacheUtils(RedisTemplate<String, Object> redisTemplate) {
+    public CacheUtils(StringRedisTemplate redisTemplate) {
         this.redisTemplate = redisTemplate;
     }
 
@@ -49,7 +48,6 @@ public class CacheUtils {
             Set<String> keys = redisTemplate.keys(pattern);
             if (keys != null && !keys.isEmpty()) {
                 redisTemplate.delete(keys);
-                log.debug("Evicted {} keys matching pattern {}", keys.size(), pattern);
             }
         } catch (Exception e) {
             log.warn("Redis evictByPattern failed for pattern {}: {}", pattern, e.getMessage());

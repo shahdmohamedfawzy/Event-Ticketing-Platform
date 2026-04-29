@@ -8,6 +8,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.team23.eventticketing.sales.config.CacheUtils;
+import com.team23.eventticketing.sales.observer.EntityObserver;
+import com.team23.eventticketing.sales.observer.MongoEventLogger;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -18,9 +25,19 @@ import java.util.List;
 public class PromotionService {
 
     private final PromotionRepository promotionRepository;
+    private final CacheUtils cacheUtils;
+    private final List<EntityObserver> observers = new ArrayList<>();
 
-    public PromotionService(PromotionRepository promotionRepository) {
+    public PromotionService(PromotionRepository promotionRepository,
+                            CacheUtils cacheUtils,
+                            MongoEventLogger mongoEventLogger) {
         this.promotionRepository = promotionRepository;
+        this.cacheUtils = cacheUtils;
+        this.observers.add(mongoEventLogger);
+    }
+
+    private void notifyObservers(String action, Object payload) {
+        for (EntityObserver o : observers) o.onEvent(action, payload);
     }
 
     @Transactional
@@ -51,7 +68,16 @@ public class PromotionService {
         existing.setActive(updated.getActive());
         existing.setMetadata(updated.getMetadata());
 
-        return promotionRepository.save(existing);
+        Promotion saved = promotionRepository.save(existing);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("promotionId", id);
+        notifyObservers("PROMOTION_UPDATED", payload);
+
+        cacheUtils.evict("sales-service::promotion::" + id);
+        cacheUtils.evictByPattern("sales-service::S5-F9::*");
+
+        return saved;
     }
 
     @Transactional
@@ -60,6 +86,13 @@ public class PromotionService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         promotionRepository.deleteById(id);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("promotionId", id);
+        notifyObservers("PROMOTION_DELETED", payload);
+
+        cacheUtils.evict("sales-service::promotion::" + id);
+        cacheUtils.evictByPattern("sales-service::S5-F9::*");
     }
 
     public List<PromotionUsageDTO> getTopUsedPromotions(Integer limit) {

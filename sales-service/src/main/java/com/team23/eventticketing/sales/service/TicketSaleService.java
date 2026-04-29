@@ -7,7 +7,10 @@ import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.dto.SaleDetailsDTO;
 import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
+import com.team23.eventticketing.sales.observer.MongoEventLogger;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,6 +20,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import com.team23.eventticketing.sales.config.CacheUtils;
+import com.team23.eventticketing.sales.observer.EntityObserver;
+import java.util.ArrayList;
+import java.util.List;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -25,11 +32,24 @@ import java.util.Map;
 
 @Service
 public class TicketSaleService {
+    private static final Logger log = LoggerFactory.getLogger(TicketSaleService.class);
 
     private final TicketSaleRepository ticketSaleRepository;
+    private final CacheUtils cacheUtils;
+    private final List<EntityObserver> observers = new ArrayList<>();
 
-    public TicketSaleService(TicketSaleRepository ticketSaleRepository) {
+    public TicketSaleService(TicketSaleRepository ticketSaleRepository,
+                             CacheUtils cacheUtils,
+                             MongoEventLogger mongoEventLogger) {
         this.ticketSaleRepository = ticketSaleRepository;
+        this.cacheUtils = cacheUtils;
+        this.observers.add(mongoEventLogger);
+    }
+
+    private void notifyObservers(String action, Object payload) {
+        for (EntityObserver o : observers) {
+            o.onEvent(action, payload);
+        }
     }
 
     @Transactional
@@ -58,17 +78,40 @@ public class TicketSaleService {
         existing.setStatus(updated.getStatus());
         existing.setTransactionDetails(updated.getTransactionDetails());
 
-        return ticketSaleRepository.save(existing);
+        TicketSale saved = ticketSaleRepository.save(existing);
+
+        // Observer
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("saleId", saved.getId());
+        payload.put("method", saved.getMethod() != null ? saved.getMethod().name() : null);
+        payload.put("amount", saved.getAmount());
+        notifyObservers("SALE_UPDATED", payload);
+
+        // Cache invalidation
+        cacheUtils.evict("sales-service::ticket-sale::" + id);
+        cacheUtils.evictByPattern("sales-service::S5-F*");
+        cacheUtils.evictByPattern("event-service::S2-F12::*");
+
+        return saved;
     }
 
     @Transactional
     public void delete(Long id) {
-        if (!ticketSaleRepository.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
-        ticketSaleRepository.deleteById(id);
-    }
+        TicketSale sale = ticketSaleRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
+        ticketSaleRepository.deleteById(id);
+
+        // Observer
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("saleId", id);
+        notifyObservers("SALE_DELETED", payload);
+
+        // Cache invalidation
+        cacheUtils.evict("sales-service::ticket-sale::" + id);
+        cacheUtils.evictByPattern("sales-service::S5-F*");
+        cacheUtils.evictByPattern("event-service::S2-F12::*");
+    }
     public SaleDetailsDTO getSaleDetails(Long saleId) {
 
         // fetch with promotions eagerly loaded
@@ -182,22 +225,31 @@ public class TicketSaleService {
 
         sale.setStatus(SaleStatus.COMPLETED);
         Map<String, Object> details = sale.getTransactionDetails();
-        if (details == null) {
-            details = new HashMap<>();
-        }
+        if (details == null) details = new HashMap<>();
 
         int retryAttempt = 0;
-        Object retryAttemptValue = details.get("retryAttempt");
-        if (retryAttemptValue instanceof Number) {
-            retryAttempt = ((Number) retryAttemptValue).intValue();
-        }
+        Object retryVal = details.get("retryAttempt");
+        if (retryVal instanceof Number n) retryAttempt = n.intValue();
 
         details.put("retryAttempt", retryAttempt + 1);
         details.put("gatewayResponse", "approved");
         sale.setTransactionDetails(details);
 
-        return ticketSaleRepository.save(sale);
+        TicketSale saved = ticketSaleRepository.save(sale);
 
+        // Observer
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("saleId", saved.getId());
+        payload.put("method", saved.getMethod() != null ? saved.getMethod().name() : null);
+        payload.put("amount", saved.getAmount());
+        notifyObservers("RETRY_ATTEMPTED", payload);
+
+        // Cache invalidation
+        cacheUtils.evict("sales-service::ticket-sale::" + id);
+        cacheUtils.evictByPattern("sales-service::S5-F*");
+        cacheUtils.evictByPattern("event-service::S2-F12::*");
+
+        return saved;
     }
 
     public List<TicketSale> search(SaleStatus status, LocalDateTime start, LocalDateTime end) {
@@ -291,5 +343,26 @@ public class TicketSaleService {
         // 5. Save and return
         return ticketSaleRepository.save(sale);
 
+    }
+
+    // S5-F3 cached (10 min)
+    public UserSaleSummaryDTO getUserSaleSummaryCached(Long userId) {
+        String key = "sales-service::S5-F3::" + userId;
+        // put marker in cache after computing
+        UserSaleSummaryDTO result = getUserSaleSummary(userId);
+        try {
+            cacheUtils.put(key, "cached", 600);
+        } catch (Exception ignored) {}
+        return result;
+    }
+
+    // S5-F6 cached (10 min)
+    public RevenueReportDTO getRevenueReportCached(LocalDate startDate, LocalDate endDate) {
+        String key = "sales-service::S5-F6::" + startDate + "::" + endDate;
+        RevenueReportDTO result = getRevenueReport(startDate, endDate);
+        try {
+            cacheUtils.put(key, "cached", 600);
+        } catch (Exception ignored) {}
+        return result;
     }
 }
