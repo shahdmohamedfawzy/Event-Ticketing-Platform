@@ -344,11 +344,26 @@ public class UserService {
         venue.setUser(user);
 
         if (venue.getIsDefault() == null) {
-            venue.setIsDefault(false); // TC_S1_14
+            venue.setIsDefault(false);
         }
 
-        return favoriteVenueRepository.save(venue);
-    }
+        FavoriteVenue saved = favoriteVenueRepository.save(venue);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("venueId", saved.getId());
+        payload.put("userId", userId);
+        payload.put("venueName", saved.getVenueName());
+        notifyObservers("VENUE_CREATED", payload);
+
+        try {
+            redisTemplate.delete("user-service::user::" + userId);
+            redisTemplate.delete("user-service::S1-F8::" + userId);
+            redisTemplate.delete("user-service::S1-F9::" + userId);
+        } catch (Exception e) {
+            log.warn("Cache invalidation failed for VENUE_CREATED userId {}: {}", userId, e.getMessage());
+        }
+
+        return saved;    }
 
     @Transactional(readOnly = true)
     public List<FavoriteVenue> getFavoriteVenues(Long userId) {
