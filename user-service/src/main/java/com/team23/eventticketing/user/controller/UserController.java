@@ -169,7 +169,7 @@ public class UserController {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<String> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
-        return ResponseEntity.badRequest().body("Email or phone number already exists.");
+        return ResponseEntity.badRequest().body("Email or phone number already exists");
     }
 
     // POST request for S1-TC_S1_11: Create a favorite venue
