@@ -132,6 +132,7 @@ services:
       SPRING_DATA_REDIS_PASSWORD: redispass
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
+      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
 
   event-service:
     build: ./event-service
