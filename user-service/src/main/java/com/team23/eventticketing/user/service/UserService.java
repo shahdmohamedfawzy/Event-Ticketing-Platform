@@ -89,8 +89,14 @@ public class UserService {
 
     @Transactional
     public User createUser(User user) {
-        return userRepository.save(user);
-    }
+        User saved = userRepository.save(user);
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("userId", saved.getId());
+        payload.put("name", saved.getName());
+        payload.put("email", saved.getEmail());
+        notifyObservers("USER_CREATED", payload);
+
+        return saved;    }
 
     public User getUserById(Long id) {
         return userRepository.findById(id)

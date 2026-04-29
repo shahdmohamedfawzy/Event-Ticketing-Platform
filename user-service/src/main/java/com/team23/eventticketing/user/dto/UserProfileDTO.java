@@ -23,7 +23,7 @@ public class UserProfileDTO {
         this.phone = phone;
         this.preferences = preferences;
         this.favoriteVenues = favoriteVenues;
-        this.totalFavoriteVenues = favoriteVenues.size();
+        this.totalFavoriteVenues = this.favoriteVenues != null ? this.favoriteVenues.size() : 0;
     }
     private UserProfileDTO() {}
     public static Builder builder() {
