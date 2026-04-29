@@ -134,9 +134,17 @@ public class UserService {
             existing.setPreferences(user.getPreferences());
         }
 
-        return userRepository.save(existing);
-    }
+        User saved = userRepository.save(existing);
 
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("userId", id);
+        payload.put("updatedFields", user);
+        notifyObservers("USER_UPDATED", payload);
+
+        invalidateUserCaches(id);
+
+        return saved;
+    }
     @Transactional
     public void deleteUser(Long id) {
         if (!userRepository.existsById(id)) {
