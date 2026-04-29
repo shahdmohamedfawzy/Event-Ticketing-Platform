@@ -58,6 +58,9 @@ public class TicketSaleService {
     }
 
     public TicketSale getById(Long id) {
+        if (!ticketSaleRepository.existsByIdNative(id)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
         return ticketSaleRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
