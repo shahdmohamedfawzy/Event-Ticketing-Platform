@@ -1,12 +1,10 @@
-version: '3.8'
-
 services:
 
   # ─── Databases ───────────────────────────────────────────────
 
   postgres:
     image: postgres:17
-    container_name: eventticketing-postgres
+    container_name: eventticketing-db
     restart: always
     environment:
       POSTGRES_USER: postgres
@@ -114,7 +112,7 @@ services:
     build: ./user-service
     container_name: user-service
     ports:
-      - "8081:8081"
+      - "8081:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -132,13 +130,12 @@ services:
       SPRING_DATA_REDIS_PASSWORD: redispass
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
-      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
 
   event-service:
     build: ./event-service
     container_name: event-service
     ports:
-      - "8082:8082"
+      - "8082:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -164,7 +161,7 @@ services:
     build: ./booking-service
     container_name: booking-service
     ports:
-      - "8083:8083"
+      - "8083:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -192,7 +189,7 @@ services:
     build: ./ticket-service
     container_name: ticket-service
     ports:
-      - "8084:8084"
+      - "8084:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -221,7 +218,7 @@ services:
     build: ./sales-service
     container_name: sales-service
     ports:
-      - "8085:8085"
+      - "8085:8080"
     depends_on:
       postgres:
         condition: service_healthy
