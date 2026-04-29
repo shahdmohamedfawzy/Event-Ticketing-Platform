@@ -24,6 +24,7 @@ public class MongoEventLogger implements EntityObserver {
 
     @Override
     public void onEvent(String eventType, Object payload) {
+        log.warn("MongoEventLogger.onEvent() called with eventType: {}", eventType); // ADD THIS
         try {
             Map<String, Object> params = new HashMap<>();
             params.put("action", eventType);

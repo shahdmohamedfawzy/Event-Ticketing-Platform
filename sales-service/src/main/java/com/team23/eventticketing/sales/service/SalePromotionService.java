@@ -95,7 +95,10 @@ public class SalePromotionService implements TicketSaleSubject {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         existing.setDiscountApplied(updated.getDiscountApplied());
-        existing.setAppliedAt(updated.getAppliedAt());
+        // only update appliedAt if explicitly provided, keep existing value otherwise
+        if (updated.getAppliedAt() != null) {
+            existing.setAppliedAt(updated.getAppliedAt());
+        }
         existing.setTicketSale(updated.getTicketSale());
         existing.setPromotion(updated.getPromotion());
 
