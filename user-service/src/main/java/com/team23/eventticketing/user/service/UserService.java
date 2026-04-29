@@ -214,9 +214,15 @@ public class UserService {
 
         // store in Redis — 10 min TTL (600 seconds)
         try {
-            cacheUtils.put(cacheKey, objectMapper.writeValueAsString(dto), 600);
-        } catch (Exception ignored) {
-            // soft dependency — cache failure must not break the response
+            String json = objectMapper.writeValueAsString(dto);
+            System.out.println("Cache JSON: " + json);
+            cacheUtils.put(cacheKey, json, 600);
+            System.out.println("Cache put attempted for key: " + cacheKey);
+            Object verify = cacheUtils.get(cacheKey);
+            System.out.println("Cache verify result: " + verify);
+        } catch (Exception e) {
+            System.out.println("Cache put FAILED: " + e.getMessage());
+            e.printStackTrace();
         }
 
         return dto;
