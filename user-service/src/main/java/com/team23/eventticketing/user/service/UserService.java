@@ -152,8 +152,13 @@ public class UserService {
         }
 
         userRepository.deleteById(id);
-    }
 
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("userId", id);
+        notifyObservers("USER_DELETED", payload);
+
+        invalidateUserCaches(id);
+    }
     @Transactional
     public User deactivateUser(Long id) {
         User user = userRepository.findById(id)
