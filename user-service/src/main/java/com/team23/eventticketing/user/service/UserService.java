@@ -15,6 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.repository.FavoriteVenueRepository;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -59,13 +62,12 @@ public class UserService {
     }
 
     // S1-F5 Filter Users by Preference service
+    @Cacheable(value = "user-service::S1-F5", key = "#key + ':' + #value")
     public List<User> searchUsersByPreference(String key, String value) {
-
-        if (key == null || key.trim().isEmpty() || value == null || value.trim().isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Preference key and value must not be blank");
-        }
-
-        return userRepository.findUsersByPreference(key, value);
+    if (key == null || key.trim().isEmpty() || value == null || value.trim().isEmpty()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Preference key and value must not be blank");
+    }
+    return userRepository.findUsersByPreference(key, value);
     }
 
     @Transactional
@@ -73,15 +75,17 @@ public class UserService {
         return userRepository.save(user);
     }
 
+    @Cacheable(value = "user-service::user", key = "#id")
     public User getUserById(Long id) {
-        return userRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    return userRepository.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     public List<User> getAllUsers() {
         return userRepository.findAll();
     }
 
+    @CacheEvict(value = "user-service::user", key = "#id")
     @Transactional
     public User updateUser(Long id, User user) {
         User existing = userRepository.findById(id)
@@ -112,6 +116,7 @@ public class UserService {
         return userRepository.save(existing);
     }
 
+    @CacheEvict(value = "user-service::user", key = "#id")
     @Transactional
     public void deleteUser(Long id) {
         if (!userRepository.existsById(id)) {
@@ -120,7 +125,8 @@ public class UserService {
 
         userRepository.deleteById(id);
     }
-
+    
+    @CacheEvict(value = "user-service::user", key = "#id")
     @Transactional
     public User deactivateUser(Long id) {
         User user = userRepository.findById(id)
@@ -133,7 +139,8 @@ public class UserService {
         user.setStatus(UserStatus.DEACTIVATED);
         return userRepository.save(user);
     }
-
+    
+    @CacheEvict(value = "user-service::user", key = "#id")
     @Transactional
     public User updateUserPreferences(Long id, Map<String, Object> newPreferences) {
         User user = userRepository.findById(id)
@@ -255,10 +262,10 @@ public class UserService {
             );
 
     }
-    public List<User> searchUsers(String name, String email, String role) {
-        return userRepository.searchUsers(name, email, role);
-    }
-
+    @Cacheable(value = "user-service::S1-F1", key = "T(String).valueOf(#name) + ':' + T(String).valueOf(#email) + ':' + T(String).valueOf(#role)")
+public List<User> searchUsers(String name, String email, String role) {
+    return userRepository.searchUsers(name, email, role);
+}
 
     @Transactional
     public FavoriteVenue createFavoriteVenue(Long userId, FavoriteVenue venue) {
