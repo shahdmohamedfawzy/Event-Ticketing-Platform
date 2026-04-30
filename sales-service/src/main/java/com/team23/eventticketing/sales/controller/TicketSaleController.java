@@ -19,17 +19,22 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import com.team23.eventticketing.sales.dto.SaleAuditTrailDTO;
+import com.team23.eventticketing.sales.service.SaleAuditTrailService;
 
 @RestController
 @RequestMapping("/api/sales")
 public class TicketSaleController {
 
     private final TicketSaleService ticketSaleService;
+    private final SaleAuditTrailService saleAuditTrailService;
 
-    public TicketSaleController(TicketSaleService ticketSaleService) {
+
+    public TicketSaleController(TicketSaleService ticketSaleService,
+                                SaleAuditTrailService saleAuditTrailService) {
         this.ticketSaleService = ticketSaleService;
+        this.saleAuditTrailService = saleAuditTrailService;
     }
-
     @PostMapping
     public ResponseEntity<TicketSale> create(@RequestBody TicketSale ticketSale) {
         TicketSale created = ticketSaleService.create(ticketSale);
@@ -68,8 +73,10 @@ public class TicketSaleController {
     @PostMapping("/booking/{bookingId}")
     public ResponseEntity<TicketSale> processPayment(
             @PathVariable Long bookingId,
-            @RequestBody ProcessPaymentRequest request) {
-        TicketSale sale = ticketSaleService.processPayment(bookingId, request);
+            @RequestBody ProcessPaymentRequest request,
+            @RequestParam(defaultValue = "false") boolean simulateFailure) {
+
+        TicketSale sale = ticketSaleService.processPayment(bookingId, request, simulateFailure);
         return ResponseEntity.status(HttpStatus.CREATED).body(sale);
     }
 
@@ -91,16 +98,15 @@ public class TicketSaleController {
     }
 
     @GetMapping("/reports/revenue")
-    public ResponseEntity<RevenueReportDTO> getRevenueReport(
-            @RequestParam LocalDate startDate,
-            @RequestParam LocalDate endDate) {
-        RevenueReportDTO report = ticketSaleService.getRevenueReport(startDate, endDate);
+    public ResponseEntity<RevenueReportDTO> getRevenueReport(@RequestParam LocalDate startDate,
+                                                             @RequestParam LocalDate endDate) {
+        RevenueReportDTO report = ticketSaleService.getRevenueReportCached(startDate, endDate);
         return ResponseEntity.ok(report);
     }
 
     @GetMapping("/user/{userId}/summary")
     public ResponseEntity<UserSaleSummaryDTO> getUserSaleSummary(@PathVariable Long userId) {
-        UserSaleSummaryDTO summary = ticketSaleService.getUserSaleSummary(userId);
+        UserSaleSummaryDTO summary = ticketSaleService.getUserSaleSummaryCached(userId);
         return ResponseEntity.ok(summary);
     }
 
@@ -130,5 +136,14 @@ public class TicketSaleController {
         }
 
         return ResponseEntity.ok(result.getTicketSale());
+    // S5-F11
+    @GetMapping("/{id}/audit-trail")
+    public ResponseEntity<?> getAuditTrail(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(saleAuditTrailService.getAuditTrail(id));
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body("{\"error\": \"" + e.getReason() + "\"}");
+        }
     }
 }
