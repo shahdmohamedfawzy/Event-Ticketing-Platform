@@ -2,6 +2,7 @@ package com.team23.eventticketing.event.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.team23.eventticketing.event.adapter.ObjectArrayDtoAdapter;
 import com.team23.eventticketing.event.dto.EventRevenueDTO;
 import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import com.team23.eventticketing.event.dto.RateEventRequest;
@@ -37,6 +38,9 @@ import java.util.Comparator;
 
 @Service
 public class EventService {
+
+    @Autowired
+    private ObjectArrayDtoAdapter objectArrayDtoAdapter;
 
     @Autowired
     private EventRepository eventRepository;
@@ -137,24 +141,7 @@ public class EventService {
 
         Object[] result = eventRepository.getRevenueSummary(id, start, end);
 
-        Object[] row;
-        if (result[0] instanceof Object[]) {
-            row = (Object[]) result[0];
-        } else {
-            row = result;
-        }
-
-        Integer totalBookings = ((Number) row[0]).intValue();
-        Double totalRevenue = ((Number) row[1]).doubleValue();
-        Double averageBookingAmount = ((Number) row[2]).doubleValue();
-
-        return EventRevenueDTO.builder()
-                .eventId(event.getId())
-                .name(event.getName())
-                .totalBookings(totalBookings)
-                .totalRevenue(totalRevenue)
-                .averageBookingAmount(averageBookingAmount)
-                .build();
+        return objectArrayDtoAdapter.adaptRevenue(result, event);
     }
 
     // ── [S2-F4] Update Event Status ───────────────────────────────────────────
@@ -210,14 +197,9 @@ public class EventService {
         int validLimit = limit < 1 ? 10 : limit;
         List<Object[]> results = eventRepository.findTopRatedEventsWithBookingCount(validLimit);
 
+        // Delegate Object[] mapping and Builder construction to the Adapter
         return results.stream()
-                .map(row -> TopEventDTO.builder()
-                        .eventId(((Number) row[0]).longValue())
-                        .name((String) row[1])
-                        .rating(((Number) row[2]).doubleValue())
-                        .totalBookings(((Number) row[3]).longValue())
-                        .build()
-                )
+                .map(objectArrayDtoAdapter::adaptTopEvent)
                 .collect(Collectors.toList());
     }
 
