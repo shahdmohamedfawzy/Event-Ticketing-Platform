@@ -55,8 +55,7 @@ public class UserService {
     private final ObjectMapper objectMapper;
     private final List<EntityObserver> observers = new CopyOnWriteArrayList<>();
     private final RedisTemplate<String, Object> redisTemplate;
-    private final List<EntityObserver> observers = new ArrayList<>();
-    private final ObjectMapper objectMapper;
+    private final List<EntityObserver> observerss = new ArrayList<>();
     private final JwtService jwtService;
     private final AuthEventQueryRepository authEventQueryRepository;
     public UserService(
@@ -68,7 +67,7 @@ public class UserService {
             JwtService jwtService,
             AuthEventQueryRepository authEventQueryRepository,
             ObjectArrayDtoAdapter objectArrayDtoAdapter,
-                         CacheUtils cacheUtils,
+            CacheUtils cacheUtils
 
     ) {
         this.userRepository = userRepository;
@@ -79,8 +78,7 @@ public class UserService {
         this.authEventQueryRepository = authEventQueryRepository;
         this.objectArrayDtoAdapter = objectArrayDtoAdapter;
         this.cacheUtils = cacheUtils;
-        register(mongoEventLogger);
-        this.observers.add(mongoEventLogger);
+        this.observerss.add(mongoEventLogger);
 
     }
  
@@ -88,15 +86,15 @@ public class UserService {
     
   
       public void register(EntityObserver observer) {
-        observers.add(observer);
+        observerss.add(observer);
     }
 
     public void unregister(EntityObserver observer) {
-        observers.remove(observer);
+        observerss.remove(observer);
     }
 
     public void notifyObservers(String eventType, Object payload) {
-        for (EntityObserver observer : observers) {
+        for (EntityObserver observer : observerss) {
             observer.onEvent(eventType, payload);
         }
     }
@@ -366,6 +364,7 @@ public class UserService {
         }
 
         return result;
+    }
         public UserProfileDTO getUserProfile (Long userId){
             String cacheKey = "user-service::S1-F8::" + userId;
 
@@ -441,32 +440,6 @@ public class UserService {
                 savedVenue.getCapacity(),
                 savedVenue.getIsDefault(),
                 savedVenue.getMetadata()
-        );
-    }
-
-    public UserProfileDTO getUserProfile(Long userId) {
-        User user = userRepository.findWithFavoriteVenuesById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
-
-        List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
-                .stream()
-                .map(v -> new FavoriteVenueDTO(
-                        v.getLabel(),
-                        v.getVenueName(),
-                        v.getLocation(),
-                        v.getCapacity(),
-                        v.getIsDefault(),
-                        v.getMetadata()
-                ))
-                .collect(Collectors.toList());
-
-        return new UserProfileDTO(
-                user.getId(),
-                user.getName(),
-                user.getEmail(),
-                user.getPhone(),
-                user.getPreferences(),
-                venueDTOs
         );
     }
 
