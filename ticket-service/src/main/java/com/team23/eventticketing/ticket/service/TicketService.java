@@ -1,9 +1,12 @@
 package com.team23.eventticketing.ticket.service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -16,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.TicketAnalyticsDTO;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
@@ -243,6 +247,36 @@ public class TicketService {
         LocalDateTime lastCheckIn = (LocalDateTime) result[3];
 
         return new EventAttendanceSummaryDTO(eventId, total, used, valid, lastCheckIn);
+    }
+
+    @Cacheable(value = "ticket-service::S4-F10", key = "#startDate + '::' + #endDate")
+    public TicketAnalyticsDTO getAnalytics(LocalDate startDate, LocalDate endDate) {
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.atTime(23, 59, 59, 999_000_000);
+
+        List<Object[]> rows = ticketRepository.countByStatusInRange(start, end);
+
+        Map<String, Long> byStatus = new HashMap<>();
+        for (Object[] row : rows) {
+            byStatus.put((String) row[0], ((Number) row[1]).longValue());
+        }
+
+        long totalIssued = byStatus.values().stream().mapToLong(Long::longValue).sum();
+        long usedCount = byStatus.getOrDefault("USED", 0L);
+        long validCount = byStatus.getOrDefault("VALID", 0L);
+        long expiredCount = byStatus.getOrDefault("EXPIRED", 0L);
+        long cancelledCount = byStatus.getOrDefault("CANCELLED", 0L);
+        double attendanceRate = totalIssued == 0 ? 0.0 : (double) usedCount / totalIssued;
+
+        return TicketAnalyticsDTO.builder()
+                .totalIssued(totalIssued)
+                .usedCount(usedCount)
+                .validCount(validCount)
+                .expiredCount(expiredCount)
+                .cancelledCount(cancelledCount)
+                .attendanceRate(attendanceRate)
+                .ticketsByStatus(byStatus)
+                .build();
     }
 
     // S4-F5: Filter Tickets by Metadata

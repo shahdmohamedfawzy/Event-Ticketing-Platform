@@ -86,4 +86,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     List<Ticket> findByMetadataKeyLessThan(@Param("key") String key, @Param("value") String value);
 
     boolean existsByTicketCode(String ticketCode);
+
+    @Query(value = "SELECT status, COUNT(*) FROM tickets WHERE issued_at BETWEEN :start AND :end GROUP BY status", nativeQuery = true)
+    List<Object[]> countByStatusInRange(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 }
