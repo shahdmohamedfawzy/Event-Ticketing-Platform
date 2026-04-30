@@ -1,6 +1,7 @@
 package com.team23.eventticketing.user.service;
 import com.team23.eventticketing.user.dto.*;
 import com.team23.eventticketing.user.model.User;
+import com.team23.eventticketing.user.model.UserRole;
 import com.team23.eventticketing.user.model.UserStatus;
 import com.team23.eventticketing.user.observer.AuthEvent;
 import com.team23.eventticketing.user.observer.EntityObserver;
@@ -545,5 +546,56 @@ public class UserService {
         }
 
         return response;
+
+    private void invalidateUserActivityCaches(Long userId) {
+        try {
+            String pattern = "user-service::S1-F12::" + userId + "::*";
+            Set<String> keys = redisTemplate.keys(pattern);
+
+            if (keys != null && !keys.isEmpty()) {
+                redisTemplate.delete(keys);
+            }
+        } catch (Exception e) {
+            log.warn("S1-F12 cache invalidation failed for userId {}: {}", userId, e.getMessage());
+        }
+    }
+
+    @Transactional
+    public User updateUserRole(Long id, String requestedRole) {
+
+        if (requestedRole == null || requestedRole.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Role is required");
+        }
+
+        UserRole newRole;
+
+        try {
+            newRole = UserRole.valueOf(requestedRole.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid role: " + requestedRole);
+        }
+
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        UserRole oldRole = user.getRole();
+
+        if (oldRole == newRole) {
+            return user;
+        }
+        user.setRole(newRole);
+        User saved = userRepository.save(user);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("userId", id);
+        payload.put("oldRole", oldRole.name());
+        payload.put("newRole", newRole.name());
+
+        notifyObservers("ROLE_CHANGED", payload);
+
+        invalidateUserCaches(id);
+        invalidateUserActivityCaches(id);
+
+        return saved;
     }
 }

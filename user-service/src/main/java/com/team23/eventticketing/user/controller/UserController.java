@@ -213,5 +213,12 @@ public class UserController {
         );
 
         return ResponseEntity.ok(response);
+    @PutMapping("/{id}/role")
+    public ResponseEntity<User> updateUserRole(
+            @PathVariable Long id,
+            @RequestBody RoleUpdateRequest request) {
+
+        User updated = userService.updateUserRole(id, request.getRole());
+        return ResponseEntity.ok(updated);
     }
 }
