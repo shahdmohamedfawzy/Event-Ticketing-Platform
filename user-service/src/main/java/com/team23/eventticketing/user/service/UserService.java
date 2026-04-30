@@ -18,7 +18,7 @@ import com.team23.eventticketing.user.repository.FavoriteVenueRepository;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -32,12 +32,19 @@ public class UserService {
     private final FavoriteVenueRepository favoriteVenueRepository;
     private final RedisTemplate<String, Object> redisTemplate;
     private final List<EntityObserver> observers = new ArrayList<>();
+    private final ObjectMapper objectMapper;
+    public UserService(
+            UserRepository userRepository,
+            FavoriteVenueRepository favoriteVenueRepository,
+            RedisTemplate<String, Object> redisTemplate,
+            MongoEventLogger mongoEventLogger,
+            ObjectMapper objectMapper
 
-    public UserService(UserRepository userRepository, FavoriteVenueRepository favoriteVenueRepository,RedisTemplate<String, Object> redisTemplate,
-                       MongoEventLogger mongoEventLogger) {
+    ) {
         this.userRepository = userRepository;
         this.favoriteVenueRepository = favoriteVenueRepository;
         this.redisTemplate = redisTemplate;
+        this.objectMapper = objectMapper;
         register(mongoEventLogger);
     }
     public void register(EntityObserver observer) {
@@ -242,9 +249,10 @@ public class UserService {
         try {
             Object cached = redisTemplate.opsForValue().get(cacheKey);
             if (cached != null) {
-                @SuppressWarnings("unchecked")
-                List<TopAttendeeDTO> cachedList = (List<TopAttendeeDTO>) cached;
-                return cachedList;
+                return objectMapper.readValue(
+                        cached.toString(),
+                        new com.fasterxml.jackson.core.type.TypeReference<List<TopAttendeeDTO>>() {}
+                );
             }
         } catch (Exception e) {
             log.warn("Redis read failed for S1-F6: {}", e.getMessage());
@@ -260,8 +268,12 @@ public class UserService {
                     .build());
         }
         try {
-            redisTemplate.opsForValue().set(cacheKey, result, 10, TimeUnit.MINUTES);
-        } catch (Exception e) {
+            redisTemplate.opsForValue().set(
+                    cacheKey,
+                    objectMapper.writeValueAsString(result),
+                    10,
+                    TimeUnit.MINUTES
+            );        } catch (Exception e) {
             log.warn("Redis write failed for S1-F6: {}", e.getMessage());
         }
         return result;
@@ -307,7 +319,7 @@ public class UserService {
             try {
                 Object cached = redisTemplate.opsForValue().get(cacheKey);
                 if (cached != null) {
-                    return (UserProfileDTO) cached;
+                    return objectMapper.readValue(cached.toString(), UserProfileDTO.class);
                 }
             } catch (Exception e) {
                 log.warn("Redis read failed for S1-F8: {}", e.getMessage());
@@ -340,7 +352,12 @@ public class UserService {
 
             // write to cache
             try {
-                redisTemplate.opsForValue().set(cacheKey, dto, 15, TimeUnit.MINUTES);
+                redisTemplate.opsForValue().set(
+                        cacheKey,
+                        objectMapper.writeValueAsString(dto),
+                        15,
+                        TimeUnit.MINUTES
+                );
             } catch (Exception e) {
                 log.warn("Redis write failed for S1-F8: {}", e.getMessage());
             }
