@@ -72,6 +72,8 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
             """, nativeQuery = true)
     List<Object[]> getCompletedSalesSummaryGroupedByMethod(@Param("userId") Long userId);
 
+    @Query(value = "SELECT COUNT(*) > 0 FROM ticket_sales WHERE id = :id", nativeQuery = true)
+    boolean existsByIdNative(@Param("id") Long id);
     @Query(value = """
     SELECT
         COALESCE(bi.metadata->>'ticketTier', 'UNSPECIFIED') AS tier,

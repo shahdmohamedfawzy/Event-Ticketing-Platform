@@ -12,8 +12,6 @@ import java.util.Map;
 public class MongoEventLogger implements EntityObserver {
 
     private static final Logger log = LoggerFactory.getLogger(MongoEventLogger.class);
-
-    // sales-service is bound to PAYMENT_AUDIT
     private static final EventType BOUND_TYPE = EventType.PAYMENT_AUDIT;
 
     private final MongoTemplate mongoTemplate;

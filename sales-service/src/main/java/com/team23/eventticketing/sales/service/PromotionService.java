@@ -1,5 +1,6 @@
 package com.team23.eventticketing.sales.service;
 
+import com.team23.eventticketing.sales.config.CacheUtils;
 import com.team23.eventticketing.sales.dto.PromotionUsageDTO;
 import com.team23.eventticketing.sales.model.DiscountType;
 import com.team23.eventticketing.sales.model.Promotion;
@@ -25,12 +26,13 @@ public class PromotionService implements TicketSaleSubject {
     private final List<EntityObserver> observers = new ArrayList<>();
 
     private final PromotionRepository promotionRepository;
-    private final MongoEventLogger mongoEventLogger;
+    private final CacheUtils cacheUtils;
 
     public PromotionService(PromotionRepository promotionRepository,
+                            CacheUtils cacheUtils,
                             MongoEventLogger mongoEventLogger) {
         this.promotionRepository = promotionRepository;
-        this.mongoEventLogger    = mongoEventLogger;
+        this.cacheUtils = cacheUtils;
         registerObserver(mongoEventLogger);
     }
 
@@ -53,7 +55,6 @@ public class PromotionService implements TicketSaleSubject {
     public Promotion create(Promotion promotion) {
         Promotion saved = promotionRepository.save(promotion);
 
-        // Observer: notify PROMOTION_CREATED
         Map<String, Object> payload = new HashMap<>();
         payload.put("promotionId",   saved.getId());
         payload.put("code",          saved.getCode());
@@ -90,7 +91,16 @@ public class PromotionService implements TicketSaleSubject {
         existing.setActive(updated.getActive());
         existing.setMetadata(updated.getMetadata());
 
-        return promotionRepository.save(existing);
+        Promotion saved = promotionRepository.save(existing);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("promotionId", id);
+        notifyObservers("PROMOTION_UPDATED", payload);
+
+        cacheUtils.evict("sales-service::promotion::" + id);
+        cacheUtils.evictByPattern("sales-service::S5-F9::*");
+
+        return saved;
     }
 
     @Transactional
@@ -99,6 +109,13 @@ public class PromotionService implements TicketSaleSubject {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         promotionRepository.deleteById(id);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("promotionId", id);
+        notifyObservers("PROMOTION_DELETED", payload);
+
+        cacheUtils.evict("sales-service::promotion::" + id);
+        cacheUtils.evictByPattern("sales-service::S5-F9::*");
     }
 
     public List<PromotionUsageDTO> getTopUsedPromotions(Integer limit) {
@@ -110,13 +127,13 @@ public class PromotionService implements TicketSaleSubject {
         List<PromotionUsageDTO> result = new ArrayList<>();
 
         for (Object[] row : rows) {
-            Long promotionId = row[0] != null ? ((Number) row[0]).longValue() : null;
-            String code = row[1] != null ? row[1].toString() : null;
+            Long promotionId        = row[0] != null ? ((Number) row[0]).longValue()   : null;
+            String code             = row[1] != null ? row[1].toString()               : null;
             DiscountType discountType = row[2] != null ? DiscountType.valueOf(row[2].toString()) : null;
-            Double discountValue = row[3] != null ? ((Number) row[3]).doubleValue() : 0.0;
-            Integer timesUsed = row[4] != null ? ((Number) row[4]).intValue() : 0;
+            Double discountValue    = row[3] != null ? ((Number) row[3]).doubleValue() : 0.0;
+            Integer timesUsed       = row[4] != null ? ((Number) row[4]).intValue()    : 0;
             Double totalDiscountGiven = row[5] != null ? ((Number) row[5]).doubleValue() : 0.0;
-            Boolean active = row[6] != null ? (Boolean) row[6] : false;
+            Boolean active          = row[6] != null ? (Boolean) row[6]               : false;
 
             LocalDateTime expiryDate = null;
             if (row[7] != null) {
@@ -130,14 +147,8 @@ public class PromotionService implements TicketSaleSubject {
             Boolean expired = expiryDate != null && expiryDate.isBefore(LocalDateTime.now());
 
             result.add(new PromotionUsageDTO(
-                    promotionId,
-                    code,
-                    discountType,
-                    discountValue,
-                    timesUsed,
-                    totalDiscountGiven,
-                    active,
-                    expired
+                    promotionId, code, discountType, discountValue,
+                    timesUsed, totalDiscountGiven, active, expired
             ));
         }
 
