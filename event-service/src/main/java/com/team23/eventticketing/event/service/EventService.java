@@ -148,13 +148,13 @@ public class EventService {
         Double totalRevenue = ((Number) row[1]).doubleValue();
         Double averageBookingAmount = ((Number) row[2]).doubleValue();
 
-        return new EventRevenueDTO(
-                event.getId(),
-                event.getName(),
-                totalBookings,
-                totalRevenue,
-                averageBookingAmount
-        );
+        return EventRevenueDTO.builder()
+                .eventId(event.getId())
+                .name(event.getName())
+                .totalBookings(totalBookings)
+                .totalRevenue(totalRevenue)
+                .averageBookingAmount(averageBookingAmount)
+                .build();
     }
 
     // ── [S2-F4] Update Event Status ───────────────────────────────────────────
