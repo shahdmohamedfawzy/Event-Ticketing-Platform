@@ -165,7 +165,7 @@ public class TicketSaleService implements TicketSaleSubject {
     }
 
     @Transactional
-    public TicketSale processPayment(Long bookingId, ProcessPaymentRequest request) {
+    public TicketSale processPayment(Long bookingId, ProcessPaymentRequest request, boolean simulateFailure) {
 
         // 1. Validate bookingId
         if (bookingId == null || bookingId <= 0) {
@@ -184,13 +184,12 @@ public class TicketSaleService implements TicketSaleSubject {
 
         // 4. Check booking status (must be COMPLETED)
         String bookingStatus = ticketSaleRepository.findBookingStatusByBookingId(bookingId);
-
         if (bookingStatus == null || !bookingStatus.trim().equalsIgnoreCase("COMPLETED")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Booking must be completed before payment");
         }
 
-        // 5. Fetch EXISTING TicketSale (created earlier during booking completion)
+        // 5. Fetch EXISTING TicketSale
         TicketSale ticketSale = ticketSaleRepository.findByBookingId(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "TicketSale not found"));
@@ -200,25 +199,74 @@ public class TicketSaleService implements TicketSaleSubject {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
         }
 
-        // 7. Update sale (NOT create new)
+        // 7. Set method — non-null guaranteed from validation above
         ticketSale.setMethod(request.getMethod());
-        ticketSale.setStatus(SaleStatus.COMPLETED);
         ticketSale.setCreatedAt(LocalDateTime.now());
 
         // 8. Build JSONB transactionDetails
         Map<String, Object> details = new HashMap<>();
-
         if (request.getCardLastFour() != null && !request.getCardLastFour().isBlank()) {
             details.put("cardLastFour", request.getCardLastFour());
         }
-
         details.put("method", request.getMethod().name());
         details.put("paymentTime", LocalDateTime.now().toString());
-
         ticketSale.setTransactionDetails(details);
 
-        // 9. Save updated sale
-        return ticketSaleRepository.save(ticketSale);
+        // 9. Observer: notify CREATED (method + amount non-null)
+        Map<String, Object> createdPayload = new HashMap<>();
+        createdPayload.put("saleId",    ticketSale.getId());
+        createdPayload.put("userId",    ticketSale.getUserId());
+        createdPayload.put("bookingId", ticketSale.getBookingId());
+        createdPayload.put("method",    request.getMethod().name());  // non-null
+        createdPayload.put("amount",    ticketSale.getAmount());       // non-null
+        notifyObservers("CREATED", createdPayload);
+
+        // 10. Simulate failure path
+        if (simulateFailure) {
+            ticketSale.setStatus(SaleStatus.FAILED);
+            TicketSale failed = ticketSaleRepository.save(ticketSale);
+
+            // Observer: notify FAILED
+            Map<String, Object> failedPayload = new HashMap<>();
+            failedPayload.put("saleId",    failed.getId());
+            failedPayload.put("userId",    failed.getUserId());
+            failedPayload.put("bookingId", failed.getBookingId());
+            failedPayload.put("method",    failed.getMethod().name());  // non-null
+            failedPayload.put("amount",    failed.getAmount());          // non-null
+            failedPayload.put("reason",    "Simulated payment failure");
+            notifyObservers("FAILED", failedPayload);
+
+            // Cache invalidation
+            cacheUtils.evictByPattern("ticketSales::*");
+            cacheUtils.evictByPattern("ticketSalesByEvent::*");
+            cacheUtils.evictByPattern("booking-service::S3-F10::*");
+            cacheUtils.evictByPattern("booking-service::S3-F6::*");
+            cacheUtils.evictByPattern("event-service::eventAvailability::*");
+
+            return failed;
+        }
+
+        // 11. Normal path — COMPLETED
+        ticketSale.setStatus(SaleStatus.COMPLETED);
+        TicketSale saved = ticketSaleRepository.save(ticketSale);
+
+        // Observer: notify COMPLETED
+        Map<String, Object> completedPayload = new HashMap<>();
+        completedPayload.put("saleId",    saved.getId());
+        completedPayload.put("userId",    saved.getUserId());
+        completedPayload.put("bookingId", saved.getBookingId());
+        completedPayload.put("method",    saved.getMethod().name());  // non-null
+        completedPayload.put("amount",    saved.getAmount());          // non-null
+        notifyObservers("COMPLETED", completedPayload);
+
+        // Cache invalidation
+        cacheUtils.evictByPattern("ticketSales::*");
+        cacheUtils.evictByPattern("ticketSalesByEvent::*");
+        cacheUtils.evictByPattern("booking-service::S3-F10::*");
+        cacheUtils.evictByPattern("booking-service::S3-F6::*");
+        cacheUtils.evictByPattern("event-service::eventAvailability::*");
+
+        return saved;
     }
 
 
