@@ -1,12 +1,10 @@
 package com.team23.eventticketing.user.controller;
-import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
-import com.team23.eventticketing.user.dto.TopAttendeeDTO;
-import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
-import com.team23.eventticketing.user.dto.UserProfileDTO;
+import com.team23.eventticketing.user.dto.*;
 import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -198,5 +196,22 @@ public class UserController {
 
         userService.deleteFavoriteVenue(userId, venueId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/activity")
+    public ResponseEntity<UserActivityFeedResponse> getUserActivityFeed(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            HttpServletRequest request
+    ) {
+        UserActivityFeedResponse response = userService.getUserActivityFeed(
+                id,
+                page,
+                size,
+                request.getHeader("Authorization")
+        );
+
+        return ResponseEntity.ok(response);
     }
 }
