@@ -22,8 +22,10 @@ import com.team23.eventticketing.ticket.dto.BatchTicketRequest;
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
+import com.team23.eventticketing.ticket.dto.TicketAnalyticsDTO;
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
+import com.team23.eventticketing.ticket.observer.MongoEventLogger;
 import com.team23.eventticketing.ticket.service.TicketService;
 
 @RestController
@@ -31,9 +33,11 @@ import com.team23.eventticketing.ticket.service.TicketService;
 public class TicketController {
 
     private final TicketService ticketService;
+    private final MongoEventLogger mongoEventLogger;
 
-    public TicketController(TicketService ticketService) {
+    public TicketController(TicketService ticketService, MongoEventLogger mongoEventLogger) {
         this.ticketService = ticketService;
+        this.mongoEventLogger = mongoEventLogger;
     }
 
     @PostMapping
@@ -149,6 +153,19 @@ public class TicketController {
     public ResponseEntity<EventAttendanceSummaryDTO> getEventAttendanceSummary(@PathVariable Long eventId) {
         EventAttendanceSummaryDTO summary = ticketService.getEventAttendanceSummary(eventId);
         return ResponseEntity.ok(summary);
+    }
+
+    // S4-F10: Ticket Analytics Dashboard
+    @GetMapping("/analytics")
+    public ResponseEntity<TicketAnalyticsDTO> getAnalytics(
+            @RequestParam LocalDate startDate,
+            @RequestParam LocalDate endDate) {
+        if (startDate.isAfter(endDate)) {
+            return ResponseEntity.badRequest().build();
+        }
+        TicketAnalyticsDTO result = ticketService.getAnalytics(startDate, endDate);
+        mongoEventLogger.onEvent("ANALYTICS_VIEWED", result);
+        return ResponseEntity.ok(result);
     }
 
     // S4-F5: Filter Tickets by Metadata
