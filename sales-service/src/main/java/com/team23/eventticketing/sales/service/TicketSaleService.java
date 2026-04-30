@@ -1,14 +1,16 @@
 package com.team23.eventticketing.sales.service;
 
 import com.team23.eventticketing.sales.config.CacheUtils;
-import com.team23.eventticketing.sales.dto.ProcessPaymentRequest;
-import com.team23.eventticketing.sales.dto.RevenueReportDTO;
-import com.team23.eventticketing.sales.dto.UserSaleSummaryDTO;
-import com.team23.eventticketing.sales.dto.SaleDetailsDTO;
+import com.team23.eventticketing.sales.dto.*;
 import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.observer.EntityObserver;
 import com.team23.eventticketing.sales.observer.MongoEventLogger;
+import com.team23.eventticketing.sales.repository.TicketSaleRepository;
+import com.team23.eventticketing.sales.strategy.RefundRequest;
+import com.team23.eventticketing.sales.strategy.RefundResult;
+import com.team23.eventticketing.sales.strategy.RefundStrategy;
+import com.team23.eventticketing.sales.strategy.RefundStrategySelector;
 import com.team23.eventticketing.sales.observer.TicketSaleSubject;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
 import org.slf4j.Logger;
@@ -18,6 +20,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -30,6 +40,30 @@ public class TicketSaleService implements TicketSaleSubject {
     private final List<EntityObserver> observers = new ArrayList<>();
 
     private final TicketSaleRepository ticketSaleRepository;
+    private final CacheUtils cacheUtils;
+
+    private final List<EntityObserver> observers = new ArrayList<>();
+
+    public void register(EntityObserver observer) {
+        observers.add(observer);
+    }
+
+    public void unregister(EntityObserver observer) {
+        observers.remove(observer);
+    }
+
+    private void notifyObservers(String eventType, Object payload) {
+        for (EntityObserver observer : observers) {
+            observer.onEvent(eventType, payload);
+        }
+    }
+
+    public TicketSaleService(TicketSaleRepository ticketSaleRepository,
+                             CacheUtils cacheUtils,
+                             MongoEventLogger mongoEventLogger) {
+        this.ticketSaleRepository = ticketSaleRepository;
+        this.cacheUtils = cacheUtils;
+        register(mongoEventLogger);
     private final MongoEventLogger mongoEventLogger;
     private final CacheUtils cacheUtils;
 
@@ -134,6 +168,7 @@ public class TicketSaleService implements TicketSaleSubject {
     }
 
     public SaleDetailsDTO getSaleDetails(Long saleId) {
+
         TicketSale sale = ticketSaleRepository.findByIdWithPromotions(saleId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Ticket sale not found with id: " + saleId));
@@ -212,6 +247,9 @@ public class TicketSaleService implements TicketSaleSubject {
         details.put("paymentTime", LocalDateTime.now().toString());
         ticketSale.setTransactionDetails(details);
 
+        return ticketSaleRepository.save(ticketSale);
+    }
+
         Map<String, Object> createdPayload = new HashMap<>();
         createdPayload.put("saleId",    ticketSale.getId());
         createdPayload.put("userId",    ticketSale.getUserId());
@@ -282,6 +320,7 @@ public class TicketSaleService implements TicketSaleSubject {
         details.put("gatewayResponse", "approved");
         sale.setTransactionDetails(details);
 
+        return ticketSaleRepository.save(sale);
         TicketSale saved = ticketSaleRepository.save(sale);
 
         Map<String, Object> payload = new HashMap<>();
@@ -369,6 +408,93 @@ public class TicketSaleService implements TicketSaleSubject {
         details.put("refundReason", reason);
         details.put("refundedAt", LocalDateTime.now().toString());
         sale.setTransactionDetails(details);
+
+        return ticketSaleRepository.save(sale);
+    }
+
+    @Transactional
+    public RefundWindowResult processRefundWithWindowPolicy(Long saleId, RefundWindowRequest request) {
+
+        TicketSale sale = ticketSaleRepository.findById(saleId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Ticket sale not found with id: " + saleId));
+
+        if (sale.getStatus() != SaleStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only COMPLETED sales can be refunded. Current status: " + sale.getStatus());
+        }
+
+        Long eventId = ticketSaleRepository.findEventIdBySaleId(saleId);
+        if (eventId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "booking has no associated event");
+        }
+
+        LocalDateTime eventDate = ticketSaleRepository.findEventDateBySaleId(saleId);
+        if (eventDate == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "booking has no associated event");
+        }
+
+        long hoursUntilEvent = Duration.between(LocalDateTime.now(), eventDate).toHours();
+
+        RefundStrategySelector selector = new RefundStrategySelector();
+        RefundStrategy strategy = selector.select(sale, eventDate);
+
+        RefundRequest innerRequest = new RefundRequest();
+        innerRequest.setReason(request.getReason());
+
+        RefundResult result = strategy.calculateRefund(sale, innerRequest, eventDate);
+        String strategyName = result.getStrategyName();
+
+        if (strategyName.equals("NoRefundStrategy")) {
+
+            Map<String, Object> deniedPayload = new HashMap<>();
+            deniedPayload.put("saleId", saleId);
+            deniedPayload.put("strategyName", "NoRefundStrategy");
+            deniedPayload.put("reason", "refund window expired");
+            deniedPayload.put("hoursUntilEvent", hoursUntilEvent);
+            deniedPayload.put("method", sale.getMethod() != null ? sale.getMethod().name() : null);
+            deniedPayload.put("amount", sale.getAmount());
+            notifyObservers("REFUND_DENIED", deniedPayload);
+
+            cacheUtils.evictByPattern("sales-service::S5-F10::*");
+            cacheUtils.evictByPattern("sales-service::S5-F11::" + saleId);
+
+            return RefundWindowResult.denied("refund window expired");
+        }
+
+        double refundAmount = result.getAmount();
+
+        sale.setStatus(SaleStatus.REFUNDED);
+
+        Map<String, Object> details = sale.getTransactionDetails();
+        if (details == null) details = new HashMap<>();
+        details.put("refundAmount", refundAmount);
+        details.put("refundPolicy", strategyName);
+        details.put("refundReason", request.getReason());
+        details.put("refundedAt", LocalDateTime.now().toString());
+        sale.setTransactionDetails(details);
+
+        TicketSale saved = ticketSaleRepository.save(sale);
+
+        Map<String, Object> refundedPayload = new HashMap<>();
+        refundedPayload.put("saleId", saleId);
+        refundedPayload.put("strategyName", strategyName);
+        refundedPayload.put("reason", request.getReason());
+        refundedPayload.put("originalAmount", sale.getAmount());
+        refundedPayload.put("refundAmount", refundAmount);
+        refundedPayload.put("hoursUntilEvent", hoursUntilEvent);
+        refundedPayload.put("method", saved.getMethod() != null ? saved.getMethod().name() : null);
+        refundedPayload.put("amount", saved.getAmount());
+        notifyObservers("REFUNDED", refundedPayload);
+
+        cacheUtils.evictByPattern("sales-service::S5-F10::*");
+        cacheUtils.evictByPattern("sales-service::S5-F11::" + saleId);
+        cacheUtils.evict("sales-service::ticket-sale::" + saleId);
+
+        return RefundWindowResult.success(saved);
+    }
 
         TicketSale saved = ticketSaleRepository.save(sale);
 

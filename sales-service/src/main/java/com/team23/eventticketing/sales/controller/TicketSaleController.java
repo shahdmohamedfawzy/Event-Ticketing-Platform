@@ -1,9 +1,6 @@
 package com.team23.eventticketing.sales.controller;
 
-import com.team23.eventticketing.sales.dto.SaleDetailsDTO;
-import com.team23.eventticketing.sales.dto.ProcessPaymentRequest;
-import com.team23.eventticketing.sales.dto.RevenueReportDTO;
-import com.team23.eventticketing.sales.dto.UserSaleSummaryDTO;
+import com.team23.eventticketing.sales.dto.*;
 import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.service.TicketSaleService;
@@ -93,8 +90,7 @@ public class TicketSaleController {
     public ResponseEntity<List<TicketSale>> filterSales(
             @RequestParam(required = false) SaleStatus status,
             @RequestParam LocalDate startDate,
-            @RequestParam LocalDate endDate
-    ) {
+            @RequestParam LocalDate endDate) {
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.atTime(23, 59, 59);
         List<TicketSale> result = ticketSaleService.search(status, start, end);
@@ -118,12 +114,28 @@ public class TicketSaleController {
     public ResponseEntity<TicketSale> refundSale(
             @PathVariable Long id,
             @RequestBody Map<String, String> body) {
-
         String reason = body.get("reason");
         TicketSale updated = ticketSaleService.refundSale(id, reason);
         return ResponseEntity.ok(updated);
     }
 
+    @PostMapping("/{id}/refund-window-policy")
+    public ResponseEntity<?> processRefundWithWindowPolicy(
+            @PathVariable Long id,
+            @RequestBody RefundWindowRequest request) {
+
+        RefundWindowResult result = ticketSaleService.processRefundWithWindowPolicy(id, request);
+
+        if (result.isDenied()) {
+            return ResponseEntity
+                    .status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of(
+                            "error", result.getDenialReason(),
+                            "strategy", "NoRefundStrategy"
+                    ));
+        }
+
+        return ResponseEntity.ok(result.getTicketSale());
     // S5-F11
     @GetMapping("/{id}/audit-trail")
     public ResponseEntity<?> getAuditTrail(@PathVariable Long id) {
