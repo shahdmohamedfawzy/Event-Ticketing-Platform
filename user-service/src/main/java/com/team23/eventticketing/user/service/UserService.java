@@ -397,16 +397,9 @@ public class UserService {
         payload.put("userId", userId);
         payload.put("venueName", saved.getVenueName());
         notifyObservers("VENUE_CREATED", payload);
-
-        try {
-            redisTemplate.delete("user-service::user::" + userId);
-            redisTemplate.delete("user-service::S1-F8::" + userId);
-            redisTemplate.delete("user-service::S1-F9::" + userId);
-        } catch (Exception e) {
-            log.warn("Cache invalidation failed for VENUE_CREATED userId {}: {}", userId, e.getMessage());
-        }
-
-        return saved;    }
+        invalidateUserCaches(userId);
+        return saved;
+    }
 
     @Transactional(readOnly = true)
     public List<FavoriteVenue> getFavoriteVenues(Long userId) {
@@ -518,11 +511,20 @@ public class UserService {
         int totalPages = (int) Math.ceil((double) totalElements / size);
 
         List<UserActivityDTO> activities = events.stream()
-                .map(event -> UserActivityDTO.builder()
-                        .action(event.getAction())
-                        .timestamp(event.getTimestamp().toInstant(ZoneOffset.UTC))
-                        .details(event.getDetails())
-                        .build())
+                .map(event -> {
+                    Map<String, Object> cleanedDetails = new HashMap<>();
+
+                    if (event.getDetails() != null) {
+                        cleanedDetails.putAll(event.getDetails());
+                        cleanedDetails.remove("action");
+                    }
+
+                    return UserActivityDTO.builder()
+                            .action(event.getAction())
+                            .timestamp(event.getTimestamp() != null ? event.getTimestamp().toString() : null)
+                            .details(cleanedDetails)
+                            .build();
+                })
                 .collect(Collectors.toList());
 
         UserActivityFeedResponse response = UserActivityFeedResponse.builder()
@@ -535,31 +537,22 @@ public class UserService {
                 .build();
 
         try {
+            String json = objectMapper.writeValueAsString(response);
+            log.info("S1-F12 JSON to cache: {}", json);  // add this
             redisTemplate.opsForValue().set(
                     cacheKey,
-                    objectMapper.writeValueAsString(response),
-                    10,
+                    json,
+                    5,
                     TimeUnit.MINUTES
             );
+            log.info("S1-F12 cached successfully with key: {}", cacheKey);
         } catch (Exception e) {
             log.warn("Redis write failed for S1-F12 userId {}: {}", pathUserId, e.getMessage());
+            log.error("Full serialization/redis error: ", e);  // add this
         }
 
         return response;
 }
-    private void invalidateUserActivityCaches(Long userId) {
-        try {
-            String pattern = "user-service::S1-F12::" + userId + "::*";
-            Set<String> keys = redisTemplate.keys(pattern);
-
-            if (keys != null && !keys.isEmpty()) {
-                redisTemplate.delete(keys);
-            }
-        } catch (Exception e) {
-            log.warn("S1-F12 cache invalidation failed for userId {}: {}", userId, e.getMessage());
-        }
-    }
-
     @Transactional
     public User updateUserRole(Long id, String requestedRole) {
 
@@ -594,7 +587,6 @@ public class UserService {
         notifyObservers("ROLE_CHANGED", payload);
 
         invalidateUserCaches(id);
-        invalidateUserActivityCaches(id);
 
         return saved;
     }

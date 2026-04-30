@@ -1,12 +1,11 @@
 package com.team23.eventticketing.user.dto;
 
-import java.time.Instant;
 import java.util.Map;
 
 public class UserActivityDTO {
 
     private String action;
-    private Instant timestamp;
+    private String timestamp;
     private Map<String, Object> details;
 
     public UserActivityDTO() {}
@@ -17,17 +16,9 @@ public class UserActivityDTO {
         this.details = builder.details;
     }
 
-    public String getAction() {
-        return action;
-    }
-
-    public Instant getTimestamp() {
-        return timestamp;
-    }
-
-    public Map<String, Object> getDetails() {
-        return details;
-    }
+    public String getAction() { return action; }
+    public String getTimestamp() { return timestamp; }
+    public Map<String, Object> getDetails() { return details; }
 
     public static Builder builder() {
         return new Builder();
@@ -35,7 +26,7 @@ public class UserActivityDTO {
 
     public static class Builder {
         private String action;
-        private Instant timestamp;
+        private String timestamp;
         private Map<String, Object> details;
 
         public Builder action(String action) {
@@ -43,7 +34,7 @@ public class UserActivityDTO {
             return this;
         }
 
-        public Builder timestamp(Instant timestamp) {
+        public Builder timestamp(String timestamp) {
             this.timestamp = timestamp;
             return this;
         }
