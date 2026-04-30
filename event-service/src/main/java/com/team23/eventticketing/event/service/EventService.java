@@ -1,8 +1,10 @@
 package com.team23.eventticketing.event.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.team23.eventticketing.event.adapter.ObjectArrayDtoAdapter;
+import com.team23.eventticketing.event.config.CacheUtils;
 import com.team23.eventticketing.event.dto.EventRevenueDTO;
 import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
 import com.team23.eventticketing.event.dto.RateEventRequest;
@@ -54,29 +56,68 @@ public class EventService {
     @Autowired
     private UserRefRepository userRefRepository;
 
+    // CACHE: Inject CacheUtils and Spring's pre-configured ObjectMapper (handles Dates safely)
+    @Autowired
+    private CacheUtils cacheUtils;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @PersistenceContext
     private EntityManager entityManager;
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
-
-    private String toJson(Map<String, Object> map) {
-        if (map == null) return null;
-        try {
-            return objectMapper.writeValueAsString(map);
-        } catch (JsonProcessingException e) {
-            throw new RuntimeException("Error converting map to JSON", e);
+    // CACHE: Invalidates specific event and does the required Wildcard deletion
+    private void invalidateEventCaches(Long eventId) {
+        if (eventId != null) {
+            cacheUtils.evict("event-service::event::" + eventId);
         }
+        cacheUtils.evictByPattern("event-service::S2-*");
+    }
+
+    // CACHE: Helper to read objects from Redis
+    private <T> T getFromCache(String key, TypeReference<T> typeRef) {
+        String cached = (String) cacheUtils.get(key);
+        if (cached != null) {
+            try { return objectMapper.readValue(cached, typeRef); }
+            catch (Exception e) { /* Ignore and fallback to DB */ }
+        }
+        return null;
+    }
+
+    // CACHE: Helper to read single classes from Redis
+    private <T> T getFromCacheClass(String key, Class<T> clazz) {
+        String cached = (String) cacheUtils.get(key);
+        if (cached != null) {
+            try { return objectMapper.readValue(cached, clazz); }
+            catch (Exception e) { /* Ignore and fallback to DB */ }
+        }
+        return null;
+    }
+
+    // CACHE: Helper to save to Redis as JSON string
+    private void putInCache(String key, Object value, long ttlSeconds) {
+        try { cacheUtils.put(key, objectMapper.writeValueAsString(value), ttlSeconds); }
+        catch (Exception e) { /* Ignore */ }
     }
 
     public Event createEvent(Event event) {
-        return eventRepository.save(event);
+        Event saved = eventRepository.save(event);
+        invalidateEventCaches(saved.getId());
+        return saved;
     }
+
     public List<Event> getAllEvents() {
         return eventRepository.findAll();
     }
 
     public Optional<Event> getEventById(Long id) {
-        return eventRepository.findById(id);
+        String key = "event-service::event::" + id;
+        Event cached = getFromCacheClass(key, Event.class);
+        if (cached != null) return Optional.of(cached);
+
+        Optional<Event> event = eventRepository.findById(id);
+        event.ifPresent(e -> putInCache(key, e, 900));
+        return event;
     }
 
     public Event updateEvent(Long id, Event eventDetails) {
@@ -92,25 +133,36 @@ public class EventService {
         existing.setEventDate(eventDetails.getEventDate());
         existing.setDetails(eventDetails.getDetails());
 
-        return eventRepository.save(existing);
+        Event saved = eventRepository.save(existing);
+        invalidateEventCaches(id);
+        return saved;
     }
+
     public void deleteEvent(Long id) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
         eventRepository.delete(event);
+        invalidateEventCaches(id);
     }
 
     // ── [S2-F1] Search Events by Category and Date Range ─────────────────────
     public List<Event> searchEvents(EventCategory category, LocalDate startDate, LocalDate endDate) {
+        String key = "event-service::S2-F1::" + category + "_" + startDate + "_" + endDate;
+        List<Event> cached = getFromCache(key, new TypeReference<List<Event>>() {});
+        if (cached != null) return cached; // CACHE HIT
+
         LocalDateTime start = startDate != null ? startDate.atStartOfDay() : null;
         LocalDateTime end = endDate != null ? endDate.atTime(LocalTime.MAX) : null;
 
-        return eventRepository.findAll().stream()
+        List<Event> result = eventRepository.findAll().stream()
                 .filter(event -> category == null || event.getCategory() == category)
                 .filter(event -> start == null || !event.getEventDate().isBefore(start))
                 .filter(event -> end == null || !event.getEventDate().isAfter(end))
                 .sorted(Comparator.comparing(Event::getEventDate))
                 .collect(Collectors.toList());
+
+        putInCache(key, result, 300);
+        return result;
     }
 
     @Transactional
@@ -119,20 +171,22 @@ public class EventService {
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
 
         Map<String, Object> mergedDetails = new HashMap<>();
-        if (event.getDetails() != null) {
-            mergedDetails.putAll(event.getDetails());
-        }
-        if (detailsUpdate != null) {
-            mergedDetails.putAll(detailsUpdate);
-        }
+        if (event.getDetails() != null) mergedDetails.putAll(event.getDetails());
+        if (detailsUpdate != null) mergedDetails.putAll(detailsUpdate);
 
         event.setDetails(mergedDetails);
-        return eventRepository.save(event);
+        Event saved = eventRepository.save(event);
 
+        invalidateEventCaches(id);
+        return saved;
     }
 
     // ── [S2-F3] Get Event Booking Revenue Summary ─────────────────────────────
     public EventRevenueDTO getEventRevenue(Long id, LocalDate startDate, LocalDate endDate) {
+        String key = "event-service::S2-F3::" + id + "_" + startDate + "_" + endDate;
+        EventRevenueDTO cached = getFromCacheClass(key, EventRevenueDTO.class);
+        if (cached != null) return cached;
+
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + id));
 
@@ -140,164 +194,134 @@ public class EventService {
         LocalDateTime end = endDate.atTime(LocalTime.MAX);
 
         Object[] result = eventRepository.getRevenueSummary(id, start, end);
+        EventRevenueDTO dtoResult = objectArrayDtoAdapter.adaptRevenue(result, event);
 
-        return objectArrayDtoAdapter.adaptRevenue(result, event);
+        putInCache(key, dtoResult, 600);
+        return dtoResult;
     }
 
     // ── [S2-F4] Update Event Status ───────────────────────────────────────────
     @Transactional
     public void updateEventStatus(Long id, String status) {
         eventRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Event not found with id: " + id));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
         EventStatus newStatus;
-        try {
-            newStatus = EventStatus.valueOf(status.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Invalid status. Valid values: UPCOMING, ONGOING, COMPLETED, CANCELLED");
+        try { newStatus = EventStatus.valueOf(status.toUpperCase()); }
+        catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status.");
         }
 
         if (newStatus == EventStatus.CANCELLED) {
             long activeBookingsCount = eventRepository.countActiveBookingsByEventId(id);
             if (activeBookingsCount > 0) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Cannot cancel event: There are active bookings for this event");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot cancel event");
             }
         }
 
         eventRepository.updateStatusOnly(id, newStatus.toString());
+        invalidateEventCaches(id);
     }
 
     // ── [S2-F5] Filter Events by Detail Attribute (JSONB) ────────────────────
     public List<Event> searchEventsByDetails(String key, String value, String status) {
-        if (key == null || key.trim().isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key parameter is required");
-        }
-        if (value == null || value.trim().isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Value parameter is required");
-        }
+        String cacheKey = "event-service::S2-F5::" + key + "_" + value + "_" + status;
+        List<Event> cached = getFromCache(cacheKey, new TypeReference<List<Event>>() {});
+        if (cached != null) return cached;
 
+        if (key == null || key.trim().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (value == null || value.trim().isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         if (status != null && !status.trim().isEmpty()) {
-            try {
-                EventStatus.valueOf(status.toUpperCase());
-            } catch (IllegalArgumentException e) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Invalid status. Valid values: UPCOMING, ONGOING, COMPLETED, CANCELLED");
-            }
+            try { EventStatus.valueOf(status.toUpperCase()); }
+            catch (IllegalArgumentException e) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST); }
         }
 
         String statusParam = (status == null || status.trim().isEmpty()) ? null : status.toUpperCase();
-        return eventRepository.searchByDetailsKeyValueAndStatus(key, value, statusParam);
+        List<Event> result = eventRepository.searchByDetailsKeyValueAndStatus(key, value, statusParam);
+
+        putInCache(cacheKey, result, 300);
+        return result;
     }
 
     // ── [S2-F6] Top Rated Events Report ──────────────────────────────────────
     public List<TopEventDTO> getTopRatedEvents(int limit) {
         int validLimit = limit < 1 ? 10 : limit;
-        List<Object[]> results = eventRepository.findTopRatedEventsWithBookingCount(validLimit);
+        String key = "event-service::S2-F6::" + validLimit;
 
-        // Delegate Object[] mapping and Builder construction to the Adapter
-        return results.stream()
+        List<TopEventDTO> cached = getFromCache(key, new TypeReference<List<TopEventDTO>>() {});
+        if (cached != null) return cached;
+
+        List<Object[]> results = eventRepository.findTopRatedEventsWithBookingCount(validLimit);
+        List<TopEventDTO> result = results.stream()
                 .map(objectArrayDtoAdapter::adaptTopEvent)
                 .collect(Collectors.toList());
+
+        putInCache(key, result, 600);
+        return result;
     }
 
     // ── [S2-F7] Rate an Event After Attendance ────────────────────────────────
     @Transactional
     public void rateEvent(Long eventId, RateEventRequest request) {
         Event event = eventRepository.findById(eventId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Event not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
-        if (request.getRating() < 1 || request.getRating() > 5) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Rating must be between 1 and 5");
-        }
+        if (request.getRating() < 1 || request.getRating() > 5) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
 
         BookingRef booking = bookingRepository.findById(request.getBookingId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Booking not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
 
-        if (!eventId.equals(booking.getEventId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Booking does not reference this event");
-        }
-
-        if (!"COMPLETED".equals(booking.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Booking is not completed");
-        }
+        if (!eventId.equals(booking.getEventId())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (!"COMPLETED".equals(booking.getStatus())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
 
         int newTotalRatings = event.getTotalRatings() + 1;
-        double newRating = ((event.getRating() * event.getTotalRatings()) + request.getRating())
-                / newTotalRatings;
+        double newRating = ((event.getRating() * event.getTotalRatings()) + request.getRating()) / newTotalRatings;
 
         eventRepository.updateRating(eventId, newRating, newTotalRatings);
+        invalidateEventCaches(eventId);
     }
 
     // ── [S2-F8] Verify Event Session ──────────────────────────────────────────
     @Transactional
     public Event verifySession(Long eventId, Long sessionId, Long verifiedBy) {
-
         eventRepository.findById(eventId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Event not found with id: " + eventId));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
         EventSession session = eventSessionRepository.findById(sessionId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Session not found with id: " + sessionId));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
 
-        if (!session.getEvent().getId().equals(eventId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Session does not belong to the specified event");
-        }
-
-        if (session.getStartTime().isBefore(LocalDateTime.now())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Cannot verify a session that has already started or passed");
-        }
+        if (!session.getEvent().getId().equals(eventId)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (session.getStartTime().isBefore(LocalDateTime.now())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
 
         UserRef verifier = userRefRepository.findById(verifiedBy)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "Verifier user not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Verifier not found"));
 
-        if (!"ADMIN".equals(verifier.getRole())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Only ADMIN users can verify sessions");
-        }
+        if (!"ADMIN".equals(verifier.getRole())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
 
-        // Read metadata BEFORE clearing context
         Map<String, Object> metadata = session.getMetadata();
-        if (metadata == null) {
-            metadata = new HashMap<>();
-        }
+        if (metadata == null) metadata = new HashMap<>();
         metadata.put("verifiedAt", LocalDateTime.now().toString());
         metadata.put("verifiedBy", verifiedBy);
 
-        // Serialize to JSON BEFORE clearing context
         String metadataJson;
-        try {
-            metadataJson = objectMapper.writeValueAsString(metadata);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to serialize metadata", e);
-        }
+        try { metadataJson = objectMapper.writeValueAsString(metadata); }
+        catch (Exception e) { throw new RuntimeException("Failed to serialize metadata", e); }
 
-        // Clear entire persistence context to avoid detached entity issues
         entityManager.clear();
-
-        // Native SQL update
         eventSessionRepository.updateVerification(sessionId, true, metadataJson);
 
-        // Return updated event with all sessions
+        invalidateEventCaches(eventId);
         return eventRepository.findById(eventId).orElseThrow();
     }
 
     // ── [S2-F9] Get Events with Unverified Sessions ───────────────────────────
     public List<EventSessionAlertDTO> getEventsWithUnverifiedSessions() {
-        List<Event> events = eventRepository.findEventsWithUnverifiedSessions();
+        String key = "event-service::S2-F9::all";
+        List<EventSessionAlertDTO> cached = getFromCache(key, new TypeReference<List<EventSessionAlertDTO>>() {});
+        if (cached != null) return cached;
 
-        return events.stream().map(event -> {
+        List<Event> events = eventRepository.findEventsWithUnverifiedSessions();
+        List<EventSessionAlertDTO> result = events.stream().map(event -> {
             List<EventSession> unverified = event.getEventSessions().stream()
                     .filter(s -> !Boolean.TRUE.equals(s.getVerified()))
                     .collect(Collectors.toList());
@@ -309,5 +333,8 @@ public class EventService {
                     .unverifiedSessions(unverified)
                     .build();
         }).collect(Collectors.toList());
+
+        putInCache(key, result, 600);
+        return result;
     }
 }
