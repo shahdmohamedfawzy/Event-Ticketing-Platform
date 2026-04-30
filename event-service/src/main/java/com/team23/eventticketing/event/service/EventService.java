@@ -5,16 +5,14 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.team23.eventticketing.event.adapter.ObjectArrayDtoAdapter;
 import com.team23.eventticketing.event.config.CacheUtils;
-import com.team23.eventticketing.event.dto.EventRevenueDTO;
-import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
-import com.team23.eventticketing.event.dto.RateEventRequest;
-import com.team23.eventticketing.event.dto.TopEventDTO;
+import com.team23.eventticketing.event.dto.*;
 import com.team23.eventticketing.event.model.BookingRef;
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.model.EventCategory;
 import com.team23.eventticketing.event.model.EventSession;
 import com.team23.eventticketing.event.model.EventStatus;
 import com.team23.eventticketing.event.model.UserRef;
+import com.team23.eventticketing.event.observer.EntityObserver;
 import com.team23.eventticketing.event.repository.BookingRepository;
 import com.team23.eventticketing.event.repository.EventRepository;
 import com.team23.eventticketing.event.repository.EventSessionRepository;
@@ -62,6 +60,9 @@ public class EventService {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private List<EntityObserver> observers;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -336,5 +337,57 @@ public class EventService {
 
         putInCache(key, result, 600);
         return result;
+    }
+
+    // [S2-F12] Get Event Performance Dashboard ─────────────────────────────
+    public EventDashboardDTO getEventDashboard(Long eventId) {
+
+        // We check the cache FIRST
+        String cacheKey = "event-service::S2-F12::" + eventId;
+        EventDashboardDTO dashboard = getFromCacheClass(cacheKey, EventDashboardDTO.class);
+
+        // If it is NOT in the cache
+        if (dashboard == null) {
+
+            Event event = eventRepository.findById(eventId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + eventId));
+
+            List<Object[]> bookingResults = eventRepository.getDashboardBookingStats(eventId);
+            Object[] bookingStats = bookingResults.isEmpty() ? new Object[]{0, 0.0} : bookingResults.get(0);
+            Long totalBookings = ((Number) bookingStats[0]).longValue();
+            Double totalRevenue = ((Number) bookingStats[1]).doubleValue();
+
+            List<Object[]> ticketResults = eventRepository.getDashboardTicketStats(eventId);
+            Object[] ticketStats = ticketResults.isEmpty() ? new Object[]{0, 0} : ticketResults.get(0);
+            Long totalTicketsSold = ((Number) ticketStats[0]).longValue();
+            Long usedTickets = ((Number) ticketStats[1]).longValue();
+
+            Double averageAttendanceRate = totalTicketsSold == 0 ? 0.0 : (double) usedTickets / totalTicketsSold;
+
+            dashboard = EventDashboardDTO.builder()
+                    .eventId(event.getId())
+                    .name(event.getName())
+                    .totalBookings(totalBookings)
+                    .totalRevenue(totalRevenue)
+                    .totalTicketsSold(totalTicketsSold)
+                    .averageAttendanceRate(averageAttendanceRate)
+                    .averageRating(event.getRating() != null ? event.getRating() : 0.0)
+                    .build();
+
+            putInCache(cacheKey, dashboard, 600);
+        }
+
+        // Log DASHBOARD_VIEWED independently of cache hit!
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("eventId", eventId);
+        payload.put("dashboardData", dashboard);
+
+        if (observers != null) {
+            for (EntityObserver observer : observers) {
+                observer.onEvent("DASHBOARD_VIEWED", payload);
+            }
+        }
+
+        return dashboard;
     }
 }
