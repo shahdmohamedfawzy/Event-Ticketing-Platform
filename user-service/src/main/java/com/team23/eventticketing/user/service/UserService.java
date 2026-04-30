@@ -546,7 +546,7 @@ public class UserService {
         }
 
         return response;
-
+}
     private void invalidateUserActivityCaches(Long userId) {
         try {
             String pattern = "user-service::S1-F12::" + userId + "::*";

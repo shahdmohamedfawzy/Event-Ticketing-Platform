@@ -78,12 +78,12 @@ public class UserController {
         userService.deleteUser(id);
         return ResponseEntity.noContent().build();
     }
+
     //PUT request for S1-F7 Set Default Favorite Venue
     @PutMapping("/{userId}/venues/{venueId}/default")
     public ResponseEntity<User> setDefaultFavoriteVenue(
             @PathVariable("userId") Long userId,
-            @PathVariable("venueId") Long venueId)
-    {
+            @PathVariable("venueId") Long venueId) {
         User updatedUser = userService.setDefaultFavoriteVenue(userId, venueId);
         return ResponseEntity.ok(updatedUser);
     }
@@ -94,6 +94,7 @@ public class UserController {
         UserBookingSummaryDTO summary = userService.getUserBookingSummary(id);
         return ResponseEntity.ok(summary);
     }
+
     @PutMapping("/{id}/deactivate")
     public ResponseEntity<User> deactivateUser(@PathVariable Long id) {
         User deactivated = userService.deactivateUser(id);
@@ -116,6 +117,7 @@ public class UserController {
         List<TopAttendeeDTO> result = userService.getTopAttendees(start, end, limit);
         return ResponseEntity.ok(result);
     }
+
     @GetMapping("/preferences/category")
     public ResponseEntity<?> getUsersByCategoryAndBookings(
             @RequestParam String category,
@@ -138,12 +140,14 @@ public class UserController {
 
         return ResponseEntity.status(HttpStatus.CREATED).body(savedVenue);
     }
+
     @GetMapping("/{id}/profile")
     public ResponseEntity<UserProfileDTO> getUserProfile(@PathVariable Long id) {
 
         UserProfileDTO dto = userService.getUserProfile(id);
         return ResponseEntity.ok(dto);
     }
+
     @GetMapping("/search")
     public ResponseEntity<List<User>> searchUsers(
             @RequestParam(required = false) String name,
@@ -158,10 +162,12 @@ public class UserController {
     private LocalDateTime parseDateTime(String dateStr) {
         try {
             return OffsetDateTime.parse(dateStr).toLocalDateTime();
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         try {
             return LocalDateTime.parse(dateStr);
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return LocalDate.parse(dateStr.substring(0, 10)).atStartOfDay();
     }
 
@@ -213,12 +219,13 @@ public class UserController {
         );
 
         return ResponseEntity.ok(response);
-    @PutMapping("/{id}/role")
-    public ResponseEntity<User> updateUserRole(
-            @PathVariable Long id,
-            @RequestBody RoleUpdateRequest request) {
-
-        User updated = userService.updateUserRole(id, request.getRole());
-        return ResponseEntity.ok(updated);
     }
-}
+        @PutMapping("/{id}/role")
+        public ResponseEntity<User> updateUserRole (
+                @PathVariable Long id,
+                @RequestBody RoleUpdateRequest request){
+
+            User updated = userService.updateUserRole(id, request.getRole());
+            return ResponseEntity.ok(updated);
+        }
+    }
