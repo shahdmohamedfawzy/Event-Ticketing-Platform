@@ -1,8 +1,5 @@
 package com.team23.eventticketing.user.controller;
-import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
-import com.team23.eventticketing.user.dto.TopAttendeeDTO;
-import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
-import com.team23.eventticketing.user.dto.UserProfileDTO;
+import com.team23.eventticketing.user.dto.*;
 import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.model.User;
@@ -198,5 +195,13 @@ public class UserController {
 
         userService.deleteFavoriteVenue(userId, venueId);
         return ResponseEntity.noContent().build();
+    }
+    @PutMapping("/{id}/role")
+    public ResponseEntity<User> updateUserRole(
+            @PathVariable Long id,
+            @RequestBody RoleUpdateRequest request) {
+
+        User updated = userService.updateUserRole(id, request.getRole());
+        return ResponseEntity.ok(updated);
     }
 }
