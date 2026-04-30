@@ -209,13 +209,15 @@ public class EventService {
     public List<TopEventDTO> getTopRatedEvents(int limit) {
         int validLimit = limit < 1 ? 10 : limit;
         List<Object[]> results = eventRepository.findTopRatedEventsWithBookingCount(validLimit);
+
         return results.stream()
-                .map(row -> new TopEventDTO(
-                        ((Number) row[0]).longValue(),
-                        (String) row[1],
-                        ((Number) row[2]).doubleValue(),
-                        ((Number) row[3]).longValue()
-                ))
+                .map(row -> TopEventDTO.builder()
+                        .eventId(((Number) row[0]).longValue())
+                        .name((String) row[1])
+                        .rating(((Number) row[2]).doubleValue())
+                        .totalBookings(((Number) row[3]).longValue())
+                        .build()
+                )
                 .collect(Collectors.toList());
     }
 
