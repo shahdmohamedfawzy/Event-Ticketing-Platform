@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -94,6 +96,10 @@ public class TicketService {
         ticketRepository.deleteById(id);
     }
 
+    @Caching(evict = {
+        @CacheEvict(value = "ticket-service::S4-F1", allEntries = true),
+        @CacheEvict(value = "ticket-service::S4-F6", allEntries = true)
+    })
     @Transactional
     public Ticket issueTicket(Long bookingId, Ticket ticket) {
         // Verify booking exists using native SQL query
