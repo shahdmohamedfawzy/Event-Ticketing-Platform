@@ -18,15 +18,18 @@ import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.model.TicketStatus;
+import com.team23.eventticketing.ticket.observer.MongoEventLogger;
 import com.team23.eventticketing.ticket.repository.TicketRepository;
 
 @Service
 public class TicketService {
 
     private final TicketRepository ticketRepository;
+    private final MongoEventLogger mongoEventLogger;
 
-    public TicketService(TicketRepository ticketRepository) {
+    public TicketService(TicketRepository ticketRepository, MongoEventLogger mongoEventLogger) {
         this.ticketRepository = ticketRepository;
+        this.mongoEventLogger = mongoEventLogger;
     }
 
     @Transactional
@@ -106,7 +109,9 @@ public class TicketService {
         ticket.setStatus(com.team23.eventticketing.ticket.model.TicketStatus.VALID);
         // issuedAt will be set by @PrePersist hook
 
-        return ticketRepository.save(ticket);
+        Ticket savedTicket = ticketRepository.save(ticket);
+        mongoEventLogger.onEvent("TICKET_ISSUED", savedTicket);
+        return savedTicket;
     }
 
     public List<Ticket> getTicketsInDateRange(LocalDateTime startDate, LocalDateTime endDate, String status) {
