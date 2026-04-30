@@ -1,10 +1,6 @@
 package com.team23.eventticketing.event.controller;
 
-import com.team23.eventticketing.event.dto.EventRevenueDTO;
-import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
-import com.team23.eventticketing.event.dto.RateEventRequest;
-import com.team23.eventticketing.event.dto.TopEventDTO;
-import com.team23.eventticketing.event.dto.VerifySessionRequest;
+import com.team23.eventticketing.event.dto.*;
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.model.EventCategory;
 import com.team23.eventticketing.event.service.EventService;
@@ -139,6 +135,12 @@ public class EventController {
             @RequestBody RateEventRequest request) {
         eventService.rateEvent(id, request);
         return ResponseEntity.ok().build();
+    }
+
+    // ── [S2-F12] Get Event Performance Dashboard ─────────────────────────────
+    @GetMapping("/{id}/dashboard")
+    public ResponseEntity<EventDashboardDTO> getEventDashboard(@PathVariable Long id) {
+        return ResponseEntity.ok(eventService.getEventDashboard(id));
     }
 
     @ExceptionHandler(RuntimeException.class)
