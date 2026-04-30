@@ -320,12 +320,12 @@ public class EventService {
                     .filter(s -> !Boolean.TRUE.equals(s.getVerified()))
                     .collect(Collectors.toList());
 
-            return new EventSessionAlertDTO(
-                    event.getId(),
-                    event.getName(),
-                    event.getStatus().toString(),
-                    unverified
-            );
+            return EventSessionAlertDTO.builder()
+                    .eventId(event.getId())
+                    .eventName(event.getName())
+                    .eventStatus(event.getStatus().toString())
+                    .unverifiedSessions(unverified)
+                    .build();
         }).collect(Collectors.toList());
     }
 }
