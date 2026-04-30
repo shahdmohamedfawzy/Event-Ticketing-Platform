@@ -6,13 +6,12 @@ import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.observer.EntityObserver;
 import com.team23.eventticketing.sales.observer.MongoEventLogger;
+import com.team23.eventticketing.sales.observer.TicketSaleSubject;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
 import com.team23.eventticketing.sales.strategy.RefundRequest;
 import com.team23.eventticketing.sales.strategy.RefundResult;
 import com.team23.eventticketing.sales.strategy.RefundStrategy;
 import com.team23.eventticketing.sales.strategy.RefundStrategySelector;
-import com.team23.eventticketing.sales.observer.TicketSaleSubject;
-import com.team23.eventticketing.sales.repository.TicketSaleRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -21,13 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -40,30 +32,6 @@ public class TicketSaleService implements TicketSaleSubject {
     private final List<EntityObserver> observers = new ArrayList<>();
 
     private final TicketSaleRepository ticketSaleRepository;
-    private final CacheUtils cacheUtils;
-
-    private final List<EntityObserver> observers = new ArrayList<>();
-
-    public void register(EntityObserver observer) {
-        observers.add(observer);
-    }
-
-    public void unregister(EntityObserver observer) {
-        observers.remove(observer);
-    }
-
-    private void notifyObservers(String eventType, Object payload) {
-        for (EntityObserver observer : observers) {
-            observer.onEvent(eventType, payload);
-        }
-    }
-
-    public TicketSaleService(TicketSaleRepository ticketSaleRepository,
-                             CacheUtils cacheUtils,
-                             MongoEventLogger mongoEventLogger) {
-        this.ticketSaleRepository = ticketSaleRepository;
-        this.cacheUtils = cacheUtils;
-        register(mongoEventLogger);
     private final MongoEventLogger mongoEventLogger;
     private final CacheUtils cacheUtils;
 
@@ -75,8 +43,6 @@ public class TicketSaleService implements TicketSaleSubject {
         this.cacheUtils           = cacheUtils;
         registerObserver(mongoEventLogger);
     }
-
-    // ── GoF Subject methods ───────────────────────────────────────────────────
 
     @Override
     public void registerObserver(EntityObserver observer) {
@@ -94,8 +60,6 @@ public class TicketSaleService implements TicketSaleSubject {
             observer.onEvent(eventType, payload);
         }
     }
-
-    // ── CRUD ─────────────────────────────────────────────────────────────────
 
     @Transactional
     public TicketSale create(TicketSale ticketSale) {
@@ -247,9 +211,6 @@ public class TicketSaleService implements TicketSaleSubject {
         details.put("paymentTime", LocalDateTime.now().toString());
         ticketSale.setTransactionDetails(details);
 
-        return ticketSaleRepository.save(ticketSale);
-    }
-
         Map<String, Object> createdPayload = new HashMap<>();
         createdPayload.put("saleId",    ticketSale.getId());
         createdPayload.put("userId",    ticketSale.getUserId());
@@ -320,7 +281,6 @@ public class TicketSaleService implements TicketSaleSubject {
         details.put("gatewayResponse", "approved");
         sale.setTransactionDetails(details);
 
-        return ticketSaleRepository.save(sale);
         TicketSale saved = ticketSaleRepository.save(sale);
 
         Map<String, Object> payload = new HashMap<>();
@@ -496,25 +456,6 @@ public class TicketSaleService implements TicketSaleSubject {
         return RefundWindowResult.success(saved);
     }
 
-        TicketSale saved = ticketSaleRepository.save(sale);
-
-        Map<String, Object> payload = new HashMap<>();
-        payload.put("saleId",    saved.getId());
-        payload.put("userId",    saved.getUserId());
-        payload.put("bookingId", saved.getBookingId());
-        payload.put("method",    saved.getMethod().name());
-        payload.put("amount",    saved.getAmount());
-        notifyObservers("REFUNDED", payload);
-
-        cacheUtils.evict("ticketSaleDetail::" + id);
-        cacheUtils.evictByPattern("ticketSales::*");
-        cacheUtils.evictByPattern("ticketSalesByEvent::*");
-        cacheUtils.evictByPattern("event-service::eventAvailability::*");
-
-        return saved;
-    }
-
-    // S5-F3 cached (10 min)
     public UserSaleSummaryDTO getUserSaleSummaryCached(Long userId) {
         String key = "sales-service::S5-F3::" + userId;
         UserSaleSummaryDTO result = getUserSaleSummary(userId);
@@ -522,7 +463,6 @@ public class TicketSaleService implements TicketSaleSubject {
         return result;
     }
 
-    // S5-F6 cached (10 min)
     public RevenueReportDTO getRevenueReportCached(LocalDate startDate, LocalDate endDate) {
         String key = "sales-service::S5-F6::" + startDate + "::" + endDate;
         RevenueReportDTO result = getRevenueReport(startDate, endDate);

@@ -15,12 +15,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import com.team23.eventticketing.sales.service.SaleAuditTrailService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import com.team23.eventticketing.sales.dto.SaleAuditTrailDTO;
-import com.team23.eventticketing.sales.service.SaleAuditTrailService;
 
 @RestController
 @RequestMapping("/api/sales")
@@ -28,7 +27,6 @@ public class TicketSaleController {
 
     private final TicketSaleService ticketSaleService;
     private final SaleAuditTrailService saleAuditTrailService;
-
 
     public TicketSaleController(TicketSaleService ticketSaleService,
                                 SaleAuditTrailService saleAuditTrailService) {
@@ -75,7 +73,6 @@ public class TicketSaleController {
             @PathVariable Long bookingId,
             @RequestBody ProcessPaymentRequest request,
             @RequestParam(defaultValue = "false") boolean simulateFailure) {
-
         TicketSale sale = ticketSaleService.processPayment(bookingId, request, simulateFailure);
         return ResponseEntity.status(HttpStatus.CREATED).body(sale);
     }
@@ -123,9 +120,7 @@ public class TicketSaleController {
     public ResponseEntity<?> processRefundWithWindowPolicy(
             @PathVariable Long id,
             @RequestBody RefundWindowRequest request) {
-
         RefundWindowResult result = ticketSaleService.processRefundWithWindowPolicy(id, request);
-
         if (result.isDenied()) {
             return ResponseEntity
                     .status(HttpStatus.BAD_REQUEST)
@@ -134,9 +129,9 @@ public class TicketSaleController {
                             "strategy", "NoRefundStrategy"
                     ));
         }
-
         return ResponseEntity.ok(result.getTicketSale());
-    // S5-F11
+    }
+
     @GetMapping("/{id}/audit-trail")
     public ResponseEntity<?> getAuditTrail(@PathVariable Long id) {
         try {
