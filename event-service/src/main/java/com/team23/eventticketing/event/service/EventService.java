@@ -148,13 +148,13 @@ public class EventService {
         Double totalRevenue = ((Number) row[1]).doubleValue();
         Double averageBookingAmount = ((Number) row[2]).doubleValue();
 
-        return new EventRevenueDTO(
-                event.getId(),
-                event.getName(),
-                totalBookings,
-                totalRevenue,
-                averageBookingAmount
-        );
+        return EventRevenueDTO.builder()
+                .eventId(event.getId())
+                .name(event.getName())
+                .totalBookings(totalBookings)
+                .totalRevenue(totalRevenue)
+                .averageBookingAmount(averageBookingAmount)
+                .build();
     }
 
     // ── [S2-F4] Update Event Status ───────────────────────────────────────────
@@ -209,13 +209,15 @@ public class EventService {
     public List<TopEventDTO> getTopRatedEvents(int limit) {
         int validLimit = limit < 1 ? 10 : limit;
         List<Object[]> results = eventRepository.findTopRatedEventsWithBookingCount(validLimit);
+
         return results.stream()
-                .map(row -> new TopEventDTO(
-                        ((Number) row[0]).longValue(),
-                        (String) row[1],
-                        ((Number) row[2]).doubleValue(),
-                        ((Number) row[3]).longValue()
-                ))
+                .map(row -> TopEventDTO.builder()
+                        .eventId(((Number) row[0]).longValue())
+                        .name((String) row[1])
+                        .rating(((Number) row[2]).doubleValue())
+                        .totalBookings(((Number) row[3]).longValue())
+                        .build()
+                )
                 .collect(Collectors.toList());
     }
 
@@ -318,12 +320,12 @@ public class EventService {
                     .filter(s -> !Boolean.TRUE.equals(s.getVerified()))
                     .collect(Collectors.toList());
 
-            return new EventSessionAlertDTO(
-                    event.getId(),
-                    event.getName(),
-                    event.getStatus().toString(),
-                    unverified
-            );
+            return EventSessionAlertDTO.builder()
+                    .eventId(event.getId())
+                    .eventName(event.getName())
+                    .eventStatus(event.getStatus().toString())
+                    .unverifiedSessions(unverified)
+                    .build();
         }).collect(Collectors.toList());
     }
 }
