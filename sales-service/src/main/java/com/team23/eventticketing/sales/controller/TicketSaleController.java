@@ -76,10 +76,10 @@ public class TicketSaleController {
     @PostMapping("/booking/{bookingId}")
     public ResponseEntity<TicketSale> processPayment(
             @PathVariable Long bookingId,
-            @RequestBody ProcessPaymentRequest request) {
+            @RequestBody ProcessPaymentRequest request,
+            @RequestParam(defaultValue = "false") boolean simulateFailure) {
 
-        TicketSale sale = ticketSaleService.processPayment(bookingId, request);
-
+        TicketSale sale = ticketSaleService.processPayment(bookingId, request, simulateFailure);
         return ResponseEntity.status(HttpStatus.CREATED).body(sale);
     }
 

@@ -3,6 +3,9 @@ package com.team23.eventticketing.sales.service;
 import com.team23.eventticketing.sales.dto.PromotionUsageDTO;
 import com.team23.eventticketing.sales.model.DiscountType;
 import com.team23.eventticketing.sales.model.Promotion;
+import com.team23.eventticketing.sales.observer.EntityObserver;
+import com.team23.eventticketing.sales.observer.MongoEventLogger;
+import com.team23.eventticketing.sales.observer.TicketSaleSubject;
 import com.team23.eventticketing.sales.repository.PromotionRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,10 +22,14 @@ import java.util.Map;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
-public class PromotionService {
+public class PromotionService implements TicketSaleSubject {
+
+    private final List<EntityObserver> observers = new ArrayList<>();
 
     private final PromotionRepository promotionRepository;
     private final CacheUtils cacheUtils;
@@ -38,11 +45,46 @@ public class PromotionService {
 
     private void notifyObservers(String action, Object payload) {
         for (EntityObserver o : observers) o.onEvent(action, payload);
+    private final MongoEventLogger mongoEventLogger;
+
+    public PromotionService(PromotionRepository promotionRepository,
+                            MongoEventLogger mongoEventLogger) {
+        this.promotionRepository = promotionRepository;
+        this.mongoEventLogger    = mongoEventLogger;
+        registerObserver(mongoEventLogger);
     }
+
+    // ── GoF Subject methods ───────────────────────────────────────────────────
+
+    @Override
+    public void registerObserver(EntityObserver observer) { observers.add(observer); }
+
+    @Override
+    public void unregisterObserver(EntityObserver observer) { observers.remove(observer); }
+
+    @Override
+    public void notifyObservers(String eventType, Object payload) {
+        for (EntityObserver observer : observers) observer.onEvent(eventType, payload);
+    }
+
+    // ── CRUD ─────────────────────────────────────────────────────────────────
 
     @Transactional
     public Promotion create(Promotion promotion) {
-        return promotionRepository.save(promotion);
+        Promotion saved = promotionRepository.save(promotion);
+
+        // Observer: notify PROMOTION_CREATED
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("promotionId",   saved.getId());
+        payload.put("code",          saved.getCode());
+        payload.put("discountType",  saved.getDiscountType() != null ? saved.getDiscountType().name() : null);
+        payload.put("discountValue", saved.getDiscountValue());
+        payload.put("maxUses",       saved.getMaxUses());
+        payload.put("expiryDate",    saved.getExpiryDate() != null ? saved.getExpiryDate().toString() : null);
+        payload.put("active",        saved.getActive());
+        notifyObservers("PROMOTION_CREATED", payload);
+
+        return saved;
     }
 
     public Promotion getById(Long id) {

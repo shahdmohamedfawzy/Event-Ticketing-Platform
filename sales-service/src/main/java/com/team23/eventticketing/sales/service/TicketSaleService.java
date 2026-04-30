@@ -1,4 +1,5 @@
 package com.team23.eventticketing.sales.service;
+import com.team23.eventticketing.sales.config.CacheUtils;
 import com.team23.eventticketing.sales.dto.ProcessPaymentRequest;
 import com.team23.eventticketing.sales.dto.RevenueReportDTO;
 import com.team23.eventticketing.sales.dto.UserSaleSummaryDTO;
@@ -11,6 +12,13 @@ import com.team23.eventticketing.sales.observer.MongoEventLogger;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.team23.eventticketing.sales.observer.EntityObserver;
+import com.team23.eventticketing.sales.observer.MongoEventLogger;
+import com.team23.eventticketing.sales.observer.TicketSaleSubject;
+import com.team23.eventticketing.sales.repository.TicketSaleRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cache.CacheManager;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,37 +32,73 @@ import com.team23.eventticketing.sales.config.CacheUtils;
 import com.team23.eventticketing.sales.observer.EntityObserver;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.*;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 @Service
-public class TicketSaleService {
+public class TicketSaleService implements TicketSaleSubject {
+
     private static final Logger log = LoggerFactory.getLogger(TicketSaleService.class);
 
-    private final TicketSaleRepository ticketSaleRepository;
-    private final CacheUtils cacheUtils;
     private final List<EntityObserver> observers = new ArrayList<>();
 
+    private final TicketSaleRepository     ticketSaleRepository;
+    private final MongoEventLogger mongoEventLogger;
+    private final CacheUtils cacheUtils;
+
+
+
     public TicketSaleService(TicketSaleRepository ticketSaleRepository,
-                             CacheUtils cacheUtils,
-                             MongoEventLogger mongoEventLogger) {
+                             MongoEventLogger mongoEventLogger,
+                             CacheUtils cacheUtils) {
         this.ticketSaleRepository = ticketSaleRepository;
-        this.cacheUtils = cacheUtils;
-        this.observers.add(mongoEventLogger);
+        this.mongoEventLogger     = mongoEventLogger;
+        this.cacheUtils           = cacheUtils;
+        // Each service owns its own MongoEventLogger instance — registered once at construction
+        registerObserver(mongoEventLogger);
     }
 
+    // ── GoF Subject methods ───────────────────────────────────────────────────
     private void notifyObservers(String action, Object payload) {
         for (EntityObserver o : observers) {
             o.onEvent(action, payload);
         }
+      
+    @Override
+    public void registerObserver(EntityObserver observer) {
+        observers.add(observer);
     }
+
+    @Override
+    public void unregisterObserver(EntityObserver observer) {
+        observers.remove(observer);
+    }
+
+    @Override
+    public void notifyObservers(String eventType, Object payload) {
+        for (EntityObserver observer : observers) {
+            observer.onEvent(eventType, payload);
+        }
+    }
+
+
 
     @Transactional
     public TicketSale create(TicketSale ticketSale) {
-        return ticketSaleRepository.save(ticketSale);
+        TicketSale saved = ticketSaleRepository.save(ticketSale);
+
+        // Observer: notify CREATED
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("saleId",    saved.getId());
+        payload.put("userId",    saved.getUserId());
+        payload.put("bookingId", saved.getBookingId());
+        payload.put("method",    saved.getMethod() != null ? saved.getMethod().name() : null);
+        payload.put("amount",    saved.getAmount());
+        notifyObservers("CREATED", payload);
+
+        return saved;
     }
 
     public TicketSale getById(Long id) {
@@ -161,7 +205,7 @@ public class TicketSaleService {
     }
 
     @Transactional
-    public TicketSale processPayment(Long bookingId, ProcessPaymentRequest request) {
+    public TicketSale processPayment(Long bookingId, ProcessPaymentRequest request, boolean simulateFailure) {
 
         // 1. Validate bookingId
         if (bookingId == null || bookingId <= 0) {
@@ -180,13 +224,12 @@ public class TicketSaleService {
 
         // 4. Check booking status (must be COMPLETED)
         String bookingStatus = ticketSaleRepository.findBookingStatusByBookingId(bookingId);
-
         if (bookingStatus == null || !bookingStatus.trim().equalsIgnoreCase("COMPLETED")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Booking must be completed before payment");
         }
 
-        // 5. Fetch EXISTING TicketSale (created earlier during booking completion)
+        // 5. Fetch EXISTING TicketSale
         TicketSale ticketSale = ticketSaleRepository.findByBookingId(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "TicketSale not found"));
@@ -196,25 +239,74 @@ public class TicketSaleService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
         }
 
-        // 7. Update sale (NOT create new)
+        // 7. Set method — non-null guaranteed from validation above
         ticketSale.setMethod(request.getMethod());
-        ticketSale.setStatus(SaleStatus.COMPLETED);
         ticketSale.setCreatedAt(LocalDateTime.now());
 
         // 8. Build JSONB transactionDetails
         Map<String, Object> details = new HashMap<>();
-
         if (request.getCardLastFour() != null && !request.getCardLastFour().isBlank()) {
             details.put("cardLastFour", request.getCardLastFour());
         }
-
         details.put("method", request.getMethod().name());
         details.put("paymentTime", LocalDateTime.now().toString());
-
         ticketSale.setTransactionDetails(details);
 
-        // 9. Save updated sale
-        return ticketSaleRepository.save(ticketSale);
+        // 9. Observer: notify CREATED (method + amount non-null)
+        Map<String, Object> createdPayload = new HashMap<>();
+        createdPayload.put("saleId",    ticketSale.getId());
+        createdPayload.put("userId",    ticketSale.getUserId());
+        createdPayload.put("bookingId", ticketSale.getBookingId());
+        createdPayload.put("method",    request.getMethod().name());  // non-null
+        createdPayload.put("amount",    ticketSale.getAmount());       // non-null
+        notifyObservers("CREATED", createdPayload);
+
+        // 10. Simulate failure path
+        if (simulateFailure) {
+            ticketSale.setStatus(SaleStatus.FAILED);
+            TicketSale failed = ticketSaleRepository.save(ticketSale);
+
+            // Observer: notify FAILED
+            Map<String, Object> failedPayload = new HashMap<>();
+            failedPayload.put("saleId",    failed.getId());
+            failedPayload.put("userId",    failed.getUserId());
+            failedPayload.put("bookingId", failed.getBookingId());
+            failedPayload.put("method",    failed.getMethod().name());  // non-null
+            failedPayload.put("amount",    failed.getAmount());          // non-null
+            failedPayload.put("reason",    "Simulated payment failure");
+            notifyObservers("FAILED", failedPayload);
+
+            // Cache invalidation
+            cacheUtils.evictByPattern("ticketSales::*");
+            cacheUtils.evictByPattern("ticketSalesByEvent::*");
+            cacheUtils.evictByPattern("booking-service::S3-F10::*");
+            cacheUtils.evictByPattern("booking-service::S3-F6::*");
+            cacheUtils.evictByPattern("event-service::eventAvailability::*");
+
+            return failed;
+        }
+
+        // 11. Normal path — COMPLETED
+        ticketSale.setStatus(SaleStatus.COMPLETED);
+        TicketSale saved = ticketSaleRepository.save(ticketSale);
+
+        // Observer: notify COMPLETED
+        Map<String, Object> completedPayload = new HashMap<>();
+        completedPayload.put("saleId",    saved.getId());
+        completedPayload.put("userId",    saved.getUserId());
+        completedPayload.put("bookingId", saved.getBookingId());
+        completedPayload.put("method",    saved.getMethod().name());  // non-null
+        completedPayload.put("amount",    saved.getAmount());          // non-null
+        notifyObservers("COMPLETED", completedPayload);
+
+        // Cache invalidation
+        cacheUtils.evictByPattern("ticketSales::*");
+        cacheUtils.evictByPattern("ticketSalesByEvent::*");
+        cacheUtils.evictByPattern("booking-service::S3-F10::*");
+        cacheUtils.evictByPattern("booking-service::S3-F6::*");
+        cacheUtils.evictByPattern("event-service::eventAvailability::*");
+
+        return saved;
     }
 
 
@@ -343,8 +435,30 @@ public class TicketSaleService {
         details.put("refundedAt", LocalDateTime.now().toString());
         sale.setTransactionDetails(details);
 
-        // 5. Save and return
-        return ticketSaleRepository.save(sale);
+        // 5. Save to Postgres
+        TicketSale saved = ticketSaleRepository.save(sale);
+
+        // 6. ── Observer: notify REFUNDED (method + amount non-null guaranteed) ──
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("saleId",    saved.getId());
+        payload.put("userId",    saved.getUserId());
+        payload.put("bookingId", saved.getBookingId());
+        payload.put("method",    saved.getMethod().name());  // PaymentMethod enum, non-null
+        payload.put("amount",    saved.getAmount());          // Double, non-null
+        notifyObservers("REFUNDED", payload);
+
+        // 7. ── Cache invalidation ─────────────────────────────────────────────
+        // a) ticket-sale detail entry for this specific id
+        cacheUtils.evict("ticketSaleDetail::" + id);
+
+        // b) feature wildcards — list/search caches that may hold this sale
+        cacheUtils.evictByPattern("ticketSales::*");
+        cacheUtils.evictByPattern("ticketSalesByEvent::*");
+
+        // c) cross-service: event-service S2-F12 (seat availability counts)
+        cacheUtils.evictByPattern("event-service::eventAvailability::*");
+
+        return saved;
 
     }
 
