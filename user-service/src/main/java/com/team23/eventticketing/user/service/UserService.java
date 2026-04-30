@@ -1,14 +1,13 @@
 package com.team23.eventticketing.user.service;
-import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
-import com.team23.eventticketing.user.dto.TopAttendeeDTO;
-import com.team23.eventticketing.user.dto.UserProfileDTO;
+import com.team23.eventticketing.user.dto.*;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserRole;
 import com.team23.eventticketing.user.model.UserStatus;
-import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
+import com.team23.eventticketing.user.observer.AuthEvent;
 import com.team23.eventticketing.user.observer.EntityObserver;
 import com.team23.eventticketing.user.observer.MongoEventLogger;
 import com.team23.eventticketing.user.repository.UserRepository;
+import com.team23.eventticketing.user.security.JwtService;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,10 +20,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
- 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.team23.eventticketing.user.dto.UserActivityDTO;
+import com.team23.eventticketing.user.dto.UserActivityFeedResponse;
+import com.team23.eventticketing.user.repository.AuthEventQueryRepository;
+
 
 @Service
 public class UserService {
@@ -34,18 +38,26 @@ public class UserService {
     private final RedisTemplate<String, Object> redisTemplate;
     private final List<EntityObserver> observers = new ArrayList<>();
     private final ObjectMapper objectMapper;
+    private final JwtService jwtService;
+    private final AuthEventQueryRepository authEventQueryRepository;
+
     public UserService(
             UserRepository userRepository,
             FavoriteVenueRepository favoriteVenueRepository,
             RedisTemplate<String, Object> redisTemplate,
             MongoEventLogger mongoEventLogger,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            JwtService jwtService,
+            AuthEventQueryRepository authEventQueryRepository
+
 
     ) {
         this.userRepository = userRepository;
         this.favoriteVenueRepository = favoriteVenueRepository;
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
+        this.jwtService = jwtService;
+        this.authEventQueryRepository = authEventQueryRepository;
         register(mongoEventLogger);
     }
     public void register(EntityObserver observer) {
@@ -414,10 +426,8 @@ public class UserService {
 
     private void invalidateUserCaches(Long userId) {
         try {
-            // entity detail cache
             redisTemplate.delete("user-service::user::" + userId);
 
-            // feature result caches — wildcard patterns
             String[] patterns = {
                     "user-service::S1-F1::*",
                     "user-service::S1-F3::" + userId,
@@ -425,7 +435,7 @@ public class UserService {
                     "user-service::S1-F6::*",
                     "user-service::S1-F8::" + userId,
                     "user-service::S1-F9::*",
-                    "user-service::S1-F12::" + userId
+                    "user-service::S1-F12::" + userId + "::*"
             };
 
             for (String pattern : patterns) {
@@ -443,6 +453,99 @@ public class UserService {
 
         }
     }
+    private Long extractUserIdFromBearerToken(String authorizationHeader) {
+        if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing or malformed Authorization header");
+        }
+
+        String token = authorizationHeader.substring(7);
+        return jwtService.extractUserId(token);
+    }
+
+    private boolean isAdmin() {
+        return org.springframework.security.core.context.SecurityContextHolder
+                .getContext()
+                .getAuthentication()
+                .getAuthorities()
+                .stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+    }
+
+    public UserActivityFeedResponse getUserActivityFeed(
+            Long pathUserId,
+            int page,
+            int size,
+            String authorizationHeader
+    ) {
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be >= 0");
+        }
+
+        if (size <= 0) {
+            size = 10;
+        }
+
+        if (size > 100) {
+            size = 100;
+        }
+
+        Long tokenUserId = extractUserIdFromBearerToken(authorizationHeader);
+
+        if (!isAdmin() && !tokenUserId.equals(pathUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only view your own activity feed");
+        }
+
+        if (!userRepository.existsById(pathUserId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+
+        String cacheKey = "user-service::S1-F12::" + pathUserId + "::" + page + "::" + size;
+
+        try {
+            Object cached = redisTemplate.opsForValue().get(cacheKey);
+            if (cached != null) {
+                return objectMapper.readValue(
+                        cached.toString(),
+                        new TypeReference<UserActivityFeedResponse>() {}
+                );
+            }
+        } catch (Exception e) {
+            log.warn("Redis read failed for S1-F12 userId {}: {}", pathUserId, e.getMessage());
+        }
+
+        List<AuthEvent> events = authEventQueryRepository.findByUserId(pathUserId, page, size);
+        long totalElements = authEventQueryRepository.countByUserId(pathUserId);
+        int totalPages = (int) Math.ceil((double) totalElements / size);
+
+        List<UserActivityDTO> activities = events.stream()
+                .map(event -> UserActivityDTO.builder()
+                        .action(event.getAction())
+                        .timestamp(event.getTimestamp().toInstant(ZoneOffset.UTC))
+                        .details(event.getDetails())
+                        .build())
+                .collect(Collectors.toList());
+
+        UserActivityFeedResponse response = UserActivityFeedResponse.builder()
+                .userId(pathUserId)
+                .page(page)
+                .size(size)
+                .totalElements(totalElements)
+                .totalPages(totalPages)
+                .activities(activities)
+                .build();
+
+        try {
+            redisTemplate.opsForValue().set(
+                    cacheKey,
+                    objectMapper.writeValueAsString(response),
+                    10,
+                    TimeUnit.MINUTES
+            );
+        } catch (Exception e) {
+            log.warn("Redis write failed for S1-F12 userId {}: {}", pathUserId, e.getMessage());
+        }
+
+        return response;
 
     private void invalidateUserActivityCaches(Long userId) {
         try {
