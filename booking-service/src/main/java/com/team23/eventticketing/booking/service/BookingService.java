@@ -25,6 +25,7 @@ import com.team23.eventticketing.booking.dto.BookingAnalyticsDashboardDTO;
 import java.util.LinkedHashMap;
 import com.team23.eventticketing.booking.observer.MongoEventLogger;
 import com.team23.eventticketing.booking.observer.EntityObserver;
+import com.team23.eventticketing.booking.adapter.BookingAnalyticsObjectArrayAdapter;
 import java.util.ArrayList;
 import org.springframework.cache.annotation.Cacheable;
 
@@ -35,16 +36,19 @@ public class BookingService {
     private final BookingItemRepository bookingItemRepository;
     private final CrossServiceWriter crossServiceWriter;
     private final MongoEventLogger mongoEventLogger;
+    private final BookingAnalyticsObjectArrayAdapter analyticsAdapter;
     private final List<EntityObserver> observers = new ArrayList<>();
 
     public BookingService(BookingRepository bookingRepository,
                           BookingItemRepository bookingItemRepository,
                           CrossServiceWriter crossServiceWriter,
-                          MongoEventLogger mongoEventLogger) {
+                          MongoEventLogger mongoEventLogger,
+                          BookingAnalyticsObjectArrayAdapter analyticsAdapter) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
         this.crossServiceWriter = crossServiceWriter;
         this.mongoEventLogger = mongoEventLogger;
+        this.analyticsAdapter = analyticsAdapter;
         this.observers.add(mongoEventLogger);
     }
 
@@ -95,17 +99,7 @@ public class BookingService {
 
     public BookingAnalyticsDTO getAnalytics(LocalDateTime startDate, LocalDateTime endDate) {
         List<Object[]> results = bookingRepository.getAnalyticsData(startDate, endDate);
-        Object[] row = results.get(0);
-
-        long total = ((Number) row[0]).longValue();
-        long completed = ((Number) row[1]).longValue();
-        long cancelled = ((Number) row[2]).longValue();
-        double revenue = ((Number) row[3]).doubleValue();
-
-        double avg = completed > 0 ? revenue / completed : 0;
-        double rate = total > 0 ? (completed * 100.0) / total : 0;
-
-        return new BookingAnalyticsDTO(total, completed, cancelled, revenue, avg, rate);
+        return analyticsAdapter.adapt(results.get(0));
     }
 
     public List<Booking> searchByStatusAndDateRange(String status, LocalDateTime startDate, LocalDateTime endDate) {
