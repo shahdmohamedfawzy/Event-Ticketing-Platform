@@ -61,7 +61,13 @@ public class TierAnalyticsService {
             Long ticketsSold   = ((Number) row[3]).longValue();
             Double avgRevenue  = saleCount > 0 ? totalRev / saleCount : 0.0;
 
-            return new TierRevenueDTO(tier, totalRev, saleCount, ticketsSold, avgRevenue);
+            return TierRevenueDTO.builder()
+                    .tier(tier)
+                    .totalRevenue(totalRev)
+                    .saleCount(saleCount)
+                    .ticketsSold(ticketsSold)
+                    .averageRevenuePerSale(avgRevenue)
+                    .build();
         }).toList();
     }
 }

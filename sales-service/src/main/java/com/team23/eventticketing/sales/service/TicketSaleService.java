@@ -8,6 +8,8 @@ import com.team23.eventticketing.sales.observer.EntityObserver;
 import com.team23.eventticketing.sales.observer.MongoEventLogger;
 import com.team23.eventticketing.sales.observer.TicketSaleSubject;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Sort;
 import com.team23.eventticketing.sales.strategy.RefundRequest;
 import com.team23.eventticketing.sales.strategy.RefundResult;
 import com.team23.eventticketing.sales.strategy.RefundStrategy;
@@ -76,12 +78,17 @@ public class TicketSaleService implements TicketSaleSubject {
         return saved;
     }
 
+    @Cacheable(value = "sales-service::ticket-sale", key = "#id")
     public TicketSale getById(Long id) {
         if (!ticketSaleRepository.existsByIdNative(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        return ticketSaleRepository.findById(id)
+        TicketSale ticketSale = ticketSaleRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (ticketSale.getSalePromotions() != null) {
+            ticketSale.setSalePromotions(new java.util.ArrayList<>(ticketSale.getSalePromotions()));
+        }
+        return ticketSale;
     }
 
     public List<TicketSale> getAll() {
