@@ -21,8 +21,6 @@ import com.team23.eventticketing.user.observer.AuthEvent;
 import com.team23.eventticketing.user.observer.EntityObserver;
 import com.team23.eventticketing.user.observer.MongoEventLogger;
 import com.team23.eventticketing.user.repository.AuthEventQueryRepository;
-import com.team23.eventticketing.user.repository.FavoriteVenueRepository;
-import com.team23.eventticketing.user.repository.UserRepository;
 import com.team23.eventticketing.user.security.JwtService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -65,9 +63,8 @@ public class UserService {
             JwtService jwtService,
             AuthEventQueryRepository authEventQueryRepository,
             ObjectArrayDtoAdapter objectArrayDtoAdapter,
-            CacheUtils cacheUtils,
-            PasswordEncoder passwordEncoder
-           
+            CacheUtils cacheUtils
+
     ) {
         this.userRepository = userRepository;
         this.favoriteVenueRepository = favoriteVenueRepository;
@@ -79,7 +76,6 @@ public class UserService {
         this.objectArrayDtoAdapter = objectArrayDtoAdapter;
         this.cacheUtils = cacheUtils;
         this.observers.add(mongoEventLogger);
-        this.passwordEncoder = passwordEncoder;
 
     }
 
@@ -278,7 +274,9 @@ public class UserService {
 
         Object[] row = results.get(0);
 
-        UserBookingSummaryDTO dto = new UserBookingSummaryDTO();
+//        UserBookingSummaryDTO dto = new UserBookingSummaryDTO();
+        UserBookingSummaryDTO dto = objectArrayDtoAdapter.adapt(results.get(0));
+
         dto.setUserId(((Number) row[0]).longValue());
         dto.setName((String) row[1]);
         dto.setTotalBookings(((Number) row[2]).intValue());
@@ -286,7 +284,6 @@ public class UserService {
         dto.setCancelledBookings(((Number) row[4]).intValue());
         dto.setTotalSpent(((Number) row[5]).doubleValue());
         dto.setAverageBookingAmount(((Number) row[6]).doubleValue());
-        UserBookingSummaryDTO dto = objectArrayDtoAdapter.adapt(results.get(0));
 
         try {
             String json = objectMapper.writeValueAsString(dto);
@@ -358,83 +355,83 @@ public class UserService {
     }
 
     // Add Favorite Venue
-    public FavoriteVenueDTO addFavoriteVenue(Long userId, FavoriteVenueDTO dto) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
-
-        FavoriteVenue venue = new FavoriteVenue();
-        venue.setLabel(dto.getLabel());
-        venue.setVenueName(dto.getVenueName());
-        venue.setLocation(dto.getLocation());
-        venue.setCapacity(dto.getCapacity());
-        venue.setIsDefault(dto.getIsDefault());
-        venue.setMetadata(dto.getMetadata());
-        venue.setUser(user);
-
-        FavoriteVenue savedVenue = favoriteVenueRepository.save(venue);
-
-        return new FavoriteVenueDTO(
-                savedVenue.getLabel(),
-                savedVenue.getVenueName(),
-                savedVenue.getLocation(),
-                savedVenue.getCapacity(),
-                savedVenue.getIsDefault(),
-                savedVenue.getMetadata()
-        );
-    }
+//    public FavoriteVenueDTO addFavoriteVenue(Long userId, FavoriteVenueDTO dto) {
+//        User user = userRepository.findById(userId)
+//                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+//
+//        FavoriteVenue venue = new FavoriteVenue();
+//        venue.setLabel(dto.getLabel());
+//        venue.setVenueName(dto.getVenueName());
+//        venue.setLocation(dto.getLocation());
+//        venue.setCapacity(dto.getCapacity());
+//        venue.setIsDefault(dto.getIsDefault());
+//        venue.setMetadata(dto.getMetadata());
+//        venue.setUser(user);
+//
+//        FavoriteVenue savedVenue = favoriteVenueRepository.save(venue);
+//
+//        return new FavoriteVenueDTO(
+//                savedVenue.getLabel(),
+//                savedVenue.getVenueName(),
+//                savedVenue.getLocation(),
+//                savedVenue.getCapacity(),
+//                savedVenue.getIsDefault(),
+//                savedVenue.getMetadata()
+//        );
+//    }
 
     // S1-F8 User Profile
-    public UserProfileDTO getUserProfile(Long userId) {
-        User user = userRepository.findWithFavoriteVenuesById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+//    public UserProfileDTO getUserProfile(Long userId) {
+//        User user = userRepository.findWithFavoriteVenuesById(userId)
+//                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+//
+//        List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
+//                .stream()
+//                .map(v -> new FavoriteVenueDTO(
+//                        v.getLabel(),
+//                        v.getVenueName(),
+//                        v.getLocation(),
+//                        v.getCapacity(),
+//                        v.getIsDefault(),
+//                        v.getMetadata()
+//                ))
+//                .collect(Collectors.toList());
+//
+//        return new UserProfileDTO(
+//                user.getId(),
+//                user.getName(),
+//                user.getEmail(),
+//                user.getPhone(),
+//                user.getPreferences(),
+//                venueDTOs
+//        );
+//    }
 
-        List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
-                .stream()
-                .map(v -> new FavoriteVenueDTO(
-                        v.getLabel(),
-                        v.getVenueName(),
-                        v.getLocation(),
-                        v.getCapacity(),
-                        v.getIsDefault(),
-                        v.getMetadata()
-                ))
-                .collect(Collectors.toList());
+//    // S1-F1 Search Users
+//    @Cacheable(value = "user-service::S1-F1", key = "T(java.util.Objects).hash(#name, #email, #role)")
+//
+//        String cacheKey = "user-service::S1-F9::" + category + "_" + minBookings;
+//
+//        Object cached = cacheUtils.get(cacheKey);
+//        if (cached != null) {
+//            try {
+//                return objectMapper.readValue(
+//                        cached.toString(),
+//                        objectMapper.getTypeFactory().constructCollectionType(List.class, User.class)
+//                );
+//            } catch (Exception ignored) {
+//            }
+//        }
+//
+//        List<User> result = userRepository.findUsersByCategoryAndMinBookings(category, minBookings);
+//
+//        try {
+//            cacheUtils.put(cacheKey, objectMapper.writeValueAsString(result), 600);
+//        } catch (Exception ignored) {
+//        }
+//
+//        return result;
 
-        return new UserProfileDTO(
-                user.getId(),
-                user.getName(),
-                user.getEmail(),
-                user.getPhone(),
-                user.getPreferences(),
-                venueDTOs
-        );
-    }
-
-    // S1-F1 Search Users
-    @Cacheable(value = "user-service::S1-F1", key = "T(java.util.Objects).hash(#name, #email, #role)")
-
-        String cacheKey = "user-service::S1-F9::" + category + "_" + minBookings;
-
-        Object cached = cacheUtils.get(cacheKey);
-        if (cached != null) {
-            try {
-                return objectMapper.readValue(
-                        cached.toString(),
-                        objectMapper.getTypeFactory().constructCollectionType(List.class, User.class)
-                );
-            } catch (Exception ignored) {
-            }
-        }
-
-        List<User> result = userRepository.findUsersByCategoryAndMinBookings(category, minBookings);
-
-        try {
-            cacheUtils.put(cacheKey, objectMapper.writeValueAsString(result), 600);
-        } catch (Exception ignored) {
-        }
-
-        return result;
-    }
 
     public FavoriteVenueDTO addFavoriteVenue(Long userId, FavoriteVenueDTO dto) {
         User user = userRepository.findById(userId)
