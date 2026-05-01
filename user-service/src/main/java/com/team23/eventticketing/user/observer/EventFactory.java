@@ -1,16 +1,12 @@
-package com.team23.eventticketing.user.observer;
+package com.team23.eventticketing.sales.observer;
 
 import java.util.Map;
 
 public class EventFactory {
-
     public static MongoEvent createEvent(EventType type, Map<String, Object> params) {
         return switch (type) {
-            case AUTH            -> new AuthEvent(params);
-            case EVENT_ACTIVITY  -> new EventActivityEvent(params);
-            case BOOKING         -> new BookingEvent(params);
-            case TICKET          -> new TicketEvent(params);
-            case PAYMENT_AUDIT   -> new PaymentAuditEvent(params);
+            case PAYMENT_AUDIT -> new PaymentAuditEvent(params);
+            default -> throw new IllegalArgumentException("EventType " + type + " is not supported in sales-service");
         };
     }
 }

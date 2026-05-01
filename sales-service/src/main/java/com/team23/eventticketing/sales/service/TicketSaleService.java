@@ -8,6 +8,7 @@ import com.team23.eventticketing.sales.dto.SaleDetailsDTO;
 import com.team23.eventticketing.sales.model.SaleStatus;
 import com.team23.eventticketing.sales.model.TicketSale;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,9 +38,14 @@ public class TicketSaleService {
         return ticketSaleRepository.save(ticketSale);
     }
 
+    @Cacheable(value = "sales-service::ticket-sale", key = "#id")
     public TicketSale getById(Long id) {
-        return ticketSaleRepository.findById(id)
+        TicketSale ticketSale = ticketSaleRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (ticketSale.getSalePromotions() != null) {
+            ticketSale.setSalePromotions(new java.util.ArrayList<>(ticketSale.getSalePromotions()));
+        }
+        return ticketSale;
     }
 
     public List<TicketSale> getAll() {

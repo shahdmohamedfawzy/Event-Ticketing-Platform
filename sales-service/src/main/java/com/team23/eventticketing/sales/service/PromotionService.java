@@ -4,6 +4,7 @@ import com.team23.eventticketing.sales.dto.PromotionUsageDTO;
 import com.team23.eventticketing.sales.model.DiscountType;
 import com.team23.eventticketing.sales.model.Promotion;
 import com.team23.eventticketing.sales.repository.PromotionRepository;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,9 +29,14 @@ public class PromotionService {
         return promotionRepository.save(promotion);
     }
 
+    @Cacheable(value = "sales-service::promotion", key = "#id")
     public Promotion getById(Long id) {
-        return promotionRepository.findById(id)
+        Promotion promotion = promotionRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (promotion.getSalePromotions() != null) {
+            promotion.setSalePromotions(new ArrayList<>(promotion.getSalePromotions()));
+        }
+        return promotion;
     }
 
     public List<Promotion> getAll() {

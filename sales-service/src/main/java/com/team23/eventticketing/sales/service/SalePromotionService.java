@@ -4,6 +4,7 @@ import com.team23.eventticketing.sales.model.*;
 import com.team23.eventticketing.sales.repository.PromotionRepository;
 import com.team23.eventticketing.sales.repository.SalePromotionRepository;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,7 @@ public class SalePromotionService {
         return salePromotionRepository.save(salePromotion);
     }
 
+    @Cacheable(value = "sales-service::sale-promotion", key = "#id")
     public SalePromotion getById(Long id) {
         return salePromotionRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
