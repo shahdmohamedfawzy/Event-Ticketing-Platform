@@ -57,7 +57,14 @@ public class BookingService {
 
     @Transactional
     public Booking createBooking(Booking booking) {
-        return bookingRepository.save(booking);
+        Booking saved = bookingRepository.save(booking);
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", saved.getId());
+        payload.put("userId", saved.getUserId());
+        payload.put("eventId", saved.getEventId());
+        payload.put("status", saved.getStatus() != null ? saved.getStatus().name() : null);
+        notifyObservers("BOOKING_CREATED", payload);
+        return saved;
     }
 
     public Booking getBookingById(Long id) {
@@ -84,12 +91,20 @@ public class BookingService {
         if (booking.getMetadata() != null) existing.setMetadata(booking.getMetadata());
         if (booking.getConfirmedAt() != null) existing.setConfirmedAt(booking.getConfirmedAt());
 
-        return bookingRepository.save(existing);
+        Booking saved = bookingRepository.save(existing);
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", saved.getId());
+        payload.put("status", saved.getStatus() != null ? saved.getStatus().name() : null);
+        notifyObservers("BOOKING_UPDATED", payload);
+        return saved;
     }
 
     @Transactional
     public void deleteBooking(Long id) {
         bookingRepository.deleteById(id);
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", id);
+        notifyObservers("BOOKING_DELETED", payload);
     }
 
 
@@ -174,8 +189,12 @@ public class BookingService {
         booking.setStatus(BookingStatus.CONFIRMED);
         booking.setConfirmedAt(LocalDateTime.now());
 
-        return bookingRepository.save(booking);
-
+        Booking saved = bookingRepository.save(booking);
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", saved.getId());
+        payload.put("eventId", saved.getEventId());
+        notifyObservers("BOOKING_CONFIRMED", payload);
+        return saved;
     }
 
     @Transactional
@@ -206,9 +225,13 @@ public class BookingService {
                     booking.getId(), booking.getUserId(), booking.getTotalAmount());
         } catch (InvalidDataAccessResourceUsageException missingTable) {
             // ticket_sales table doesn't exist — sales-service hasn't deployed its schema
-         
+
         }
 
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", booking.getId());
+        payload.put("totalAmount", booking.getTotalAmount());
+        notifyObservers("BOOKING_COMPLETED", payload);
         return booking;
     }
 
@@ -229,8 +252,12 @@ public class BookingService {
                 crossServiceWriter.cancelValidTickets(id);
             } catch (InvalidDataAccessResourceUsageException missingTable) {
                 // tickets table doesn't exist — ticket-service hasn't deployed its schema
-              
+
             }
+
+            Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("bookingId", booking.getId());
+            notifyObservers("BOOKING_CANCELLED", payload);
         }
 
     @Transactional
@@ -267,7 +294,12 @@ public class BookingService {
             booking.getBookingItems().add(item);
         }
 
-        return bookingRepository.save(booking);
+        Booking saved = bookingRepository.save(booking);
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", saved.getId());
+        payload.put("itemCount", requests.size());
+        notifyObservers("ITEMS_ADDED", payload);
+        return saved;
     }
     public List<Booking> filterByMetadata(String key, String value) {
         if (key == null || key.isBlank() || value == null || value.isBlank()) {
