@@ -25,8 +25,8 @@ public interface UserNodeRepository extends Neo4jRepository<UserNode, Long> {
      */
     @Query("MATCH ()-[r:ATTENDED]->() " +
             "WHERE $bookingId IN coalesce(r.recorded_booking_ids, []) " +
-            "RETURN count(r) > 0")
-    boolean isBookingRecorded(@Param("bookingId") Long bookingId);
+            "RETURN count(r)")
+    Long countBookingRecordings(@Param("bookingId") Long bookingId);
 
     /**
      * §10.3.2 step g — atomic upsert of UserNode, EventNode, and the ATTENDED

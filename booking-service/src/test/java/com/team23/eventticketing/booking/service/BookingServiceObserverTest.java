@@ -8,6 +8,7 @@ import com.team23.eventticketing.booking.model.BookingItem;
 import com.team23.eventticketing.booking.model.BookingStatus;
 import com.team23.eventticketing.booking.observer.EntityObserver;
 import com.team23.eventticketing.booking.observer.MongoEventLogger;
+import com.team23.eventticketing.booking.repository.AttendanceGraphClient;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
 import com.team23.eventticketing.booking.repository.UserNodeRepository;
@@ -35,6 +36,7 @@ class BookingServiceObserverTest {
     private MongoEventLogger mongoEventLogger;
     private BookingAnalyticsObjectArrayAdapter analyticsAdapter;
     private UserNodeRepository userNodeRepository;
+    private AttendanceGraphClient attendanceGraphClient;
     private CacheUtils cacheUtils;
     private RecordingObserver recorder;
     private BookingService service;
@@ -47,11 +49,12 @@ class BookingServiceObserverTest {
         mongoEventLogger = mock(MongoEventLogger.class);
         analyticsAdapter = mock(BookingAnalyticsObjectArrayAdapter.class);
         userNodeRepository = mock(UserNodeRepository.class);
+        attendanceGraphClient = mock(AttendanceGraphClient.class);
         cacheUtils = mock(CacheUtils.class);
 
         service = new BookingService(bookingRepository, bookingItemRepository,
                 crossServiceWriter, mongoEventLogger, analyticsAdapter,
-                userNodeRepository, cacheUtils);
+                userNodeRepository, attendanceGraphClient, cacheUtils);
 
         // Replace the auto-registered MongoEventLogger with a recording double so we can
         // observe notifications without standing up a real Mongo.

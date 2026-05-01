@@ -6,6 +6,7 @@ import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingStatus;
 import com.team23.eventticketing.booking.observer.EntityObserver;
 import com.team23.eventticketing.booking.observer.MongoEventLogger;
+import com.team23.eventticketing.booking.repository.AttendanceGraphClient;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
 import com.team23.eventticketing.booking.repository.UserNodeRepository;
@@ -46,6 +47,7 @@ class BookingServiceRecordAttendanceTest {
     private MongoEventLogger mongoEventLogger;
     private BookingAnalyticsObjectArrayAdapter analyticsAdapter;
     private UserNodeRepository userNodeRepository;
+    private AttendanceGraphClient attendanceGraphClient;
     private CacheUtils cacheUtils;
     private RecordingObserver recorder;
     private BookingService service;
@@ -58,11 +60,12 @@ class BookingServiceRecordAttendanceTest {
         mongoEventLogger = mock(MongoEventLogger.class);
         analyticsAdapter = mock(BookingAnalyticsObjectArrayAdapter.class);
         userNodeRepository = mock(UserNodeRepository.class);
+        attendanceGraphClient = mock(AttendanceGraphClient.class);
         cacheUtils = mock(CacheUtils.class);
 
         service = new BookingService(bookingRepository, bookingItemRepository,
                 crossServiceWriter, mongoEventLogger, analyticsAdapter,
-                userNodeRepository, cacheUtils);
+                userNodeRepository, attendanceGraphClient, cacheUtils);
 
         service.unregister(mongoEventLogger);
         recorder = new RecordingObserver();
@@ -73,7 +76,7 @@ class BookingServiceRecordAttendanceTest {
     void happyPathRecordsAttendanceNotifiesObserverAndInvalidatesCaches() {
         Booking completed = bookingWith(101L, 7L, 42L, BookingStatus.COMPLETED);
         when(bookingRepository.findById(101L)).thenReturn(Optional.of(completed));
-        when(userNodeRepository.isBookingRecorded(101L)).thenReturn(false);
+        when(attendanceGraphClient.isBookingRecorded(101L)).thenReturn(false);
         when(bookingRepository.findUserByIdNative(7L))
                 .thenReturn(List.of(Map.of("id", 7L, "name", "Khaled")));
         when(bookingRepository.findEventForGraphById(42L))
@@ -87,7 +90,7 @@ class BookingServiceRecordAttendanceTest {
         assertEquals(42L, result.get("eventId"));
 
         // Graph upsert called once with the right args
-        verify(userNodeRepository).upsertAttendance(
+        verify(attendanceGraphClient).upsertAttendance(
                 eq(7L), eq("Khaled"), eq(42L), eq("Cairo Jazz"), eq("CONCERT"),
                 eq(101L), any(LocalDateTime.class));
 
@@ -108,14 +111,14 @@ class BookingServiceRecordAttendanceTest {
         // NO additional INTERACTION_RECORDED document.
         Booking completed = bookingWith(101L, 7L, 42L, BookingStatus.COMPLETED);
         when(bookingRepository.findById(101L)).thenReturn(Optional.of(completed));
-        when(userNodeRepository.isBookingRecorded(101L)).thenReturn(true);
+        when(attendanceGraphClient.isBookingRecorded(101L)).thenReturn(true);
 
         Map<String, Object> result = service.recordAttendance(101L);
 
         assertEquals("ALREADY_RECORDED", result.get("status"));
         assertEquals(101L, result.get("bookingId"));
 
-        verify(userNodeRepository, never()).upsertAttendance(
+        verify(attendanceGraphClient, never()).upsertAttendance(
                 anyLong(), anyString(), anyLong(), anyString(), anyString(),
                 anyLong(), any(LocalDateTime.class));
         assertEquals(0, recorder.calls.size(), "no notify on idempotent path");
@@ -145,7 +148,7 @@ class BookingServiceRecordAttendanceTest {
                 () -> service.recordAttendance(101L));
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         assertEquals(0, recorder.calls.size());
-        verify(userNodeRepository, never()).upsertAttendance(
+        verify(attendanceGraphClient, never()).upsertAttendance(
                 anyLong(), anyString(), anyLong(), anyString(), anyString(),
                 anyLong(), any(LocalDateTime.class));
     }
@@ -154,13 +157,13 @@ class BookingServiceRecordAttendanceTest {
     void nullEventIdAfterIdempotencyPassReturns400() {
         Booking noEvent = bookingWith(101L, 7L, null, BookingStatus.COMPLETED);
         when(bookingRepository.findById(101L)).thenReturn(Optional.of(noEvent));
-        when(userNodeRepository.isBookingRecorded(101L)).thenReturn(false);
+        when(attendanceGraphClient.isBookingRecorded(101L)).thenReturn(false);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> service.recordAttendance(101L));
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         assertEquals(0, recorder.calls.size());
-        verify(userNodeRepository, never()).upsertAttendance(
+        verify(attendanceGraphClient, never()).upsertAttendance(
                 anyLong(), anyString(), anyLong(), anyString(), anyString(),
                 anyLong(), any(LocalDateTime.class));
     }
@@ -172,7 +175,7 @@ class BookingServiceRecordAttendanceTest {
         // recorded, idempotency wins → 200 ALREADY_RECORDED, no eventId 400.
         Booking noEvent = bookingWith(101L, 7L, null, BookingStatus.COMPLETED);
         when(bookingRepository.findById(101L)).thenReturn(Optional.of(noEvent));
-        when(userNodeRepository.isBookingRecorded(101L)).thenReturn(true);
+        when(attendanceGraphClient.isBookingRecorded(101L)).thenReturn(true);
 
         Map<String, Object> result = service.recordAttendance(101L);
         assertEquals("ALREADY_RECORDED", result.get("status"));
@@ -182,13 +185,13 @@ class BookingServiceRecordAttendanceTest {
     void neo4jUnreachableReturns503() {
         Booking completed = bookingWith(101L, 7L, 42L, BookingStatus.COMPLETED);
         when(bookingRepository.findById(101L)).thenReturn(Optional.of(completed));
-        when(userNodeRepository.isBookingRecorded(101L))
+        when(attendanceGraphClient.isBookingRecorded(101L))
                 .thenThrow(new RuntimeException("connection refused"));
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> service.recordAttendance(101L));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatusCode());
-        verify(userNodeRepository, never()).upsertAttendance(
+        verify(attendanceGraphClient, never()).upsertAttendance(
                 anyLong(), anyString(), anyLong(), anyString(), anyString(),
                 anyLong(), any(LocalDateTime.class));
     }

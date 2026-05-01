@@ -27,6 +27,7 @@ import com.team23.eventticketing.booking.observer.MongoEventLogger;
 import com.team23.eventticketing.booking.observer.EntityObserver;
 import com.team23.eventticketing.booking.adapter.BookingAnalyticsObjectArrayAdapter;
 import com.team23.eventticketing.booking.config.CacheUtils;
+import com.team23.eventticketing.booking.repository.AttendanceGraphClient;
 import com.team23.eventticketing.booking.repository.UserNodeRepository;
 import java.util.ArrayList;
 import org.springframework.cache.annotation.Cacheable;
@@ -40,6 +41,7 @@ public class BookingService {
     private final MongoEventLogger mongoEventLogger;
     private final BookingAnalyticsObjectArrayAdapter analyticsAdapter;
     private final UserNodeRepository userNodeRepository;
+    private final AttendanceGraphClient attendanceGraphClient;
     private final CacheUtils cacheUtils;
     private final List<EntityObserver> observers = new ArrayList<>();
 
@@ -49,6 +51,7 @@ public class BookingService {
                           MongoEventLogger mongoEventLogger,
                           BookingAnalyticsObjectArrayAdapter analyticsAdapter,
                           UserNodeRepository userNodeRepository,
+                          AttendanceGraphClient attendanceGraphClient,
                           CacheUtils cacheUtils) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
@@ -56,6 +59,7 @@ public class BookingService {
         this.mongoEventLogger = mongoEventLogger;
         this.analyticsAdapter = analyticsAdapter;
         this.userNodeRepository = userNodeRepository;
+        this.attendanceGraphClient = attendanceGraphClient;
         this.cacheUtils = cacheUtils;
         this.observers.add(mongoEventLogger);
     }
@@ -419,13 +423,15 @@ public class BookingService {
         // (d) idempotency check — Neo4j marker, not PG
         boolean alreadyRecorded;
         try {
-            alreadyRecorded = userNodeRepository.isBookingRecorded(bookingId);
+            alreadyRecorded = attendanceGraphClient.isBookingRecorded(bookingId);
         } catch (Exception e) {
             // Neo4j is a soft dependency — if the graph is unreachable we cannot
             // safely record anything, so surface a 503-like 500 rather than
             // double-counting on retry.
+            org.slf4j.LoggerFactory.getLogger(BookingService.class)
+                    .error("Neo4j idempotency check failed for booking {}: {}", bookingId, e.toString(), e);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Recommendation graph unavailable");
+                    "Recommendation graph unavailable: " + e.getMessage());
         }
         if (alreadyRecorded) {
             return Map.of(
@@ -460,7 +466,7 @@ public class BookingService {
         String eventCategory = categoryRaw == null ? null : categoryRaw.toString();
 
         // (g) atomic graph upsert
-        userNodeRepository.upsertAttendance(userId, userName, eventId, eventName, eventCategory,
+        attendanceGraphClient.upsertAttendance(userId, userName, eventId, eventName, eventCategory,
                 bookingId, LocalDateTime.now());
 
         // (h) Observer notify — only on the non-idempotent path (§10.3.2 step h)
