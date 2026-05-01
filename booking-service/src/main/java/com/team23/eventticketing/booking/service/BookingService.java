@@ -71,6 +71,12 @@ public class BookingService {
         for (EntityObserver o : observers) o.onEvent(eventType, payload);
     }
 
+    private void invalidateBookingCaches(Long bookingId, Long eventId) {
+        if (bookingId != null) cacheUtils.evict("booking-service::booking::" + bookingId);
+        cacheUtils.evictByPattern("booking-service::S3-F*::*");
+        if (eventId != null) cacheUtils.evict("event-service::S2-F12::" + eventId);
+    }
+
     @Transactional
     public Booking createBooking(Booking booking) {
         Booking saved = bookingRepository.save(booking);
@@ -80,9 +86,11 @@ public class BookingService {
         payload.put("eventId", saved.getEventId());
         payload.put("status", saved.getStatus() != null ? saved.getStatus().name() : null);
         notifyObservers("BOOKING_CREATED", payload);
+        invalidateBookingCaches(saved.getId(), saved.getEventId());
         return saved;
     }
 
+    @Cacheable(cacheNames = "booking-15min", key = "'booking-service::booking::' + #id")
     public Booking getBookingById(Long id) {
         return bookingRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -99,6 +107,8 @@ public class BookingService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Booking not found with id: " + id));
 
+        Long oldEventId = existing.getEventId();
+
         if (booking.getUserId() != null) existing.setUserId(booking.getUserId());
         if (booking.getEventId() != null) existing.setEventId(booking.getEventId());
         if (booking.getContactEmail() != null) existing.setContactEmail(booking.getContactEmail());
@@ -112,27 +122,40 @@ public class BookingService {
         payload.put("bookingId", saved.getId());
         payload.put("status", saved.getStatus() != null ? saved.getStatus().name() : null);
         notifyObservers("BOOKING_UPDATED", payload);
+
+        invalidateBookingCaches(saved.getId(), saved.getEventId());
+        if (oldEventId != null && !oldEventId.equals(saved.getEventId())) {
+            cacheUtils.evict("event-service::S2-F12::" + oldEventId);
+        }
         return saved;
     }
 
     @Transactional
     public void deleteBooking(Long id) {
+        Long eventId = bookingRepository.findById(id).map(Booking::getEventId).orElse(null);
         bookingRepository.deleteById(id);
         Map<String, Object> payload = new java.util.HashMap<>();
         payload.put("bookingId", id);
         notifyObservers("BOOKING_DELETED", payload);
+        invalidateBookingCaches(id, eventId);
     }
 
 
+    @Cacheable(cacheNames = "booking-10min",
+            key = "'booking-service::S3-F6::' + #startDate + '::' + #endDate")
     public BookingAnalyticsDTO getAnalytics(LocalDateTime startDate, LocalDateTime endDate) {
         List<Object[]> results = bookingRepository.getAnalyticsData(startDate, endDate);
         return analyticsAdapter.adapt(results.get(0));
     }
 
+    @Cacheable(cacheNames = "booking-5min",
+            key = "'booking-service::S3-F1::' + (#status ?: 'NULL') + '::' + #startDate + '::' + #endDate")
     public List<Booking> searchByStatusAndDateRange(String status, LocalDateTime startDate, LocalDateTime endDate) {
         return bookingRepository.searchByStatusAndDateRange(status, startDate, endDate);
     }
 
+    @Cacheable(cacheNames = "booking-5min",
+            key = "'booking-service::S3-F3::' + #eventId + '::' + #ticketCount + '::' + #ticketTier")
     public BookingCostEstimateDTO getBookingCostEstimate(Long eventId, Integer ticketCount, String ticketTier) {
         Double avgCapacity = bookingRepository.findAverageSessionCapacityByEventId(eventId);
         if (avgCapacity == null) {
@@ -205,6 +228,7 @@ public class BookingService {
         payload.put("bookingId", saved.getId());
         payload.put("eventId", saved.getEventId());
         notifyObservers("BOOKING_CONFIRMED", payload);
+        invalidateBookingCaches(saved.getId(), saved.getEventId());
         return saved;
     }
 
@@ -243,6 +267,7 @@ public class BookingService {
         payload.put("bookingId", booking.getId());
         payload.put("totalAmount", booking.getTotalAmount());
         notifyObservers("BOOKING_COMPLETED", payload);
+        invalidateBookingCaches(booking.getId(), booking.getEventId());
         return booking;
     }
 
@@ -269,6 +294,7 @@ public class BookingService {
             Map<String, Object> payload = new java.util.HashMap<>();
             payload.put("bookingId", booking.getId());
             notifyObservers("BOOKING_CANCELLED", payload);
+            invalidateBookingCaches(booking.getId(), booking.getEventId());
         }
 
     @Transactional
@@ -310,8 +336,11 @@ public class BookingService {
         payload.put("bookingId", saved.getId());
         payload.put("itemCount", requests.size());
         notifyObservers("ITEMS_ADDED", payload);
+        invalidateBookingCaches(saved.getId(), saved.getEventId());
         return saved;
     }
+    @Cacheable(cacheNames = "booking-5min",
+            key = "'booking-service::S3-F5::' + #a0 + '::' + #a1")
     public List<Booking> filterByMetadata(String key, String value) {
         if (key == null || key.isBlank() || value == null || value.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key and value must not be blank");
@@ -326,6 +355,8 @@ public class BookingService {
         return bookingItemRepository.findByBookingId(bookingId);
     }
 
+    @Cacheable(cacheNames = "booking-10min",
+            key = "'booking-service::S3-F9::' + #bookingId")
     public BookingDetailsDTO getBookingDetails(Long bookingId) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
@@ -356,7 +387,8 @@ public class BookingService {
                 .confirmedItems(confirmedCount)
                 .build();
     }
-    @Cacheable(value = "booking-service", key = "'S3-F10::' + #start + '_' + #end")
+    @Cacheable(cacheNames = "booking-10min",
+            key = "'booking-service::S3-F10::' + #start + '::' + #end")
     public BookingAnalyticsDashboardDTO getAnalyticsDashboard(LocalDateTime start, LocalDateTime end) {
         List<Object[]> results = bookingRepository.getDashboardData(start, end);
         Object[] row = results.get(0);

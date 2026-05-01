@@ -1,5 +1,6 @@
 package com.team23.eventticketing.booking.service;
 
+import com.team23.eventticketing.booking.config.CacheUtils;
 import com.team23.eventticketing.booking.dto.BookingItemRequest;
 import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingItem;
@@ -27,6 +28,7 @@ class BookingItemServiceObserverTest {
     private BookingItemRepository bookingItemRepository;
     private BookingRepository bookingRepository;
     private MongoEventLogger mongoEventLogger;
+    private CacheUtils cacheUtils;
     private RecordingObserver recorder;
     private BookingItemService service;
 
@@ -35,8 +37,9 @@ class BookingItemServiceObserverTest {
         bookingItemRepository = mock(BookingItemRepository.class);
         bookingRepository = mock(BookingRepository.class);
         mongoEventLogger = mock(MongoEventLogger.class);
+        cacheUtils = mock(CacheUtils.class);
 
-        service = new BookingItemService(bookingItemRepository, bookingRepository, mongoEventLogger);
+        service = new BookingItemService(bookingItemRepository, bookingRepository, mongoEventLogger, cacheUtils);
 
         service.unregister(mongoEventLogger);
         recorder = new RecordingObserver();
