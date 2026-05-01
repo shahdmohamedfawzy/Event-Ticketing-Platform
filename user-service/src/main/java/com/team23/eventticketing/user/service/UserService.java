@@ -258,6 +258,16 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User summary data could not be generated");
         }
 
+        Object[] row = results.get(0);
+
+        UserBookingSummaryDTO dto = new UserBookingSummaryDTO();
+        dto.setUserId(((Number) row[0]).longValue());
+        dto.setName((String) row[1]);
+        dto.setTotalBookings(((Number) row[2]).intValue());
+        dto.setCompletedBookings(((Number) row[3]).intValue());
+        dto.setCancelledBookings(((Number) row[4]).intValue());
+        dto.setTotalSpent(((Number) row[5]).doubleValue());
+        dto.setAverageBookingAmount(((Number) row[6]).doubleValue());
         UserBookingSummaryDTO dto = objectArrayDtoAdapter.adapt(results.get(0));
 
         try {
@@ -346,6 +356,11 @@ public class UserService {
         return result;
     }
 
+    public FavoriteVenueDTO addFavoriteVenue(Long userId, FavoriteVenueDTO dto) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+
     public UserProfileDTO getUserProfile(Long userId) {
         String cacheKey = "user-service::S1-F8::" + userId;
 
@@ -422,6 +437,32 @@ public class UserService {
         );
     }
 
+    public UserProfileDTO getUserProfile(Long userId) {
+        User user = userRepository.findWithFavoriteVenuesById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
+                .stream()
+                .map(v -> new FavoriteVenueDTO(
+                        v.getLabel(),
+                        v.getVenueName(),
+                        v.getLocation(),
+                        v.getCapacity(),
+                        v.getIsDefault(),
+                        v.getMetadata()
+                ))
+                .collect(Collectors.toList());
+
+        return new UserProfileDTO(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getPreferences(),
+                venueDTOs
+        );
+    }
+
     public List<User> searchUsers(String name, String email, String role) {
         return userRepository.searchUsers(name, email, role);
     }
@@ -458,6 +499,7 @@ public class UserService {
         }
         favoriteVenueRepository.deleteById(venueId);
     }
+}
 
     private void encodePasswordIfPresent(User user) {
         if (user.getPassword() != null && !user.getPassword().startsWith("$2")) {
