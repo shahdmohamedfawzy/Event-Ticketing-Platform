@@ -1,5 +1,7 @@
 package com.team23.eventticketing.booking.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
@@ -47,12 +49,18 @@ public class RedisConfig {
     }
 
     private RedisCacheConfiguration ttlConfig(Duration ttl) {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new JavaTimeModule());
+        // Preserve runtime type info so polymorphic DTOs / entities round-trip cleanly.
+        mapper.activateDefaultTyping(mapper.getPolymorphicTypeValidator(),
+                ObjectMapper.DefaultTyping.NON_FINAL);
         return RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(ttl)
                 // Suppress the cache-name prefix so SpEL keys land in Redis verbatim
                 // and match the §4.4.5 convention <service>::<entity>::<id>.
                 .computePrefixWith(name -> "")
                 .serializeKeysWith(RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
-                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(new GenericJackson2JsonRedisSerializer()));
+                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
+                        new GenericJackson2JsonRedisSerializer(mapper)));
     }
 }
