@@ -1,4 +1,5 @@
 package com.team23.eventticketing.user.service;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.team23.eventticketing.user.adapter.ObjectArrayDtoAdapter;
 import com.team23.eventticketing.user.config.CacheUtils;
@@ -6,19 +7,21 @@ import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
 import com.team23.eventticketing.user.dto.UserProfileDTO;
-import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.dto.*;
+import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserRole;
 import com.team23.eventticketing.user.model.UserStatus;
-import com.team23.eventticketing.user.observer.EntityObserver;
-import com.team23.eventticketing.user.observer.MongoEventLogger;
-import com.team23.eventticketing.user.repository.FavoriteVenueRepository;
 import com.team23.eventticketing.user.observer.AuthEvent;
 import com.team23.eventticketing.user.observer.EntityObserver;
 import com.team23.eventticketing.user.observer.MongoEventLogger;
+import com.team23.eventticketing.user.repository.AuthEventQueryRepository;
+import com.team23.eventticketing.user.repository.FavoriteVenueRepository;
 import com.team23.eventticketing.user.repository.UserRepository;
 import com.team23.eventticketing.user.security.JwtService;
+import com.fasterxml.jackson.core.type.TypeReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,40 +29,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.stream.Collectors;
-import java.time.ZoneOffset;
 import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.team23.eventticketing.user.dto.UserActivityDTO;
-import com.team23.eventticketing.user.dto.UserActivityFeedResponse;
-import com.team23.eventticketing.user.repository.AuthEventQueryRepository;
-
 
 @Service
 public class UserService {
+
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
+
     private final UserRepository userRepository;
     private final FavoriteVenueRepository favoriteVenueRepository;
     private final PasswordEncoder passwordEncoder;
-
-    public UserService(
-            UserRepository userRepository,
-            FavoriteVenueRepository favoriteVenueRepository,
-            PasswordEncoder passwordEncoder) {
-        this.userRepository = userRepository;
-        this.favoriteVenueRepository = favoriteVenueRepository;
-        this.passwordEncoder = passwordEncoder;
     private final ObjectArrayDtoAdapter objectArrayDtoAdapter;
     private final CacheUtils cacheUtils;
     private final ObjectMapper objectMapper;
@@ -68,9 +51,11 @@ public class UserService {
     private final List<EntityObserver> observerss = new ArrayList<>();
     private final JwtService jwtService;
     private final AuthEventQueryRepository authEventQueryRepository;
+
     public UserService(
             UserRepository userRepository,
             FavoriteVenueRepository favoriteVenueRepository,
+            PasswordEncoder passwordEncoder,
             RedisTemplate<String, Object> redisTemplate,
             MongoEventLogger mongoEventLogger,
             ObjectMapper objectMapper,
@@ -78,10 +63,10 @@ public class UserService {
             AuthEventQueryRepository authEventQueryRepository,
             ObjectArrayDtoAdapter objectArrayDtoAdapter,
             CacheUtils cacheUtils
-
     ) {
         this.userRepository = userRepository;
         this.favoriteVenueRepository = favoriteVenueRepository;
+        this.passwordEncoder = passwordEncoder;
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
         this.jwtService = jwtService;
@@ -89,13 +74,9 @@ public class UserService {
         this.objectArrayDtoAdapter = objectArrayDtoAdapter;
         this.cacheUtils = cacheUtils;
         this.observerss.add(mongoEventLogger);
-
     }
- 
 
-    
-  
-      public void register(EntityObserver observer) {
+    public void register(EntityObserver observer) {
         observerss.add(observer);
     }
 
@@ -108,8 +89,8 @@ public class UserService {
             observer.onEvent(eventType, payload);
         }
     }
-  
-  @Transactional
+
+    @Transactional
     public User setDefaultFavoriteVenue(Long userId, Long venueId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
@@ -129,21 +110,17 @@ public class UserService {
         favoriteVenueRepository.save(targetVenue);
         User savedUser = userRepository.save(user);
 
-        // Observer — after successful PG save
         Map<String, Object> payload = new HashMap<>();
         payload.put("userId", userId);
         payload.put("venueId", venueId);
         notifyObservers("DEFAULT_VENUE_SET", payload);
 
-        // Cache invalidation
         cacheUtils.evict("user-service::user::" + userId);
         cacheUtils.evictByPattern("user-service::S1-F8::*");
         cacheUtils.evictByPattern("user-service::S1-F12::*");
 
         return savedUser;
     }
-
-    //  S1-F5 Filter Users by Preference
 
     public List<User> searchUsersByPreference(String key, String value) {
         if (key == null || key.trim().isEmpty() || value == null || value.trim().isEmpty()) {
@@ -152,21 +129,19 @@ public class UserService {
         return userRepository.findUsersByPreference(key, value);
     }
 
-    // CRUD User (unchanged)
-
     @Transactional
     public User createUser(User user) {
         encodePasswordIfPresent(user);
-        return userRepository.save(user);
-    }
         User saved = userRepository.save(user);
+
         Map<String, Object> payload = new HashMap<>();
         payload.put("userId", saved.getId());
         payload.put("name", saved.getName());
         payload.put("email", saved.getEmail());
         notifyObservers("USER_CREATED", payload);
 
-        return saved;    }
+        return saved;
+    }
 
     public User getUserById(Long id) {
         return userRepository.findById(id)
@@ -182,30 +157,9 @@ public class UserService {
         User existing = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
-        if (user.getName() != null) {
-            existing.setName(user.getName());
-        }
-        if (user.getEmail() != null) {
-            existing.setEmail(user.getEmail());
-        }
-        if (user.getPassword() != null) {
-            existing.setPassword(passwordEncoder.encode(user.getPassword()));
-        }
-        if (user.getPhone() != null) {
-            existing.setPhone(user.getPhone());
-        }
-        if (user.getRole() != null) {
-            existing.setRole(user.getRole());
-        }
-        if (user.getStatus() != null) {
-            existing.setStatus(user.getStatus());
-        }
-        if (user.getPreferences() != null) {
-            existing.setPreferences(user.getPreferences());
-        }
         if (user.getName() != null) existing.setName(user.getName());
         if (user.getEmail() != null) existing.setEmail(user.getEmail());
-        if (user.getPassword() != null) existing.setPassword(user.getPassword());
+        if (user.getPassword() != null) existing.setPassword(passwordEncoder.encode(user.getPassword()));
         if (user.getPhone() != null) existing.setPhone(user.getPhone());
         if (user.getRole() != null) existing.setRole(user.getRole());
         if (user.getStatus() != null) existing.setStatus(user.getStatus());
@@ -222,6 +176,7 @@ public class UserService {
 
         return saved;
     }
+
     @Transactional
     public void deleteUser(Long id) {
         if (!userRepository.existsById(id)) {
@@ -235,6 +190,7 @@ public class UserService {
 
         invalidateUserCaches(id);
     }
+
     @Transactional
     public User deactivateUser(Long id) {
         User user = userRepository.findById(id)
@@ -246,16 +202,15 @@ public class UserService {
         user.setStatus(UserStatus.DEACTIVATED);
         User saved = userRepository.save(user);
 
-        // NEW: Observer
         Map<String, Object> payload = new HashMap<>();
         payload.put("userId", id);
         payload.put("status", "DEACTIVATED");
         notifyObservers("USER_DEACTIVATED", payload);
 
-        // NEW: Cache invalidation
         invalidateUserCaches(id);
 
-        return saved;    }
+        return saved;
+    }
 
     @Transactional
     public User updateUserPreferences(Long id, Map<String, Object> newPreferences) {
@@ -272,7 +227,6 @@ public class UserService {
         }
         User saved = userRepository.save(user);
 
-        // NEW: Observer
         Map<String, Object> payload = new HashMap<>();
         payload.put("userId", id);
         payload.put("updatedFields", newPreferences);
@@ -283,18 +237,14 @@ public class UserService {
         return saved;
     }
 
-    // S1-F3 Get User Booking Summary (modified: cache + adapter)
-
     public UserBookingSummaryDTO getUserBookingSummary(Long userId) {
         String cacheKey = "user-service::S1-F3::" + userId;
 
-        // cache-aside: check Redis first
         Object cached = cacheUtils.get(cacheKey);
         if (cached != null) {
             try {
                 return objectMapper.readValue(cached.toString(), UserBookingSummaryDTO.class);
             } catch (Exception ignored) {
-                // deserialization failed — fall through to DB
             }
         }
 
@@ -308,10 +258,8 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User summary data could not be generated");
         }
 
-        // Adapter converts Object[] → DTO via Builder
         UserBookingSummaryDTO dto = objectArrayDtoAdapter.adapt(results.get(0));
 
-        // store in Redis — 10 min TTL (600 seconds)
         try {
             String json = objectMapper.writeValueAsString(dto);
             System.out.println("Cache JSON: " + json);
@@ -326,8 +274,6 @@ public class UserService {
 
         return dto;
     }
-
-    // S1-F6 Top Attendees (unchanged)
 
     public List<TopAttendeeDTO> getTopAttendees(LocalDateTime startDate, LocalDateTime endDate, int limit) {
         if (startDate.isAfter(endDate)) {
@@ -346,6 +292,7 @@ public class UserService {
         } catch (Exception e) {
             log.warn("Redis read failed for S1-F6: {}", e.getMessage());
         }
+
         List<Object[]> rows = userRepository.findTopAttendeesBySpending(startDate, endDate, limit);
         List<TopAttendeeDTO> result = new ArrayList<>();
         for (Object[] row : rows) {
@@ -356,20 +303,20 @@ public class UserService {
                     .bookingCount(((Number) row[3]).longValue())
                     .build());
         }
+
         try {
             redisTemplate.opsForValue().set(
                     cacheKey,
                     objectMapper.writeValueAsString(result),
                     10,
                     TimeUnit.MINUTES
-            );        } catch (Exception e) {
+            );
+        } catch (Exception e) {
             log.warn("Redis write failed for S1-F6: {}", e.getMessage());
         }
+
         return result;
     }
-
-        
-    // S1-F9 Find Users by Category + Min Bookings (modified: cache)
 
     public List<User> getUsersByCategoryAndMinBookings(String category, int minBookings) {
         if (category == null || category.trim().isEmpty()) {
@@ -386,7 +333,6 @@ public class UserService {
                         objectMapper.getTypeFactory().constructCollectionType(List.class, User.class)
                 );
             } catch (Exception ignored) {
-                // fall through to DB
             }
         }
 
@@ -395,63 +341,61 @@ public class UserService {
         try {
             cacheUtils.put(cacheKey, objectMapper.writeValueAsString(result), 600);
         } catch (Exception ignored) {
-            // soft dependency
         }
 
         return result;
     }
-        public UserProfileDTO getUserProfile (Long userId){
-            String cacheKey = "user-service::S1-F8::" + userId;
 
-            try {
-                Object cached = redisTemplate.opsForValue().get(cacheKey);
-                if (cached != null) {
-                    return objectMapper.readValue(cached.toString(), UserProfileDTO.class);
-                }
-            } catch (Exception e) {
-                log.warn("Redis read failed for S1-F8: {}", e.getMessage());
+    public UserProfileDTO getUserProfile(Long userId) {
+        String cacheKey = "user-service::S1-F8::" + userId;
+
+        try {
+            Object cached = redisTemplate.opsForValue().get(cacheKey);
+            if (cached != null) {
+                return objectMapper.readValue(cached.toString(), UserProfileDTO.class);
             }
+        } catch (Exception e) {
+            log.warn("Redis read failed for S1-F8: {}", e.getMessage());
+        }
 
-            User user = userRepository.findWithFavoriteVenuesById(userId)
-                    .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.NOT_FOUND, "User not found"));
+        User user = userRepository.findWithFavoriteVenuesById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"));
 
-            List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
-                    .stream()
-                    .map(v -> new FavoriteVenueDTO(
-                            v.getLabel(),
-                            v.getVenueName(),
-                            v.getLocation(),
-                            v.getCapacity(),
-                            v.getIsDefault(),
-                            v.getMetadata()
-                    ))
-                    .collect(Collectors.toList());
+        List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
+                .stream()
+                .map(v -> new FavoriteVenueDTO(
+                        v.getLabel(),
+                        v.getVenueName(),
+                        v.getLocation(),
+                        v.getCapacity(),
+                        v.getIsDefault(),
+                        v.getMetadata()
+                ))
+                .collect(Collectors.toList());
 
-            UserProfileDTO dto = UserProfileDTO.builder()
-                    .userId(user.getId())
-                    .name(user.getName())
-                    .email(user.getEmail())
-                    .phone(user.getPhone())
-                    .preferences(user.getPreferences())
-                    .favoriteVenues(venueDTOs)
-                    .build();
+        UserProfileDTO dto = UserProfileDTO.builder()
+                .userId(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .phone(user.getPhone())
+                .preferences(user.getPreferences())
+                .favoriteVenues(venueDTOs)
+                .build();
 
-            // write to cache
-            try {
-                redisTemplate.opsForValue().set(
-                        cacheKey,
-                        objectMapper.writeValueAsString(dto),
-                        15,
-                        TimeUnit.MINUTES
-                );
-            } catch (Exception e) {
-                log.warn("Redis write failed for S1-F8: {}", e.getMessage());
-            }
-            return dto;
+        try {
+            redisTemplate.opsForValue().set(
+                    cacheKey,
+                    objectMapper.writeValueAsString(dto),
+                    15,
+                    TimeUnit.MINUTES
+            );
+        } catch (Exception e) {
+            log.warn("Redis write failed for S1-F8: {}", e.getMessage());
+        }
+
+        return dto;
     }
-
-    // Favorite Venue helpers
 
     public FavoriteVenueDTO addFavoriteVenue(Long userId, FavoriteVenueDTO dto) {
         User user = userRepository.findById(userId)
@@ -520,6 +464,7 @@ public class UserService {
             user.setPassword(passwordEncoder.encode(user.getPassword()));
         }
     }
+
     private void invalidateUserCaches(Long userId) {
         try {
             redisTemplate.delete("user-service::user::" + userId);
@@ -546,14 +491,13 @@ public class UserService {
             }
         } catch (Exception e) {
             log.warn("Cache invalidation failed for userId {}: {}", userId, e.getMessage());
-
         }
     }
+
     private Long extractUserIdFromBearerToken(String authorizationHeader) {
         if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing or malformed Authorization header");
         }
-
         String token = authorizationHeader.substring(7);
         return jwtService.extractUserId(token);
     }
@@ -641,7 +585,7 @@ public class UserService {
 
         try {
             String json = objectMapper.writeValueAsString(response);
-            log.info("S1-F12 JSON to cache: {}", json);  // add this
+            log.info("S1-F12 JSON to cache: {}", json);
             redisTemplate.opsForValue().set(
                     cacheKey,
                     json,
@@ -651,11 +595,12 @@ public class UserService {
             log.info("S1-F12 cached successfully with key: {}", cacheKey);
         } catch (Exception e) {
             log.warn("Redis write failed for S1-F12 userId {}: {}", pathUserId, e.getMessage());
-            log.error("Full serialization/redis error: ", e);  // add this
+            log.error("Full serialization/redis error: ", e);
         }
 
         return response;
-}
+    }
+
     @Transactional
     public User updateUserRole(Long id, String requestedRole) {
 
@@ -679,6 +624,7 @@ public class UserService {
         if (oldRole == newRole) {
             return user;
         }
+
         user.setRole(newRole);
         User saved = userRepository.save(user);
 
