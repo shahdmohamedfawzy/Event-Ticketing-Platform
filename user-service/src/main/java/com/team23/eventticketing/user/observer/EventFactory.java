@@ -10,4 +10,4 @@ public class EventFactory {
             default -> throw new IllegalArgumentException("EventType " + type + " is not supported in user-service");
         };
     }
-} 
+}
