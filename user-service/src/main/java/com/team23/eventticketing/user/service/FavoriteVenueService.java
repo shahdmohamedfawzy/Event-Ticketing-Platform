@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import java.util.List;
 
@@ -33,6 +34,7 @@ public class FavoriteVenueService {
         return favoriteVenueRepository.findAll();
     }
 
+    @CacheEvict(value = "user-service::favorite-venue", key = "#id")
     @Transactional
     public FavoriteVenue updateFavoriteVenue(Long id, FavoriteVenue venue) {
         FavoriteVenue existing = favoriteVenueRepository.findById(id)
@@ -60,6 +62,7 @@ public class FavoriteVenueService {
         return favoriteVenueRepository.save(existing);
     }
 
+    @CacheEvict(value = "user-service::favorite-venue", key = "#id")
     @Transactional
     public void deleteFavoriteVenue(Long id) {
         favoriteVenueRepository.deleteById(id);

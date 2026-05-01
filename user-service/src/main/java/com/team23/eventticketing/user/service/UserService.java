@@ -1,43 +1,45 @@
 package com.team23.eventticketing.user.service;
+
 import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
-import com.team23.eventticketing.user.dto.UserProfileDTO;
-import com.team23.eventticketing.user.model.User;
-import com.team23.eventticketing.user.model.UserStatus;
 import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
-import com.team23.eventticketing.user.dto.TopAttendeeDTO;
+import com.team23.eventticketing.user.dto.UserProfileDTO;
+import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserStatus;
+import com.team23.eventticketing.user.repository.FavoriteVenueRepository;
 import com.team23.eventticketing.user.repository.UserRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import com.team23.eventticketing.user.model.FavoriteVenue;
-import com.team23.eventticketing.user.repository.FavoriteVenueRepository;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Caching;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
- 
 
 @Service
 public class UserService {
 
     private final UserRepository userRepository;
     private final FavoriteVenueRepository favoriteVenueRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(UserRepository userRepository, FavoriteVenueRepository favoriteVenueRepository) {
+    public UserService(
+            UserRepository userRepository,
+            FavoriteVenueRepository favoriteVenueRepository,
+            PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.favoriteVenueRepository = favoriteVenueRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
-    //Transactional for S1-F7 Set Default Favorite Venue
+    // S1-F7 Set Default Favorite Venue
     @Transactional
     public User setDefaultFavoriteVenue(Long userId, Long venueId) {
         User user = userRepository.findById(userId)
@@ -45,7 +47,6 @@ public class UserService {
 
         FavoriteVenue targetVenue = favoriteVenueRepository.findById(venueId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Venue not found"));
-
 
         if (targetVenue.getUser() == null || !targetVenue.getUser().getId().equals(userId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Venue does not belong to this user");
@@ -56,29 +57,29 @@ public class UserService {
         }
 
         targetVenue.setIsDefault(true);
-
         favoriteVenueRepository.save(targetVenue);
         return userRepository.save(user);
     }
 
-    // S1-F5 Filter Users by Preference service
-    @Cacheable(value = "user-service::S1-F5", key = "#key + ':' + #value")
+    // S1-F5 Filter Users by Preference
+    @Cacheable(value = "user-service::S1-F5", key = "T(java.util.Objects).hash(#key, #value)")
     public List<User> searchUsersByPreference(String key, String value) {
-    if (key == null || key.trim().isEmpty() || value == null || value.trim().isEmpty()) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Preference key and value must not be blank");
-    }
-    return userRepository.findUsersByPreference(key, value);
+        if (key == null || key.trim().isEmpty() || value == null || value.trim().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Preference key and value must not be blank");
+        }
+        return userRepository.findUsersByPreference(key, value);
     }
 
     @Transactional
     public User createUser(User user) {
+        encodePasswordIfPresent(user);
         return userRepository.save(user);
     }
 
     @Cacheable(value = "user-service::user", key = "#id")
     public User getUserById(Long id) {
-    return userRepository.findById(id)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     public List<User> getAllUsers() {
@@ -91,27 +92,13 @@ public class UserService {
         User existing = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
-        if (user.getName() != null) {
-            existing.setName(user.getName());
-        }
-        if (user.getEmail() != null) {
-            existing.setEmail(user.getEmail());
-        }
-        if (user.getPassword() != null) {
-            existing.setPassword(user.getPassword());
-        }
-        if (user.getPhone() != null) {
-            existing.setPhone(user.getPhone());
-        }
-        if (user.getRole() != null) {
-            existing.setRole(user.getRole());
-        }
-        if (user.getStatus() != null) {
-            existing.setStatus(user.getStatus());
-        }
-        if (user.getPreferences() != null) {
-            existing.setPreferences(user.getPreferences());
-        }
+        if (user.getName() != null) existing.setName(user.getName());
+        if (user.getEmail() != null) existing.setEmail(user.getEmail());
+        if (user.getPassword() != null) existing.setPassword(passwordEncoder.encode(user.getPassword()));
+        if (user.getPhone() != null) existing.setPhone(user.getPhone());
+        if (user.getRole() != null) existing.setRole(user.getRole());
+        if (user.getStatus() != null) existing.setStatus(user.getStatus());
+        if (user.getPreferences() != null) existing.setPreferences(user.getPreferences());
 
         return userRepository.save(existing);
     }
@@ -122,10 +109,9 @@ public class UserService {
         if (!userRepository.existsById(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
         }
-
         userRepository.deleteById(id);
     }
-    
+
     @CacheEvict(value = "user-service::user", key = "#id")
     @Transactional
     public User deactivateUser(Long id) {
@@ -133,13 +119,13 @@ public class UserService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         long activeCount = userRepository.countActiveBookingsByUserId(id);
         if (activeCount > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot deactivate: User has pending or confirmed bookings");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cannot deactivate: User has pending or confirmed bookings");
         }
-
         user.setStatus(UserStatus.DEACTIVATED);
         return userRepository.save(user);
     }
-    
+
     @CacheEvict(value = "user-service::user", key = "#id")
     @Transactional
     public User updateUserPreferences(Long id, Map<String, Object> newPreferences) {
@@ -157,7 +143,8 @@ public class UserService {
 
         return userRepository.save(user);
     }
-    //Booking summary S1-F3 Service
+
+    // S1-F3 Booking Summary
     public UserBookingSummaryDTO getUserBookingSummary(Long userId) {
         if (!userRepository.existsById(userId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
@@ -172,7 +159,6 @@ public class UserService {
         Object[] row = results.get(0);
 
         UserBookingSummaryDTO dto = new UserBookingSummaryDTO();
-
         dto.setUserId(((Number) row[0]).longValue());
         dto.setName((String) row[1]);
         dto.setTotalBookings(((Number) row[2]).intValue());
@@ -183,6 +169,8 @@ public class UserService {
 
         return dto;
     }
+
+    // S1-F6 Top Attendees
     public List<TopAttendeeDTO> getTopAttendees(LocalDateTime startDate, LocalDateTime endDate, int limit) {
         if (startDate.isAfter(endDate)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
@@ -199,101 +187,101 @@ public class UserService {
         }
         return result;
     }
-    public List<User> getUsersByCategoryAndMinBookings(String category, int minBookings) {
 
-        // ✅ Validation
+    // S1-F9
+    public List<User> getUsersByCategoryAndMinBookings(String category, int minBookings) {
         if (category == null || category.trim().isEmpty()) {
             throw new IllegalArgumentException("Category must not be blank");
         }
-
         return userRepository.findUsersByCategoryAndMinBookings(category, minBookings);
     }
-        public FavoriteVenueDTO addFavoriteVenue (Long userId, FavoriteVenueDTO dto){
 
-            User user = userRepository.findById(userId)
-                    .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.NOT_FOUND, "User not found"));
+    // Add Favorite Venue
+    public FavoriteVenueDTO addFavoriteVenue(Long userId, FavoriteVenueDTO dto) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-            FavoriteVenue venue = new FavoriteVenue();
-            venue.setLabel(dto.getLabel());
-            venue.setVenueName(dto.getVenueName());
-            venue.setLocation(dto.getLocation());
-            venue.setCapacity(dto.getCapacity());
-            venue.setIsDefault(dto.getIsDefault());
-            venue.setMetadata(dto.getMetadata());
-            venue.setUser(user);
+        FavoriteVenue venue = new FavoriteVenue();
+        venue.setLabel(dto.getLabel());
+        venue.setVenueName(dto.getVenueName());
+        venue.setLocation(dto.getLocation());
+        venue.setCapacity(dto.getCapacity());
+        venue.setIsDefault(dto.getIsDefault());
+        venue.setMetadata(dto.getMetadata());
+        venue.setUser(user);
 
-            FavoriteVenue savedVenue = favoriteVenueRepository.save(venue);
+        FavoriteVenue savedVenue = favoriteVenueRepository.save(venue);
 
-            return new FavoriteVenueDTO(
-                    savedVenue.getLabel(),
-                    savedVenue.getVenueName(),
-                    savedVenue.getLocation(),
-                    savedVenue.getCapacity(),
-                    savedVenue.getIsDefault(),
-                    savedVenue.getMetadata()
-            );
-        }
-        public UserProfileDTO getUserProfile (Long userId){
-
-            User user = userRepository.findWithFavoriteVenuesById(userId)
-                    .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.NOT_FOUND, "User not found"));
-
-            List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
-                    .stream()
-                    .map(v -> new FavoriteVenueDTO(
-                            v.getLabel(),
-                            v.getVenueName(),
-                            v.getLocation(),
-                            v.getCapacity(),
-                            v.getIsDefault(),
-                            v.getMetadata()
-                    ))
-                    .collect(Collectors.toList());
-
-            return new UserProfileDTO(
-                    user.getId(),
-                    user.getName(),
-                    user.getEmail(),
-                    user.getPhone(),
-                    user.getPreferences(),
-                    venueDTOs
-            );
-
+        return new FavoriteVenueDTO(
+                savedVenue.getLabel(),
+                savedVenue.getVenueName(),
+                savedVenue.getLocation(),
+                savedVenue.getCapacity(),
+                savedVenue.getIsDefault(),
+                savedVenue.getMetadata()
+        );
     }
-    @Cacheable(value = "user-service::S1-F1", key = "T(String).valueOf(#name) + ':' + T(String).valueOf(#email) + ':' + T(String).valueOf(#role)")
-public List<User> searchUsers(String name, String email, String role) {
-    return userRepository.searchUsers(name, email, role);
-}
+
+    // S1-F8 User Profile
+    public UserProfileDTO getUserProfile(Long userId) {
+        User user = userRepository.findWithFavoriteVenuesById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
+                .stream()
+                .map(v -> new FavoriteVenueDTO(
+                        v.getLabel(),
+                        v.getVenueName(),
+                        v.getLocation(),
+                        v.getCapacity(),
+                        v.getIsDefault(),
+                        v.getMetadata()
+                ))
+                .collect(Collectors.toList());
+
+        return new UserProfileDTO(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getPreferences(),
+                venueDTOs
+        );
+    }
+
+    // S1-F1 Search Users
+    @Cacheable(value = "user-service::S1-F1", key = "T(java.util.Objects).hash(#name, #email, #role)")
+    public List<User> searchUsers(String name, String email, String role) {
+        return userRepository.searchUsers(name, email, role);
+    }
 
     @Transactional
     public FavoriteVenue createFavoriteVenue(Long userId, FavoriteVenue venue) {
         User user = getUserById(userId);
         venue.setUser(user);
-
         if (venue.getIsDefault() == null) {
-            venue.setIsDefault(false); // TC_S1_14
+            venue.setIsDefault(false);
         }
-
         return favoriteVenueRepository.save(venue);
     }
 
     @Transactional(readOnly = true)
     public List<FavoriteVenue> getFavoriteVenues(Long userId) {
-        // Ensures user exists, otherwise throws 404
         getUserById(userId);
         return favoriteVenueRepository.findByUserId(userId);
     }
 
     @Transactional
     public void deleteFavoriteVenue(Long userId, Long venueId) {
-        // TC_S1_13: Delete venue
         if (!favoriteVenueRepository.existsById(venueId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Venue not found");
         }
         favoriteVenueRepository.deleteById(venueId);
     }
+
+    private void encodePasswordIfPresent(User user) {
+        if (user.getPassword() != null && !user.getPassword().startsWith("$2")) {
+            user.setPassword(passwordEncoder.encode(user.getPassword()));
+        }
+    }
 }
-
-
