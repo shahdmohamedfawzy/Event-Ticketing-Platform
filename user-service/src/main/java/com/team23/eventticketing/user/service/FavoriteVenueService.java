@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 
 import java.util.HashMap;
 import java.util.List;
@@ -45,6 +47,7 @@ public class FavoriteVenueService {
         return favoriteVenueRepository.save(venue);
     }
 
+    @Cacheable(value = "user-service::favorite-venue", key = "#id")
     public FavoriteVenue getFavoriteVenueById(Long id) {
         return favoriteVenueRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -54,6 +57,7 @@ public class FavoriteVenueService {
         return favoriteVenueRepository.findAll();
     }
 
+    @CacheEvict(value = "user-service::favorite-venue", key = "#id")
     //  added Observer + cache invalidation
     @Transactional
     public FavoriteVenue updateFavoriteVenue(Long id, FavoriteVenue venue) {
@@ -81,6 +85,7 @@ public class FavoriteVenueService {
         return saved;
     }
 
+    @CacheEvict(value = "user-service::favorite-venue", key = "#id")
     // added Observer + cache invalidation
     @Transactional
     public void deleteFavoriteVenue(Long id) {

@@ -23,6 +23,8 @@ spring:
       password: ${SPRING_DATA_REDIS_PASSWORD:redispass}
     mongodb:
       uri: ${SPRING_DATA_MONGODB_URI:mongodb://root:rootpass@localhost:27017/eventticketingmongo?authSource=admin}
+  cache:
+    type: redis
 server:
   port: 8080
 

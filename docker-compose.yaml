@@ -130,6 +130,7 @@ services:
       SPRING_DATA_REDIS_PASSWORD: redispass
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
+      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
 
   event-service:
     build: ./event-service
@@ -156,6 +157,7 @@ services:
       SPRING_ELASTICSEARCH_URIS: http://elasticsearch:9200
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
+      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
 
   booking-service:
     build: ./booking-service
@@ -184,6 +186,7 @@ services:
       SPRING_DATA_NEO4J_PASSWORD: neo4jpass
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
+      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
 
   ticket-service:
     build: ./ticket-service
@@ -213,6 +216,7 @@ services:
       SPRING_CASSANDRA_KEYSPACE_NAME: eventticketingks
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
+      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
 
   sales-service:
     build: ./sales-service
@@ -236,6 +240,7 @@ services:
       SPRING_DATA_REDIS_PASSWORD: redispass
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
+      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
 
 volumes:
   pgdata:

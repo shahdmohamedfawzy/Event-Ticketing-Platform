@@ -1,5 +1,9 @@
 package com.team23.eventticketing.user.service;
 
+import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
+import com.team23.eventticketing.user.dto.TopAttendeeDTO;
+import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
+import com.team23.eventticketing.user.dto.UserProfileDTO;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.team23.eventticketing.user.adapter.ObjectArrayDtoAdapter;
@@ -9,6 +13,10 @@ import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserRole;
 import com.team23.eventticketing.user.model.UserStatus;
+import com.team23.eventticketing.user.repository.FavoriteVenueRepository;
+import com.team23.eventticketing.user.repository.UserRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import com.team23.eventticketing.user.observer.AuthEvent;
 import com.team23.eventticketing.user.observer.EntityObserver;
 import com.team23.eventticketing.user.observer.MongoEventLogger;
@@ -57,7 +65,9 @@ public class UserService {
             JwtService jwtService,
             AuthEventQueryRepository authEventQueryRepository,
             ObjectArrayDtoAdapter objectArrayDtoAdapter,
-            CacheUtils cacheUtils
+            CacheUtils cacheUtils,
+            PasswordEncoder passwordEncoder
+           
     ) {
         this.userRepository = userRepository;
         this.favoriteVenueRepository = favoriteVenueRepository;
@@ -69,6 +79,8 @@ public class UserService {
         this.objectArrayDtoAdapter = objectArrayDtoAdapter;
         this.cacheUtils = cacheUtils;
         this.observers.add(mongoEventLogger);
+        this.passwordEncoder = passwordEncoder;
+
     }
 
     public void register(EntityObserver observer) {
@@ -117,6 +129,8 @@ public class UserService {
         return savedUser;
     }
 
+    // S1-F5 Filter Users by Preference
+    @Cacheable(value = "user-service::S1-F5", key = "T(java.util.Objects).hash(#key, #value)")
     public List<User> searchUsersByPreference(String key, String value) {
         if (key == null || key.trim().isEmpty() || value == null || value.trim().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Preference key and value must not be blank");
@@ -128,7 +142,6 @@ public class UserService {
     public User createUser(User user) {
         encodePasswordIfPresent(user);
         User saved = userRepository.save(user);
-
         Map<String, Object> payload = new HashMap<>();
         payload.put("userId", saved.getId());
         payload.put("name", saved.getName());
@@ -138,6 +151,7 @@ public class UserService {
         return saved;
     }
 
+    @Cacheable(value = "user-service::user", key = "#id")
     public User getUserById(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -147,6 +161,7 @@ public class UserService {
         return userRepository.findAll();
     }
 
+    @CacheEvict(value = "user-service::user", key = "#id")
     @Transactional
     public User updateUser(Long id, User user) {
         User existing = userRepository.findById(id)
@@ -172,12 +187,12 @@ public class UserService {
         return saved;
     }
 
+    @CacheEvict(value = "user-service::user", key = "#id")
     @Transactional
     public void deleteUser(Long id) {
         if (!userRepository.existsById(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
         }
-
         userRepository.deleteById(id);
 
         Map<String, Object> payload = new HashMap<>();
@@ -187,6 +202,7 @@ public class UserService {
         invalidateUserCaches(id);
     }
 
+    @CacheEvict(value = "user-service::user", key = "#id")
     @Transactional
     public User deactivateUser(Long id) {
         User user = userRepository.findById(id)
@@ -195,9 +211,9 @@ public class UserService {
         long activeCount = userRepository.countActiveBookingsByUserId(id);
 
         if (activeCount > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot deactivate: User has pending or confirmed bookings");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cannot deactivate: User has pending or confirmed bookings");
         }
-
         user.setStatus(UserStatus.DEACTIVATED);
         User saved = userRepository.save(user);
 
@@ -211,6 +227,7 @@ public class UserService {
         return saved;
     }
 
+    @CacheEvict(value = "user-service::user", key = "#id")
     @Transactional
     public User updateUserPreferences(Long id, Map<String, Object> newPreferences) {
         User user = userRepository.findById(id)
@@ -237,6 +254,7 @@ public class UserService {
         return saved;
     }
 
+    // S1-F3 Booking Summary
     public UserBookingSummaryDTO getUserBookingSummary(Long userId) {
         String cacheKey = "user-service::S1-F3::" + userId;
 
@@ -258,6 +276,16 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User summary data could not be generated");
         }
 
+        Object[] row = results.get(0);
+
+        UserBookingSummaryDTO dto = new UserBookingSummaryDTO();
+        dto.setUserId(((Number) row[0]).longValue());
+        dto.setName((String) row[1]);
+        dto.setTotalBookings(((Number) row[2]).intValue());
+        dto.setCompletedBookings(((Number) row[3]).intValue());
+        dto.setCancelledBookings(((Number) row[4]).intValue());
+        dto.setTotalSpent(((Number) row[5]).doubleValue());
+        dto.setAverageBookingAmount(((Number) row[6]).doubleValue());
         UserBookingSummaryDTO dto = objectArrayDtoAdapter.adapt(results.get(0));
 
         try {
@@ -275,6 +303,7 @@ public class UserService {
         return dto;
     }
 
+    // S1-F6 Top Attendees
     public List<TopAttendeeDTO> getTopAttendees(LocalDateTime startDate, LocalDateTime endDate, int limit) {
         if (startDate.isAfter(endDate)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
@@ -320,10 +349,69 @@ public class UserService {
         return result;
     }
 
+    // S1-F9
     public List<User> getUsersByCategoryAndMinBookings(String category, int minBookings) {
         if (category == null || category.trim().isEmpty()) {
             throw new IllegalArgumentException("Category must not be blank");
         }
+        return userRepository.findUsersByCategoryAndMinBookings(category, minBookings);
+    }
+
+    // Add Favorite Venue
+    public FavoriteVenueDTO addFavoriteVenue(Long userId, FavoriteVenueDTO dto) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        FavoriteVenue venue = new FavoriteVenue();
+        venue.setLabel(dto.getLabel());
+        venue.setVenueName(dto.getVenueName());
+        venue.setLocation(dto.getLocation());
+        venue.setCapacity(dto.getCapacity());
+        venue.setIsDefault(dto.getIsDefault());
+        venue.setMetadata(dto.getMetadata());
+        venue.setUser(user);
+
+        FavoriteVenue savedVenue = favoriteVenueRepository.save(venue);
+
+        return new FavoriteVenueDTO(
+                savedVenue.getLabel(),
+                savedVenue.getVenueName(),
+                savedVenue.getLocation(),
+                savedVenue.getCapacity(),
+                savedVenue.getIsDefault(),
+                savedVenue.getMetadata()
+        );
+    }
+
+    // S1-F8 User Profile
+    public UserProfileDTO getUserProfile(Long userId) {
+        User user = userRepository.findWithFavoriteVenuesById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        List<FavoriteVenueDTO> venueDTOs = user.getFavoriteVenues()
+                .stream()
+                .map(v -> new FavoriteVenueDTO(
+                        v.getLabel(),
+                        v.getVenueName(),
+                        v.getLocation(),
+                        v.getCapacity(),
+                        v.getIsDefault(),
+                        v.getMetadata()
+                ))
+                .collect(Collectors.toList());
+
+        return new UserProfileDTO(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getPreferences(),
+                venueDTOs
+        );
+    }
+
+    // S1-F1 Search Users
+    @Cacheable(value = "user-service::S1-F1", key = "T(java.util.Objects).hash(#name, #email, #role)")
 
         String cacheKey = "user-service::S1-F9::" + category + "_" + minBookings;
 
@@ -431,7 +519,6 @@ public class UserService {
     public FavoriteVenue createFavoriteVenue(Long userId, FavoriteVenue venue) {
         User user = getUserById(userId);
         venue.setUser(user);
-
         if (venue.getIsDefault() == null) {
             venue.setIsDefault(false);
         }
