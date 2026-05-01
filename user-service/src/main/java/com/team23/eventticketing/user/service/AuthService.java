@@ -58,10 +58,10 @@ public class AuthService {
         user.setStatus(UserStatus.ACTIVE);
 
         User savedUser = userRepository.save(user);
+        System.out.println("REGISTER EVENT BEFORE OBSERVER userId=" + savedUser.getId());
+        eventLogger.onEvent("REGISTERED", Map.of("userId", savedUser.getId()));
+        System.out.println("REGISTER EVENT AFTER OBSERVER");
 
-        eventLogger.onEvent("REGISTERED", Map.of(
-                "userId", savedUser.getId()
-        ));
 
         String token = jwtService.generateToken(
                 savedUser.getEmail(),
@@ -84,10 +84,12 @@ public class AuthService {
             throw invalidCredentials();
         }
 
+        System.out.println("LOGIN EVENT BEFORE OBSERVER userId=" + user.getId());
         eventLogger.onEvent("LOGGED_IN", Map.of(
                 "userId", user.getId(),
                 "timestamp", LocalDateTime.now()
         ));
+        System.out.println("LOGIN EVENT AFTER OBSERVER");
 
         String token = jwtService.generateToken(
                 user.getEmail(),

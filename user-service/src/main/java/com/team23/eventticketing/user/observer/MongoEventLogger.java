@@ -25,16 +25,27 @@ public class MongoEventLogger implements EntityObserver {
     @Override
     public void onEvent(String eventType, Object payload) {
         try {
+            System.out.println("MONGO LOGGER HIT eventType=" + eventType + ", payload=" + payload);
+
             Map<String, Object> params = new HashMap<>();
             params.put("action", eventType);
+
             if (payload instanceof Map<?, ?> map) {
                 map.forEach((k, v) -> params.put(k.toString(), v));
             } else {
                 params.put("payload", payload != null ? payload.toString() : null);
             }
+
             MongoEvent event = EventFactory.createEvent(BOUND_TYPE, params);
+
+            System.out.println("MONGO EVENT CLASS=" + event.getClass().getName());
+            System.out.println("MONGO DB NAME=" + mongoTemplate.getDb().getName());
+
             mongoTemplate.save(event);
+
+            System.out.println("MONGO SAVE DONE");
         } catch (Exception e) {
+            System.out.println("MONGO SAVE FAILED=" + e.getMessage());
             log.warn("MongoEventLogger failed to persist event: {}", e.getMessage());
         }
     }

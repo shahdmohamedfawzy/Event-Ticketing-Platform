@@ -32,6 +32,7 @@ public class SecurityConfig {
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(exceptions -> exceptions
                 .authenticationEntryPoint((request, response, authException) -> {
+                    System.out.println("401 FROM SECURITY => " + request.getMethod() + " " + request.getRequestURI());
                     response.setStatus(HttpStatus.UNAUTHORIZED.value());
                     response.setContentType("application/json");
                     response.getWriter().write("{\"error\":\"Unauthorized\"}");
@@ -40,8 +41,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/**").permitAll()
-                .requestMatchers("/api/users/health", "/health").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/users/search").permitAll()
+                .requestMatchers("/api/users/health", "/health","/error").permitAll()
                 .requestMatchers(HttpMethod.PUT, "/api/users/*/role").hasRole("ADMIN")
                 .anyRequest().authenticated()
             )

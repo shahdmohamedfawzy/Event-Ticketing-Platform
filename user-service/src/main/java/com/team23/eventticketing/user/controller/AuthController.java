@@ -24,6 +24,7 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@RequestBody RegisterUserRequest request) {
+        System.out.println("AUTH CONTROLLER REGISTER HIT");
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(authService.register(request));
@@ -31,6 +32,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
+        System.out.println("AUTH CONTROLLER LOGIN HIT");
         return ResponseEntity.ok(authService.login(request));
     }
 }
