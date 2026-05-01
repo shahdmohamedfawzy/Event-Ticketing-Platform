@@ -21,6 +21,7 @@ import com.team23.eventticketing.user.repository.UserRepository;
 import com.team23.eventticketing.user.security.JwtService;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -50,6 +51,15 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
     private final UserRepository userRepository;
     private final FavoriteVenueRepository favoriteVenueRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    public UserService(
+            UserRepository userRepository,
+            FavoriteVenueRepository favoriteVenueRepository,
+            PasswordEncoder passwordEncoder) {
+        this.userRepository = userRepository;
+        this.favoriteVenueRepository = favoriteVenueRepository;
+        this.passwordEncoder = passwordEncoder;
     private final ObjectArrayDtoAdapter objectArrayDtoAdapter;
     private final CacheUtils cacheUtils;
     private final ObjectMapper objectMapper;
@@ -146,6 +156,9 @@ public class UserService {
 
     @Transactional
     public User createUser(User user) {
+        encodePasswordIfPresent(user);
+        return userRepository.save(user);
+    }
         User saved = userRepository.save(user);
         Map<String, Object> payload = new HashMap<>();
         payload.put("userId", saved.getId());
@@ -169,6 +182,27 @@ public class UserService {
         User existing = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
+        if (user.getName() != null) {
+            existing.setName(user.getName());
+        }
+        if (user.getEmail() != null) {
+            existing.setEmail(user.getEmail());
+        }
+        if (user.getPassword() != null) {
+            existing.setPassword(passwordEncoder.encode(user.getPassword()));
+        }
+        if (user.getPhone() != null) {
+            existing.setPhone(user.getPhone());
+        }
+        if (user.getRole() != null) {
+            existing.setRole(user.getRole());
+        }
+        if (user.getStatus() != null) {
+            existing.setStatus(user.getStatus());
+        }
+        if (user.getPreferences() != null) {
+            existing.setPreferences(user.getPreferences());
+        }
         if (user.getName() != null) existing.setName(user.getName());
         if (user.getEmail() != null) existing.setEmail(user.getEmail());
         if (user.getPassword() != null) existing.setPassword(user.getPassword());
@@ -334,6 +368,7 @@ public class UserService {
         return result;
     }
 
+        
     // S1-F9 Find Users by Category + Min Bookings (modified: cache)
 
     public List<User> getUsersByCategoryAndMinBookings(String category, int minBookings) {
@@ -480,6 +515,11 @@ public class UserService {
         favoriteVenueRepository.deleteById(venueId);
     }
 
+    private void encodePasswordIfPresent(User user) {
+        if (user.getPassword() != null && !user.getPassword().startsWith("$2")) {
+            user.setPassword(passwordEncoder.encode(user.getPassword()));
+        }
+    }
     private void invalidateUserCaches(Long userId) {
         try {
             redisTemplate.delete("user-service::user::" + userId);
