@@ -120,7 +120,14 @@ public class BookingService {
         double avg = completed > 0 ? revenue / completed : 0;
         double rate = total > 0 ? (completed * 100.0) / total : 0;
 
-        return new BookingAnalyticsDTO(total, completed, cancelled, revenue, avg, rate);
+        return BookingAnalyticsDTO.builder()
+                .totalBookings(total)
+                .completedBookings(completed)
+                .cancelledBookings(cancelled)
+                .totalRevenue(revenue)
+                .averageBookingAmount(avg)
+                .completionRate(rate)
+                .build();
     }
 
     public List<Booking> searchByStatusAndDateRange(String status, LocalDateTime startDate, LocalDateTime endDate) {
@@ -163,7 +170,12 @@ public class BookingService {
 
         double estimatedTotal = (ticketCost + serviceFee) * demandMultiplier;
 
-        return new BookingCostEstimateDTO(ticketCost, serviceFee, estimatedTotal, demandMultiplier);
+        return BookingCostEstimateDTO.builder()
+                .ticketCost(ticketCost)
+                .serviceFee(serviceFee)
+                .estimatedTotal(estimatedTotal)
+                .demandMultiplier(demandMultiplier)
+                .build();
     }
 
     @Transactional
@@ -333,9 +345,17 @@ public class BookingService {
                         i.getQuantity(), i.getUnitPrice(), i.getStatus().name(), i.getMetadata()))
                 .collect(Collectors.toList());
 
-        return new BookingDetailsDTO(booking.getId(), booking.getUserId(), booking.getEventId(),
-                booking.getStatus().name(), booking.getTotalAmount(), booking.getMetadata(),
-                itemDTOs, itemDTOs.size(), confirmedCount);
+        return BookingDetailsDTO.builder()
+                .bookingId(booking.getId())
+                .userId(booking.getUserId())
+                .eventId(booking.getEventId())
+                .status(booking.getStatus().name())
+                .totalAmount(booking.getTotalAmount())
+                .metadata(booking.getMetadata())
+                .items(itemDTOs)
+                .totalItems(itemDTOs.size())
+                .confirmedItems(confirmedCount)
+                .build();
     }
     @Cacheable(value = "booking-service", key = "'S3-F10::' + #start + '_' + #end")
     public BookingAnalyticsDashboardDTO getAnalyticsDashboard(LocalDateTime start, LocalDateTime end) {
