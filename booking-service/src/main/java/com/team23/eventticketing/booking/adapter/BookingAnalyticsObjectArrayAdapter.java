@@ -25,6 +25,13 @@ public class BookingAnalyticsObjectArrayAdapter {
         double avg = completed > 0 ? revenue / completed : 0.0;
         double rate = total > 0 ? (completed * 100.0) / total : 0.0;
 
-        return new BookingAnalyticsDTO(total, completed, cancelled, revenue, avg, rate);
+        return BookingAnalyticsDTO.builder()
+                .totalBookings(total)
+                .completedBookings(completed)
+                .cancelledBookings(cancelled)
+                .totalRevenue(revenue)
+                .averageBookingAmount(avg)
+                .completionRate(rate)
+                .build();
     }
 }

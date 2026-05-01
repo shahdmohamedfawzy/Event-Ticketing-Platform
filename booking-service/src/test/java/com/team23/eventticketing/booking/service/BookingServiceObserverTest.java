@@ -1,5 +1,7 @@
 package com.team23.eventticketing.booking.service;
 
+import com.team23.eventticketing.booking.adapter.BookingAnalyticsObjectArrayAdapter;
+import com.team23.eventticketing.booking.config.CacheUtils;
 import com.team23.eventticketing.booking.dto.BookingItemRequest;
 import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingItem;
@@ -8,6 +10,7 @@ import com.team23.eventticketing.booking.observer.EntityObserver;
 import com.team23.eventticketing.booking.observer.MongoEventLogger;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
+import com.team23.eventticketing.booking.repository.UserNodeRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -30,6 +33,9 @@ class BookingServiceObserverTest {
     private BookingItemRepository bookingItemRepository;
     private CrossServiceWriter crossServiceWriter;
     private MongoEventLogger mongoEventLogger;
+    private BookingAnalyticsObjectArrayAdapter analyticsAdapter;
+    private UserNodeRepository userNodeRepository;
+    private CacheUtils cacheUtils;
     private RecordingObserver recorder;
     private BookingService service;
 
@@ -39,9 +45,13 @@ class BookingServiceObserverTest {
         bookingItemRepository = mock(BookingItemRepository.class);
         crossServiceWriter = mock(CrossServiceWriter.class);
         mongoEventLogger = mock(MongoEventLogger.class);
+        analyticsAdapter = mock(BookingAnalyticsObjectArrayAdapter.class);
+        userNodeRepository = mock(UserNodeRepository.class);
+        cacheUtils = mock(CacheUtils.class);
 
         service = new BookingService(bookingRepository, bookingItemRepository,
-                crossServiceWriter, mongoEventLogger);
+                crossServiceWriter, mongoEventLogger, analyticsAdapter,
+                userNodeRepository, cacheUtils);
 
         // Replace the auto-registered MongoEventLogger with a recording double so we can
         // observe notifications without standing up a real Mongo.
