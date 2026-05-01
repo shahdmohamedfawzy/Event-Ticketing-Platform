@@ -11,6 +11,7 @@ public class AuthContext {
     private Long userId;
     private String email;
     private String role;
+    private String requiredRole;
 
     public AuthContext(HttpServletRequest request, HttpServletResponse response) {
         this.request = request;
@@ -27,4 +28,6 @@ public class AuthContext {
     public void setEmail(String email) { this.email = email; }
     public String getRole() { return role; }
     public void setRole(String role) { this.role = role; }
+    public String getRequiredRole() { return requiredRole; }
+    public void setRequiredRole(String requiredRole) { this.requiredRole = requiredRole; }
 }
