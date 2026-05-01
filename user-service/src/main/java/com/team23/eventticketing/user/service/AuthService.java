@@ -1,23 +1,19 @@
 package com.team23.eventticketing.user.service;
 
 import com.team23.eventticketing.user.dto.AuthResponse;
+import com.team23.eventticketing.user.dto.LoginRequest;
+import com.team23.eventticketing.user.dto.LoginResponse;
 import com.team23.eventticketing.user.dto.RegisterUserRequest;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserRole;
 import com.team23.eventticketing.user.model.UserStatus;
 import com.team23.eventticketing.user.observer.EntityObserver;
-import com.team23.eventticketing.user.dto.LoginRequest;
-import com.team23.eventticketing.user.dto.LoginResponse;
-import com.team23.eventticketing.user.model.User;
-import com.team23.eventticketing.user.observer.MongoEventLogger;
 import com.team23.eventticketing.user.repository.UserRepository;
 import com.team23.eventticketing.user.security.JwtService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -30,7 +26,6 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final EntityObserver eventLogger;
-    private final MongoEventLogger mongoEventLogger;
 
     public AuthService(
             UserRepository userRepository,
@@ -63,33 +58,18 @@ public class AuthService {
         user.setStatus(UserStatus.ACTIVE);
 
         User savedUser = userRepository.save(user);
-        eventLogger.onEvent("REGISTERED", Map.of("userId", savedUser.getId()));
+
+        eventLogger.onEvent("REGISTERED", Map.of(
+                "userId", savedUser.getId()
+        ));
 
         String token = jwtService.generateToken(
                 savedUser.getEmail(),
                 savedUser.getId(),
-                savedUser.getRole().name());
+                savedUser.getRole().name()
+        );
 
         return new AuthResponse(token, jwtService.getExpirationMs());
-    }
-
-    private void validateRegisterRequest(RegisterUserRequest request) {
-        if (request == null
-                || isBlank(request.getName())
-                || isBlank(request.getEmail())
-                || isBlank(request.getPassword())
-                || isBlank(request.getPhone())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name, email, password, and phone must not be blank");
-        }
-    }
-
-    private boolean isBlank(String value) {
-        return value == null || value.trim().isEmpty();
-            MongoEventLogger mongoEventLogger) {
-        this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtService = jwtService;
-        this.mongoEventLogger = mongoEventLogger;
     }
 
     public LoginResponse login(LoginRequest request) {
@@ -104,13 +84,35 @@ public class AuthService {
             throw invalidCredentials();
         }
 
-        mongoEventLogger.onEvent("LOGGED_IN", Map.of(
+        eventLogger.onEvent("LOGGED_IN", Map.of(
                 "userId", user.getId(),
                 "timestamp", LocalDateTime.now()
         ));
 
-        String token = jwtService.generateToken(user.getEmail(), user.getId(), user.getRole().name());
+        String token = jwtService.generateToken(
+                user.getEmail(),
+                user.getId(),
+                user.getRole().name()
+        );
+
         return new LoginResponse(token, jwtService.getExpirationMs());
+    }
+
+    private void validateRegisterRequest(RegisterUserRequest request) {
+        if (request == null
+                || isBlank(request.getName())
+                || isBlank(request.getEmail())
+                || isBlank(request.getPassword())
+                || isBlank(request.getPhone())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Name, email, password, and phone must not be blank"
+            );
+        }
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
     }
 
     private ResponseStatusException invalidCredentials() {
