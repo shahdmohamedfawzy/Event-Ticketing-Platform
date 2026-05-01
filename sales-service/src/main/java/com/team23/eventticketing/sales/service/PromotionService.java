@@ -1,8 +1,12 @@
 package com.team23.eventticketing.sales.service;
 
+import com.team23.eventticketing.sales.config.CacheUtils;
 import com.team23.eventticketing.sales.dto.PromotionUsageDTO;
 import com.team23.eventticketing.sales.model.DiscountType;
 import com.team23.eventticketing.sales.model.Promotion;
+import com.team23.eventticketing.sales.observer.EntityObserver;
+import com.team23.eventticketing.sales.observer.MongoEventLogger;
+import com.team23.eventticketing.sales.observer.TicketSaleSubject;
 import com.team23.eventticketing.sales.repository.PromotionRepository;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
@@ -13,20 +17,56 @@ import org.springframework.web.server.ResponseStatusException;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
-public class PromotionService {
+public class PromotionService implements TicketSaleSubject {
+
+    private final List<EntityObserver> observers = new ArrayList<>();
 
     private final PromotionRepository promotionRepository;
+    private final CacheUtils cacheUtils;
 
-    public PromotionService(PromotionRepository promotionRepository) {
+    public PromotionService(PromotionRepository promotionRepository,
+                            CacheUtils cacheUtils,
+                            MongoEventLogger mongoEventLogger) {
         this.promotionRepository = promotionRepository;
+        this.cacheUtils = cacheUtils;
+        registerObserver(mongoEventLogger);
     }
+
+    // ── GoF Subject methods ───────────────────────────────────────────────────
+
+    @Override
+    public void registerObserver(EntityObserver observer) { observers.add(observer); }
+
+    @Override
+    public void unregisterObserver(EntityObserver observer) { observers.remove(observer); }
+
+    @Override
+    public void notifyObservers(String eventType, Object payload) {
+        for (EntityObserver observer : observers) observer.onEvent(eventType, payload);
+    }
+
+    // ── CRUD ─────────────────────────────────────────────────────────────────
 
     @Transactional
     public Promotion create(Promotion promotion) {
-        return promotionRepository.save(promotion);
+        Promotion saved = promotionRepository.save(promotion);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("promotionId",   saved.getId());
+        payload.put("code",          saved.getCode());
+        payload.put("discountType",  saved.getDiscountType() != null ? saved.getDiscountType().name() : null);
+        payload.put("discountValue", saved.getDiscountValue());
+        payload.put("maxUses",       saved.getMaxUses());
+        payload.put("expiryDate",    saved.getExpiryDate() != null ? saved.getExpiryDate().toString() : null);
+        payload.put("active",        saved.getActive());
+        notifyObservers("PROMOTION_CREATED", payload);
+
+        return saved;
     }
 
     @Cacheable(value = "sales-service::promotion", key = "#id")
@@ -57,7 +97,16 @@ public class PromotionService {
         existing.setActive(updated.getActive());
         existing.setMetadata(updated.getMetadata());
 
-        return promotionRepository.save(existing);
+        Promotion saved = promotionRepository.save(existing);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("promotionId", id);
+        notifyObservers("PROMOTION_UPDATED", payload);
+
+        cacheUtils.evict("sales-service::promotion::" + id);
+        cacheUtils.evictByPattern("sales-service::S5-F9::*");
+
+        return saved;
     }
 
     @Transactional
@@ -66,6 +115,13 @@ public class PromotionService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         promotionRepository.deleteById(id);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("promotionId", id);
+        notifyObservers("PROMOTION_DELETED", payload);
+
+        cacheUtils.evict("sales-service::promotion::" + id);
+        cacheUtils.evictByPattern("sales-service::S5-F9::*");
     }
 
     public List<PromotionUsageDTO> getTopUsedPromotions(Integer limit) {
@@ -77,13 +133,13 @@ public class PromotionService {
         List<PromotionUsageDTO> result = new ArrayList<>();
 
         for (Object[] row : rows) {
-            Long promotionId = row[0] != null ? ((Number) row[0]).longValue() : null;
-            String code = row[1] != null ? row[1].toString() : null;
+            Long promotionId        = row[0] != null ? ((Number) row[0]).longValue()   : null;
+            String code             = row[1] != null ? row[1].toString()               : null;
             DiscountType discountType = row[2] != null ? DiscountType.valueOf(row[2].toString()) : null;
-            Double discountValue = row[3] != null ? ((Number) row[3]).doubleValue() : 0.0;
-            Integer timesUsed = row[4] != null ? ((Number) row[4]).intValue() : 0;
+            Double discountValue    = row[3] != null ? ((Number) row[3]).doubleValue() : 0.0;
+            Integer timesUsed       = row[4] != null ? ((Number) row[4]).intValue()    : 0;
             Double totalDiscountGiven = row[5] != null ? ((Number) row[5]).doubleValue() : 0.0;
-            Boolean active = row[6] != null ? (Boolean) row[6] : false;
+            Boolean active          = row[6] != null ? (Boolean) row[6]               : false;
 
             LocalDateTime expiryDate = null;
             if (row[7] != null) {
@@ -97,14 +153,8 @@ public class PromotionService {
             Boolean expired = expiryDate != null && expiryDate.isBefore(LocalDateTime.now());
 
             result.add(new PromotionUsageDTO(
-                    promotionId,
-                    code,
-                    discountType,
-                    discountValue,
-                    timesUsed,
-                    totalDiscountGiven,
-                    active,
-                    expired
+                    promotionId, code, discountType, discountValue,
+                    timesUsed, totalDiscountGiven, active, expired
             ));
         }
 

@@ -1,6 +1,10 @@
 package com.team23.eventticketing.sales.service;
 
+import com.team23.eventticketing.sales.config.CacheUtils;
 import com.team23.eventticketing.sales.model.*;
+import com.team23.eventticketing.sales.observer.EntityObserver;
+import com.team23.eventticketing.sales.observer.MongoEventLogger;
+import com.team23.eventticketing.sales.observer.TicketSaleSubject;
 import com.team23.eventticketing.sales.repository.PromotionRepository;
 import com.team23.eventticketing.sales.repository.SalePromotionRepository;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
@@ -11,26 +15,70 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
-public class SalePromotionService {
+public class SalePromotionService implements TicketSaleSubject {
 
-    private final TicketSaleRepository ticketSaleRepository;
-    private final PromotionRepository promotionRepository;
-    private final SalePromotionRepository salePromotionRepository;
+    private final List<EntityObserver> observers = new ArrayList<>();
+
+    private final TicketSaleRepository     ticketSaleRepository;
+    private final SalePromotionRepository  salePromotionRepository;
+    private final PromotionRepository      promotionRepository;
+    private final MongoEventLogger mongoEventLogger;
+    private final CacheUtils cacheUtils;
 
     public SalePromotionService(TicketSaleRepository ticketSaleRepository,
+                                SalePromotionRepository salePromotionRepository,
                                 PromotionRepository promotionRepository,
-                                SalePromotionRepository salePromotionRepository) {
-        this.ticketSaleRepository = ticketSaleRepository;
-        this.promotionRepository = promotionRepository;
+                                MongoEventLogger mongoEventLogger,
+                                CacheUtils cacheUtils) {
+        this.ticketSaleRepository    = ticketSaleRepository;
         this.salePromotionRepository = salePromotionRepository;
+        this.promotionRepository     = promotionRepository;
+        this.mongoEventLogger        = mongoEventLogger;
+        this.cacheUtils              = cacheUtils;
+        // Each service owns its own MongoEventLogger instance
+        registerObserver(mongoEventLogger);
+    }
+
+    // ── GoF Subject methods ───────────────────────────────────────────────────
+
+    @Override
+    public void registerObserver(EntityObserver observer) {
+        observers.add(observer);
+    }
+
+    @Override
+    public void unregisterObserver(EntityObserver observer) {
+        observers.remove(observer);
+    }
+
+    @Override
+    public void notifyObservers(String eventType, Object payload) {
+        for (EntityObserver observer : observers) {
+            observer.onEvent(eventType, payload);
+        }
     }
 
     @Transactional
     public SalePromotion create(SalePromotion salePromotion) {
-        return salePromotionRepository.save(salePromotion);
+        SalePromotion saved = salePromotionRepository.save(salePromotion);
+
+        // Observer: notify SALE_PROMOTION_CREATED
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("salePromotionId", saved.getId());
+        payload.put("saleId",    saved.getTicketSale() != null ? saved.getTicketSale().getId() : null);
+        payload.put("method",    saved.getTicketSale() != null && saved.getTicketSale().getMethod() != null
+                ? saved.getTicketSale().getMethod().name() : null);
+        payload.put("amount",    saved.getTicketSale() != null ? saved.getTicketSale().getAmount() : null);
+        payload.put("discount",  saved.getDiscountApplied());
+        notifyObservers("SALE_PROMOTION_CREATED", payload);
+
+        return saved;
     }
 
     @Cacheable(value = "sales-service::sale-promotion", key = "#id")
@@ -49,20 +97,69 @@ public class SalePromotionService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         existing.setDiscountApplied(updated.getDiscountApplied());
-        existing.setAppliedAt(updated.getAppliedAt());
+        // only update appliedAt if explicitly provided, keep existing value otherwise
+        if (updated.getAppliedAt() != null) {
+            existing.setAppliedAt(updated.getAppliedAt());
+        }
         existing.setTicketSale(updated.getTicketSale());
         existing.setPromotion(updated.getPromotion());
 
-        return salePromotionRepository.save(existing);
+        SalePromotion saved = salePromotionRepository.save(existing);
+
+        // Observer: notify SALE_PROMOTION_UPDATED
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("salePromotionId", saved.getId());
+        payload.put("saleId",    saved.getTicketSale() != null ? saved.getTicketSale().getId() : null);
+        payload.put("method",    saved.getTicketSale() != null && saved.getTicketSale().getMethod() != null
+                ? saved.getTicketSale().getMethod().name() : null);
+        payload.put("amount",    saved.getTicketSale() != null ? saved.getTicketSale().getAmount() : null);
+        payload.put("discount",  saved.getDiscountApplied());
+        notifyObservers("SALE_PROMOTION_UPDATED", payload);
+
+        // Cache invalidation
+        // a) sale-promotion detail entry for this specific id
+        cacheUtils.evict("salePromotionDetail::" + id);
+
+        // b) S5-F8 wildcard — sale-promotion list cache
+        cacheUtils.evictByPattern("salePromotions::*");
+
+        // c) S5-F9 wildcard — sale details (affected because discount changes)
+        cacheUtils.evictByPattern("ticketSaleDetail::*");
+
+        return saved;
     }
 
     @Transactional
     public void delete(Long id) {
-        if (!salePromotionRepository.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
+        SalePromotion existing = salePromotionRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        // Capture payload before deletion
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("salePromotionId", existing.getId());
+        payload.put("saleId",    existing.getTicketSale() != null ? existing.getTicketSale().getId() : null);
+        payload.put("method",    existing.getTicketSale() != null && existing.getTicketSale().getMethod() != null
+                ? existing.getTicketSale().getMethod().name() : null);
+        payload.put("amount",    existing.getTicketSale() != null ? existing.getTicketSale().getAmount() : null);
+        payload.put("discount",  existing.getDiscountApplied());
+
         salePromotionRepository.deleteById(id);
+
+        // Observer: notify SALE_PROMOTION_DELETED
+        notifyObservers("SALE_PROMOTION_DELETED", payload);
+
+        // Cache invalidation
+        // a) sale-promotion detail entry for this specific id
+        cacheUtils.evict("salePromotionDetail::" + id);
+
+        // b) S5-F8 wildcard — sale-promotion list cache
+        cacheUtils.evictByPattern("salePromotions::*");
+
+        // c) S5-F9 wildcard — sale details (affected because discount removed)
+        cacheUtils.evictByPattern("ticketSaleDetail::*");
     }
+
+
     @Transactional
     public TicketSale applyPromotion(Long saleId, Long promotionId) {
 
@@ -129,9 +226,33 @@ public class SalePromotionService {
         promotionRepository.save(promotion);
         ticketSaleRepository.save(sale);
 
-// ✅ reload fresh with salePromotions included in response
-        return ticketSaleRepository.findByIdWithPromotions(saleId)
+        // j) Reload fresh with salePromotions included in response
+        TicketSale saved = ticketSaleRepository.findByIdWithPromotions(saleId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Ticket sale not found"));
+
+        // 6. ── Observer: notify PROMOTION_APPLIED (method + amount non-null) ──
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("saleId",      saved.getId());
+        payload.put("userId",      saved.getUserId());
+        payload.put("bookingId",   saved.getBookingId());
+        payload.put("method",      saved.getMethod().name());  // PaymentMethod enum, non-null
+        payload.put("amount",      saved.getAmount());          // Double, non-null
+        payload.put("promotionId", promotionId);
+        payload.put("discount",    discount);
+        notifyObservers("PROMOTION_APPLIED", payload);
+
+        // 7. ── Cache invalidation ─────────────────────────────────────────────
+        // a) ticket-sale detail entry for this specific id
+        cacheUtils.evict("ticketSaleDetail::" + saleId);
+
+        // b) feature wildcards — list/search caches that may hold this sale
+        cacheUtils.evictByPattern("ticketSales::*");
+        cacheUtils.evictByPattern("ticketSalesByEvent::*");
+
+        // c) cross-service: event-service S2-F12 (seat availability counts)
+        cacheUtils.evictByPattern("event-service::eventAvailability::*");
+
+        return saved;
     }
 }
