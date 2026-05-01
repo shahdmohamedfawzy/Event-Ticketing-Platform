@@ -10,6 +10,7 @@ import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserStatus;
 import com.team23.eventticketing.user.repository.UserRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -28,10 +29,15 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final FavoriteVenueRepository favoriteVenueRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(UserRepository userRepository, FavoriteVenueRepository favoriteVenueRepository) {
+    public UserService(
+            UserRepository userRepository,
+            FavoriteVenueRepository favoriteVenueRepository,
+            PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.favoriteVenueRepository = favoriteVenueRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     //Transactional for S1-F7 Set Default Favorite Venue
@@ -70,6 +76,7 @@ public class UserService {
 
     @Transactional
     public User createUser(User user) {
+        encodePasswordIfPresent(user);
         return userRepository.save(user);
     }
 
@@ -94,7 +101,7 @@ public class UserService {
             existing.setEmail(user.getEmail());
         }
         if (user.getPassword() != null) {
-            existing.setPassword(user.getPassword());
+            existing.setPassword(passwordEncoder.encode(user.getPassword()));
         }
         if (user.getPhone() != null) {
             existing.setPhone(user.getPhone());
@@ -194,7 +201,7 @@ public class UserService {
     }
     public List<User> getUsersByCategoryAndMinBookings(String category, int minBookings) {
 
-        // ✅ Validation
+        
         if (category == null || category.trim().isEmpty()) {
             throw new IllegalArgumentException("Category must not be blank");
         }
@@ -286,6 +293,12 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Venue not found");
         }
         favoriteVenueRepository.deleteById(venueId);
+    }
+
+    private void encodePasswordIfPresent(User user) {
+        if (user.getPassword() != null && !user.getPassword().startsWith("$2")) {
+            user.setPassword(passwordEncoder.encode(user.getPassword()));
+        }
     }
 }
 
