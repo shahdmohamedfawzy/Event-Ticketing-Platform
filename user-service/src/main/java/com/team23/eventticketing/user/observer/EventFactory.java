@@ -7,7 +7,7 @@ public class EventFactory {
     public static MongoEvent createEvent(EventType type, Map<String, Object> params) {
         return switch (type) {
             case AUTH -> new AuthEvent(params);
-            default -> throw new IllegalArgumentException("Unsupported user-service event type: " + type);
+            default -> throw new IllegalArgumentException("EventType " + type + " is not supported in user-service");
         };
     }
 }
