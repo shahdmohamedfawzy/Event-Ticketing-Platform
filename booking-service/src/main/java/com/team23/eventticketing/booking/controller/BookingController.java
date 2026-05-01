@@ -140,6 +140,11 @@ public class BookingController {
     public ResponseEntity<BookingDetailsDTO> getBookingDetails(@PathVariable Long bookingId) {
         return ResponseEntity.ok(bookingService.getBookingDetails(bookingId));
     }
+    @PostMapping("/{bookingId}/record-attendance")
+    public ResponseEntity<Map<String, Object>> recordAttendance(@PathVariable Long bookingId) {
+        return ResponseEntity.ok(bookingService.recordAttendance(bookingId));
+    }
+
     @GetMapping("/analytics/dashboard")
     public ResponseEntity<BookingAnalyticsDashboardDTO> getAnalyticsDashboard(
             @RequestParam String startDate,

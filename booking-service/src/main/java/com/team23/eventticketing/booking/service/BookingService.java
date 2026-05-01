@@ -27,6 +27,8 @@ import com.team23.eventticketing.booking.observer.MongoEventLogger;
 import com.team23.eventticketing.booking.observer.EntityObserver;
 import com.team23.eventticketing.booking.adapter.BookingAnalyticsObjectArrayAdapter;
 import com.team23.eventticketing.booking.config.CacheUtils;
+import com.team23.eventticketing.booking.repository.AttendanceGraphClient;
+import com.team23.eventticketing.booking.repository.UserNodeRepository;
 import java.util.ArrayList;
 import org.springframework.cache.annotation.Cacheable;
 
@@ -38,6 +40,8 @@ public class BookingService {
     private final CrossServiceWriter crossServiceWriter;
     private final MongoEventLogger mongoEventLogger;
     private final BookingAnalyticsObjectArrayAdapter analyticsAdapter;
+    private final UserNodeRepository userNodeRepository;
+    private final AttendanceGraphClient attendanceGraphClient;
     private final CacheUtils cacheUtils;
     private final List<EntityObserver> observers = new ArrayList<>();
 
@@ -46,12 +50,16 @@ public class BookingService {
                           CrossServiceWriter crossServiceWriter,
                           MongoEventLogger mongoEventLogger,
                           BookingAnalyticsObjectArrayAdapter analyticsAdapter,
+                          UserNodeRepository userNodeRepository,
+                          AttendanceGraphClient attendanceGraphClient,
                           CacheUtils cacheUtils) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
         this.crossServiceWriter = crossServiceWriter;
         this.mongoEventLogger = mongoEventLogger;
         this.analyticsAdapter = analyticsAdapter;
+        this.userNodeRepository = userNodeRepository;
+        this.attendanceGraphClient = attendanceGraphClient;
         this.cacheUtils = cacheUtils;
         this.observers.add(mongoEventLogger);
     }
@@ -422,5 +430,97 @@ public class BookingService {
         } catch (Exception e) {
             // soft dependency
         }
+    }
+
+    /**
+     * S3-F11 — Record User-Event Attendance (§10.3.2).
+     * <p>Order of operations is fixed by spec:
+     * 404 missing booking → 400 not COMPLETED → idempotency check (Neo4j) →
+     * 400 null eventId → cross-service PG lookup → graph upsert → notify observer →
+     * cache invalidation → 200.
+     */
+    @Transactional
+    public Map<String, Object> recordAttendance(Long bookingId) {
+        // (b) 404 if booking not found
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Booking not found with id: " + bookingId));
+
+        // (c) 400 if booking not COMPLETED
+        if (booking.getStatus() != BookingStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Can only record attendance for a COMPLETED booking");
+        }
+
+        // (d) idempotency check — Neo4j marker, not PG
+        boolean alreadyRecorded;
+        try {
+            alreadyRecorded = attendanceGraphClient.isBookingRecorded(bookingId);
+        } catch (Exception e) {
+            // Neo4j is a soft dependency — if the graph is unreachable we cannot
+            // safely record anything, so surface a 503-like 500 rather than
+            // double-counting on retry.
+            org.slf4j.LoggerFactory.getLogger(BookingService.class)
+                    .error("Neo4j idempotency check failed for booking {}: {}", bookingId, e.toString(), e);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Recommendation graph unavailable: " + e.getMessage());
+        }
+        if (alreadyRecorded) {
+            return Map.of(
+                    "bookingId", bookingId,
+                    "status", "ALREADY_RECORDED",
+                    "message", "attendance previously recorded for this booking"
+            );
+        }
+
+        // (e) 400 if booking has no eventId
+        Long eventId = booking.getEventId();
+        if (eventId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "booking has no associated event");
+        }
+
+        // (f) cross-service native SQL lookup — no inter-service HTTP (M3 territory)
+        List<Map<String, Object>> userRows = bookingRepository.findUserByIdNative(booking.getUserId());
+        if (userRows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "User not found with id: " + booking.getUserId());
+        }
+        List<Map<String, Object>> eventRows = bookingRepository.findEventForGraphById(eventId);
+        if (eventRows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "Event not found with id: " + eventId);
+        }
+        Long userId = ((Number) userRows.get(0).get("id")).longValue();
+        String userName = (String) userRows.get(0).get("name");
+        String eventName = (String) eventRows.get(0).get("name");
+        Object categoryRaw = eventRows.get(0).get("category");
+        String eventCategory = categoryRaw == null ? null : categoryRaw.toString();
+
+        // (g) atomic graph upsert
+        attendanceGraphClient.upsertAttendance(userId, userName, eventId, eventName, eventCategory,
+                bookingId, LocalDateTime.now());
+
+        // (h) Observer notify — only on the non-idempotent path (§10.3.2 step h)
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", bookingId);
+        payload.put("userId", userId);
+        payload.put("eventId", eventId);
+        notifyObservers("INTERACTION_RECORDED", payload);
+
+        // §4.4.4 invalidations:
+        //   - S3-F11-specific: wildcard-invalidate S3-F12 recommendations
+        //   - Universal observer rule: data-mutating writes to booking_events
+        //     invalidate the corresponding S3-F10 analytics keys
+        cacheUtils.evictByPattern("booking-service::S3-F12::*");
+        cacheUtils.evictByPattern("booking-service::S3-F10::*");
+
+        return Map.of(
+                "bookingId", bookingId,
+                "userId", userId,
+                "eventId", eventId,
+                "status", "RECORDED",
+                "message", "attendance recorded successfully"
+        );
     }
 }
