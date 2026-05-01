@@ -60,4 +60,17 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = "INSERT INTO ticket_sales (booking_id, user_id, amount, method, status, created_at) " +
             "VALUES (:bookingId, :userId, :amount, 'CREDIT_CARD', 'PENDING', NOW())", nativeQuery = true)
     void createPendingTicketSale(@Param("bookingId") Long bookingId, @Param("userId") Long userId, @Param("amount") Double amount);
+    @Query(value = """
+    SELECT
+        COUNT(*) as total_bookings,
+        COALESCE(SUM(CASE WHEN status::text = 'COMPLETED' THEN total_amount ELSE 0 END), 0) as total_revenue,
+        COALESCE(SUM(CASE WHEN status::text = 'COMPLETED' THEN 1 ELSE 0 END), 0) as completed_count,
+        COALESCE(SUM(CASE WHEN status::text = 'CONFIRMED' THEN 1 ELSE 0 END), 0) as confirmed_count,
+        COALESCE(SUM(CASE WHEN status::text = 'CHECKED_IN' THEN 1 ELSE 0 END), 0) as checked_in_count,
+        COALESCE(SUM(CASE WHEN status::text = 'CANCELLED' THEN 1 ELSE 0 END), 0) as cancelled_count,
+        COALESCE(SUM(CASE WHEN status::text = 'PENDING' THEN 1 ELSE 0 END), 0) as pending_count
+    FROM bookings
+    WHERE booking_date BETWEEN :start AND :end
+    """, nativeQuery = true)
+    List<Object[]> getDashboardData(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 }

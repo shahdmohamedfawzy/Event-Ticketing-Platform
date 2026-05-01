@@ -21,6 +21,9 @@ import java.util.Map;
 import com.team23.eventticketing.booking.dto.BookingItemRequest;
 import com.team23.eventticketing.booking.dto.BookingDetailsDTO;
 import com.team23.eventticketing.booking.model.BookingItem;
+import com.team23.eventticketing.booking.dto.BookingAnalyticsDashboardDTO;
+import java.time.LocalDateTime;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/bookings")
@@ -136,5 +139,26 @@ public class BookingController {
     @GetMapping("/{bookingId}/details")
     public ResponseEntity<BookingDetailsDTO> getBookingDetails(@PathVariable Long bookingId) {
         return ResponseEntity.ok(bookingService.getBookingDetails(bookingId));
+    }
+    @GetMapping("/analytics/dashboard")
+    public ResponseEntity<BookingAnalyticsDashboardDTO> getAnalyticsDashboard(
+            @RequestParam String startDate,
+            @RequestParam String endDate) {
+
+        LocalDate start = LocalDate.parse(startDate);
+        LocalDate end   = LocalDate.parse(endDate);
+
+        if (start.isAfter(end)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
+        }
+
+        // Log ANALYTICS_VIEWED on every call, even cache hits
+        bookingService.logAnalyticsViewed();
+
+        LocalDateTime startDT = start.atStartOfDay();
+        LocalDateTime endDT   = end.atTime(23, 59, 59, 999_000_000);
+
+        BookingAnalyticsDashboardDTO dto = bookingService.getAnalyticsDashboard(startDT, endDT);
+        return ResponseEntity.ok(dto);
     }
 }

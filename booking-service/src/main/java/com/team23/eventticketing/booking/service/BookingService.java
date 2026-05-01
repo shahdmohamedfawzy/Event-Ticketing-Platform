@@ -21,6 +21,12 @@ import com.team23.eventticketing.booking.dto.BookingDetailsDTO;
 import com.team23.eventticketing.booking.dto.BookingItemDTO;
 import java.util.Comparator;
 import java.util.stream.Collectors;
+import com.team23.eventticketing.booking.dto.BookingAnalyticsDashboardDTO;
+import java.util.LinkedHashMap;
+import com.team23.eventticketing.booking.observer.MongoEventLogger;
+import com.team23.eventticketing.booking.observer.EntityObserver;
+import java.util.ArrayList;
+import org.springframework.cache.annotation.Cacheable;
 
 @Service
 public class BookingService {
@@ -28,13 +34,25 @@ public class BookingService {
     private final BookingRepository bookingRepository;
     private final BookingItemRepository bookingItemRepository;
     private final CrossServiceWriter crossServiceWriter;
+    private final MongoEventLogger mongoEventLogger;
+    private final List<EntityObserver> observers = new ArrayList<>();
 
     public BookingService(BookingRepository bookingRepository,
                           BookingItemRepository bookingItemRepository,
-                          CrossServiceWriter crossServiceWriter) {
+                          CrossServiceWriter crossServiceWriter,
+                          MongoEventLogger mongoEventLogger) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
         this.crossServiceWriter = crossServiceWriter;
+        this.mongoEventLogger = mongoEventLogger;
+        this.observers.add(mongoEventLogger);
+    }
+
+    public void register(EntityObserver observer) { observers.add(observer); }
+    public void unregister(EntityObserver observer) { observers.remove(observer); }
+
+    private void notifyObservers(String eventType, Object payload) {
+        for (EntityObserver o : observers) o.onEvent(eventType, payload);
     }
 
     @Transactional
@@ -286,5 +304,48 @@ public class BookingService {
         return new BookingDetailsDTO(booking.getId(), booking.getUserId(), booking.getEventId(),
                 booking.getStatus().name(), booking.getTotalAmount(), booking.getMetadata(),
                 itemDTOs, itemDTOs.size(), confirmedCount);
+    }
+    @Cacheable(value = "booking-service", key = "'S3-F10::' + #start + '_' + #end")
+    public BookingAnalyticsDashboardDTO getAnalyticsDashboard(LocalDateTime start, LocalDateTime end) {
+        List<Object[]> results = bookingRepository.getDashboardData(start, end);
+        Object[] row = results.get(0);
+
+        long total      = ((Number) row[0]).longValue();
+        double revenue  = ((Number) row[1]).doubleValue();
+        long completed  = ((Number) row[2]).longValue();
+        long confirmed  = ((Number) row[3]).longValue();
+        long checkedIn  = ((Number) row[4]).longValue();
+        long cancelled  = ((Number) row[5]).longValue();
+        long pending    = ((Number) row[6]).longValue();
+
+        double avgValue       = completed > 0 ? revenue / completed : 0.0;
+        long converted        = completed + confirmed + checkedIn;
+        double conversionRate = total > 0 ? (double) converted / total : 0.0;
+
+        Map<String, Long> byStatus = new LinkedHashMap<>();
+        byStatus.put("PENDING", pending);
+        byStatus.put("CONFIRMED", confirmed);
+        byStatus.put("CHECKED_IN", checkedIn);
+        byStatus.put("COMPLETED", completed);
+        byStatus.put("CANCELLED", cancelled);
+
+        return BookingAnalyticsDashboardDTO.builder()
+                .totalBookings(total)
+                .totalRevenue(revenue)
+                .averageBookingValue(avgValue)
+                .conversionRate(conversionRate)
+                .bookingsByStatus(byStatus)
+                .build();
+    }
+
+    public void logAnalyticsViewed() {
+        try {
+            Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("source", "S3-F10");
+            payload.put("bookingId", 0L);
+            notifyObservers("ANALYTICS_VIEWED", payload);
+        } catch (Exception e) {
+            // soft dependency
+        }
     }
 }
