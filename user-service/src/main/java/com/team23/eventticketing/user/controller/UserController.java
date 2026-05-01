@@ -1,12 +1,10 @@
 package com.team23.eventticketing.user.controller;
-import com.team23.eventticketing.user.dto.FavoriteVenueDTO;
-import com.team23.eventticketing.user.dto.TopAttendeeDTO;
-import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
-import com.team23.eventticketing.user.dto.UserProfileDTO;
+import com.team23.eventticketing.user.dto.*;
 import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -80,12 +78,12 @@ public class UserController {
         userService.deleteUser(id);
         return ResponseEntity.noContent().build();
     }
+
     //PUT request for S1-F7 Set Default Favorite Venue
     @PutMapping("/{userId}/venues/{venueId}/default")
     public ResponseEntity<User> setDefaultFavoriteVenue(
             @PathVariable("userId") Long userId,
-            @PathVariable("venueId") Long venueId)
-    {
+            @PathVariable("venueId") Long venueId) {
         User updatedUser = userService.setDefaultFavoriteVenue(userId, venueId);
         return ResponseEntity.ok(updatedUser);
     }
@@ -96,6 +94,7 @@ public class UserController {
         UserBookingSummaryDTO summary = userService.getUserBookingSummary(id);
         return ResponseEntity.ok(summary);
     }
+
     @PutMapping("/{id}/deactivate")
     public ResponseEntity<User> deactivateUser(@PathVariable Long id) {
         User deactivated = userService.deactivateUser(id);
@@ -118,6 +117,7 @@ public class UserController {
         List<TopAttendeeDTO> result = userService.getTopAttendees(start, end, limit);
         return ResponseEntity.ok(result);
     }
+
     @GetMapping("/preferences/category")
     public ResponseEntity<?> getUsersByCategoryAndBookings(
             @RequestParam String category,
@@ -140,12 +140,14 @@ public class UserController {
 
         return ResponseEntity.status(HttpStatus.CREATED).body(savedVenue);
     }
+
     @GetMapping("/{id}/profile")
     public ResponseEntity<UserProfileDTO> getUserProfile(@PathVariable Long id) {
 
         UserProfileDTO dto = userService.getUserProfile(id);
         return ResponseEntity.ok(dto);
     }
+
     @GetMapping("/search")
     public ResponseEntity<List<User>> searchUsers(
             @RequestParam(required = false) String name,
@@ -160,16 +162,18 @@ public class UserController {
     private LocalDateTime parseDateTime(String dateStr) {
         try {
             return OffsetDateTime.parse(dateStr).toLocalDateTime();
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         try {
             return LocalDateTime.parse(dateStr);
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return LocalDate.parse(dateStr.substring(0, 10)).atStartOfDay();
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<String> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
-        return ResponseEntity.badRequest().body("Email or phone number already exists.");
+        return ResponseEntity.badRequest().body("Email or phone number already exists");
     }
 
     // POST request for S1-TC_S1_11: Create a favorite venue
@@ -199,4 +203,29 @@ public class UserController {
         userService.deleteFavoriteVenue(userId, venueId);
         return ResponseEntity.noContent().build();
     }
-}
+
+    @GetMapping("/{id}/activity")
+    public ResponseEntity<UserActivityFeedResponse> getUserActivityFeed(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            HttpServletRequest request
+    ) {
+        UserActivityFeedResponse response = userService.getUserActivityFeed(
+                id,
+                page,
+                size,
+                request.getHeader("Authorization")
+        );
+
+        return ResponseEntity.ok(response);
+    }
+        @PutMapping("/{id}/role")
+        public ResponseEntity<User> updateUserRole (
+                @PathVariable Long id,
+                @RequestBody RoleUpdateRequest request){
+
+            User updated = userService.updateUserRole(id, request.getRole());
+            return ResponseEntity.ok(updated);
+        }
+    }
