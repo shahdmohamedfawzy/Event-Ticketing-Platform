@@ -190,6 +190,10 @@ public class TicketService {
         return result;
     }
 
+    @Caching(evict = {
+        @CacheEvict(value = "ticket-service::S4-F1", allEntries = true),
+        @CacheEvict(value = "ticket-service::S4-F6", allEntries = true)
+    })
     @Transactional
     public int batchIssueTickets(Long bookingId, List<CreateTicketRequest> ticketRequests) {
         if (ticketRepository.existsBookingById(bookingId) == null) {
