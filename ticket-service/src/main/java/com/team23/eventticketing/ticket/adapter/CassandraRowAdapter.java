@@ -1,30 +1,21 @@
 package com.team23.eventticketing.ticket.adapter;
 
-import com.datastax.oss.driver.api.core.cql.Row;
+import com.team23.eventticketing.ticket.dto.TicketScanDTO;
 import com.team23.eventticketing.ticket.model.TicketScanEvent;
-import com.team23.eventticketing.ticket.model.TicketScanEventKey;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
-
 @Component
-public class CassandraRowAdapter implements RecordAdapter<Row, TicketScanEvent> {
+public class CassandraRowAdapter {
 
-    @Override
-    public TicketScanEvent adapt(Row source) {
-        Long ticketId = source.getLong("ticket_id");
-        Instant timestamp = source.getInstant("timestamp");
-
-        TicketScanEventKey key = new TicketScanEventKey(ticketId, timestamp);
-
-        return new TicketScanEvent(
-                key,
-                source.getString("scan_type"),
-                source.getString("attendee_name"),
-                source.getString("gate"),
-                source.getString("section"),
-                source.getString("seat_number"),
-                source.getString("notes")
-        );
+    public TicketScanDTO adapt(TicketScanEvent source) {
+        TicketScanDTO dto = new TicketScanDTO();
+        dto.setTimestamp(source.getKey().getTimestamp());
+        dto.setScanType(source.getScanType());
+        dto.setAttendeeName(source.getAttendeeName());
+        dto.setGate(source.getGate());
+        dto.setSection(source.getSection());
+        dto.setSeatNumber(source.getSeatNumber());
+        dto.setNotes(source.getNotes());
+        return dto;
     }
 }
