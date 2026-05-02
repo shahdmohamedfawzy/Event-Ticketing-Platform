@@ -210,7 +210,7 @@ public class TicketService {
         }).collect(Collectors.toList());
 
         ticketRepository.saveAll(tickets);
-        mongoEventLogger.onEvent("BATCH_TICKETS_ISSUED", Map.of("bookingId", bookingId, "count", tickets.size()));
+        mongoEventLogger.onEvent("BATCH_ISSUED", Map.of("bookingId", bookingId, "count", tickets.size()));
         return tickets.size();
     }
 
