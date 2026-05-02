@@ -53,6 +53,7 @@ public class RedisConfig {
 
         Map<String, RedisCacheConfiguration> cacheConfigs = new HashMap<>();
         cacheConfigs.put("ticket-service::S4-F1", defaults.entryTtl(Duration.ofMinutes(5)));
+        cacheConfigs.put("ticket-service::S4-F3", defaults.entryTtl(Duration.ofMinutes(10)));
         cacheConfigs.put("ticket-service::S4-F5", defaults.entryTtl(Duration.ofMinutes(5)));
         cacheConfigs.put("ticket-service::S4-F6", defaults.entryTtl(Duration.ofMinutes(10)));
         cacheConfigs.put("ticket-service::S4-F8", defaults.entryTtl(Duration.ofMinutes(15)));

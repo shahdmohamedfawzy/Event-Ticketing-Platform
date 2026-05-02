@@ -165,6 +165,7 @@ public class TicketService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for booking: " + bookingId));
     }
 
+    @Cacheable(value = "ticket-service::S4-F3", key = "#lat + '::' + #lon + '::' + #radiusKm")
     public List<NearbyTicketDTO> findNearbyTickets(Double lat, Double lon, Double radiusKm) {
         List<Object[]> rows = ticketRepository.findNearbyTickets(lat, lon, radiusKm);
         List<NearbyTicketDTO> result = new ArrayList<>();
