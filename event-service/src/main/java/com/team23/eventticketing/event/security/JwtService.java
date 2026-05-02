@@ -50,15 +50,6 @@ public class JwtService {
         try { extractAllClaims(token); return true; }
         catch (JwtException | IllegalArgumentException e) { return false; }
     }
-    @jakarta.annotation.PostConstruct
-    public void printTestTokenOnStartup() {
-        // This generates a 100% valid Admin token for your new user!
-        String testToken = this.generateToken("admin@example.com", 1L, "ADMIN");
-        System.out.println("\n\n==========================================================");
-        System.out.println(" 🎟️ YOUR BEARER TOKEN 🎟️");
-        System.out.println("Bearer " + testToken);
-        System.out.println("==========================================================\n\n");
-    }
 
     public long getExpirationMs() { return expirationMs; }
 }

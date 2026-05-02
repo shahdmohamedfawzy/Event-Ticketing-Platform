@@ -27,8 +27,6 @@ import com.team23.eventticketing.event.repository.UserRefRepository;
 import com.team23.eventticketing.event.repository.EventSearchRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.elasticsearch.client.elc.NativeQuery;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
@@ -53,8 +51,6 @@ import java.util.stream.Collectors;
 
 @Service
 public class EventService {
-
-    private static final Logger logger = LoggerFactory.getLogger(EventService.class);
 
     @Autowired
     private ObjectArrayDtoAdapter objectArrayDtoAdapter;
@@ -510,7 +506,6 @@ public class EventService {
         );
 
         eventSearchRepository.save(searchDoc);
-        logger.info("Indexed event {} in Elasticsearch from source: {}", eventId, source);
 
         // Log to MongoDB via Observer
         Map<String, Object> details = new HashMap<>();
@@ -527,14 +522,7 @@ public class EventService {
         details.put("source", source);
 
         // Notify observers for MongoDB logging
-        if (observers != null) {
-            Map<String, Object> payload = new HashMap<>();
-            payload.put("eventId", eventId);
-            payload.put("details", details);
-            for (EntityObserver observer : observers) {
-                observer.onEvent("INDEXED", payload);
-            }
-        }
+        notifyObservers("EVENT_INDEXED", details);
     }
 
     // ── Remove event from Elasticsearch index ─────────────────────────────────
@@ -542,21 +530,13 @@ public class EventService {
     public void removeFromIndex(Long eventId) {
         // Delete by id using the built-in method (since document ID = eventId)
         eventSearchRepository.deleteById(eventId);
-        logger.info("Removed event {} from Elasticsearch index", eventId);
 
         // Log deletion to MongoDB
         Map<String, Object> details = new HashMap<>();
         details.put("eventId", eventId);
         details.put("source", "auto_crud_delete");
 
-        if (observers != null) {
-            Map<String, Object> payload = new HashMap<>();
-            payload.put("eventId", eventId);
-            payload.put("details", details);
-            for (EntityObserver observer : observers) {
-                observer.onEvent("EVENT_DELETED", payload);
-            }
-        }
+        notifyObservers("EVENT_DELETED", details);
     }
 
     // ── [S2-F10] Full-Text Event Search ──────────────────────────────────────
