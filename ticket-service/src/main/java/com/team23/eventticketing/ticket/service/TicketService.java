@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
@@ -19,24 +21,36 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.ScanTicketRequest;
 import com.team23.eventticketing.ticket.dto.TicketAnalyticsDTO;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
+import com.team23.eventticketing.ticket.model.TicketScanEvent;
+import com.team23.eventticketing.ticket.model.TicketScanEventKey;
 import com.team23.eventticketing.ticket.model.TicketStatus;
+import com.team23.eventticketing.ticket.adapter.ObjectArrayDtoAdapter;
 import com.team23.eventticketing.ticket.observer.MongoEventLogger;
+import com.team23.eventticketing.ticket.repository.CassandraTicketScanRepository;
 import com.team23.eventticketing.ticket.repository.TicketRepository;
+
+import java.time.Instant;
 
 @Service
 public class TicketService {
 
+    private static final Logger log = LoggerFactory.getLogger(TicketService.class);
+
     private final TicketRepository ticketRepository;
     private final MongoEventLogger mongoEventLogger;
+    private final CassandraTicketScanRepository cassandraTicketScanRepository;
 
-    public TicketService(TicketRepository ticketRepository, MongoEventLogger mongoEventLogger) {
+    public TicketService(TicketRepository ticketRepository, MongoEventLogger mongoEventLogger,
+                         CassandraTicketScanRepository cassandraTicketScanRepository) {
         this.ticketRepository = ticketRepository;
         this.mongoEventLogger = mongoEventLogger;
+        this.cassandraTicketScanRepository = cassandraTicketScanRepository;
     }
 
     @Transactional
@@ -89,7 +103,9 @@ public class TicketService {
         }
 
         try {
-            return ticketRepository.save(existing);
+            Ticket saved = ticketRepository.save(existing);
+            mongoEventLogger.onEvent("TICKET_UPDATED", saved);
+            return saved;
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Update failed: " + e.getMessage());
         }
@@ -98,6 +114,7 @@ public class TicketService {
     @Transactional
     public void deleteTicket(Long id) {
         ticketRepository.deleteById(id);
+        mongoEventLogger.onEvent("TICKET_DELETED", Map.of("ticketId", id));
     }
 
     @Caching(evict = {
@@ -141,11 +158,16 @@ public class TicketService {
         }
     }
 
+    @Caching(evict = {
+        @CacheEvict(value = "ticket-service::S4-F10", allEntries = true),
+        @CacheEvict(value = "ticket-service::ticket", allEntries = true)
+    })
     @Transactional
     public long purgeExpiredTickets(int olderThanDays) {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(olderThanDays);
         long count = ticketRepository.countExpiredOrCancelledBefore(cutoff);
         ticketRepository.deleteExpiredOrCancelledBefore(cutoff);
+        mongoEventLogger.onEvent("OLD_DATA_PURGED", Map.of("olderThanDays", olderThanDays, "purgedCount", count));
         return count;
     }
 
@@ -161,23 +183,21 @@ public class TicketService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for booking: " + bookingId));
     }
 
+    @Cacheable(value = "ticket-service::S4-F3", key = "#lat + '::' + #lon + '::' + #radiusKm")
     public List<NearbyTicketDTO> findNearbyTickets(Double lat, Double lon, Double radiusKm) {
         List<Object[]> rows = ticketRepository.findNearbyTickets(lat, lon, radiusKm);
+        ObjectArrayDtoAdapter adapter = new ObjectArrayDtoAdapter();
         List<NearbyTicketDTO> result = new ArrayList<>();
         for (Object[] row : rows) {
-            NearbyTicketDTO dto = new NearbyTicketDTO();
-            dto.setTicketId(((Number) row[0]).longValue());
-            dto.setAttendeeName((String) row[1]);
-            dto.setBookingId(((Number) row[2]).longValue());
-            dto.setEventName((String) row[3]);
-            dto.setEventLat(row[4] != null ? ((Number) row[4]).doubleValue() : null);
-            dto.setEventLon(row[5] != null ? ((Number) row[5]).doubleValue() : null);
-            dto.setDistanceKm(row[6] != null ? ((Number) row[6]).doubleValue() : null);
-            result.add(dto);
+            result.add(adapter.adapt(row));
         }
         return result;
     }
 
+    @Caching(evict = {
+        @CacheEvict(value = "ticket-service::S4-F1", allEntries = true),
+        @CacheEvict(value = "ticket-service::S4-F6", allEntries = true)
+    })
     @Transactional
     public int batchIssueTickets(Long bookingId, List<CreateTicketRequest> ticketRequests) {
         if (ticketRepository.existsBookingById(bookingId) == null) {
@@ -206,10 +226,12 @@ public class TicketService {
         }).collect(Collectors.toList());
 
         ticketRepository.saveAll(tickets);
+        mongoEventLogger.onEvent("BATCH_ISSUED", Map.of("bookingId", bookingId, "count", tickets.size()));
         return tickets.size();
     }
 
     // S4-F9: Find Unused Tickets for Upcoming Events
+    @Cacheable(value = "ticket-service::S4-F9", key = "'all'")
     public List<UnusedTicketDTO> findUnusedTicketsForUpcomingEvents() {
         Object[] results = ticketRepository.findUnusedTicketsForUpcomingEvents();
         List<UnusedTicketDTO> tickets = new ArrayList<>();
@@ -217,14 +239,14 @@ public class TicketService {
         if (results != null && results.length > 0) {
             for (Object result : results) {
                 Object[] row = (Object[]) result;
-                UnusedTicketDTO dto = new UnusedTicketDTO(
-                        ((Number) row[0]).longValue(),
-                        (String) row[1],
-                        (String) row[2],
-                        ((Number) row[3]).longValue(),
-                        (String) row[4],
-                        (LocalDateTime) row[5]
-                );
+                UnusedTicketDTO dto = UnusedTicketDTO.builder()
+                        .ticketId(((Number) row[0]).longValue())
+                        .attendeeName((String) row[1])
+                        .ticketCode((String) row[2])
+                        .bookingId(((Number) row[3]).longValue())
+                        .eventName((String) row[4])
+                        .eventDate((LocalDateTime) row[5])
+                        .build();
                 tickets.add(dto);
             }
         }
@@ -233,6 +255,7 @@ public class TicketService {
     }
 
     // S4-F8: Event Attendance Summary
+    @Cacheable(value = "ticket-service::S4-F8", key = "#eventId")
     public EventAttendanceSummaryDTO getEventAttendanceSummary(Long eventId) {
         List<Object[]> results = ticketRepository.getEventAttendanceSummary(eventId);
 
@@ -245,8 +268,16 @@ public class TicketService {
         Integer used = result[1] != null ? ((Number) result[1]).intValue() : 0;
         Integer valid = result[2] != null ? ((Number) result[2]).intValue() : 0;
         LocalDateTime lastCheckIn = (LocalDateTime) result[3];
+        double rate = (total > 0) ? (used * 100.0 / total) : 0.0;
 
-        return new EventAttendanceSummaryDTO(eventId, total, used, valid, lastCheckIn);
+        return EventAttendanceSummaryDTO.builder()
+                .eventId(eventId)
+                .totalTickets(total)
+                .usedTickets(used)
+                .validTickets(valid)
+                .attendanceRate(rate)
+                .lastCheckIn(lastCheckIn)
+                .build();
     }
 
     @Cacheable(value = "ticket-service::S4-F10", key = "#startDate + '::' + #endDate")
@@ -279,7 +310,39 @@ public class TicketService {
                 .build();
     }
 
+    // S4-F11: Record Ticket Scan Event
+    @CacheEvict(value = "ticket-service::S4-F10", allEntries = true)
+    public TicketScanEvent recordTicketScanEvent(Long ticketId, ScanTicketRequest request) {
+        ticketRepository.findById(ticketId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found with id: " + ticketId));
+
+        TicketScanEventKey key = new TicketScanEventKey(ticketId, Instant.now());
+        TicketScanEvent scanEvent = new TicketScanEvent(
+                key,
+                request.getScanType(),
+                request.getAttendeeName(),
+                request.getGate(),
+                request.getSection(),
+                request.getSeatNumber(),
+                request.getNotes()
+        );
+
+        try {
+            cassandraTicketScanRepository.save(scanEvent);
+        } catch (Exception e) {
+            log.warn("Failed to persist scan event to Cassandra: {}", e.getMessage());
+        }
+
+        mongoEventLogger.onEvent("TRACKING_RECORDED", Map.of(
+                "ticketId", ticketId,
+                "scanType", request.getScanType() != null ? request.getScanType() : ""
+        ));
+
+        return scanEvent;
+    }
+
     // S4-F5: Filter Tickets by Metadata
+    @Cacheable(value = "ticket-service::S4-F5", key = "#key + '::' + #operator + '::' + #value")
     public List<Ticket> filterTicketsByMetadata(String key, String operator, String value) {
         if (!operator.equals("eq") && !operator.equals("gt") && !operator.equals("lt")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid operator. Allowed: eq, gt, lt");

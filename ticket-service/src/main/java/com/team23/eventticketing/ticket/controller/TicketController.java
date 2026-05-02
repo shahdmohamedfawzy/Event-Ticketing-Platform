@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.team23.eventticketing.ticket.dto.BatchTicketRequest;
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
+import com.team23.eventticketing.ticket.dto.ScanTicketRequest;
+import com.team23.eventticketing.ticket.model.TicketScanEvent;
 import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
 import com.team23.eventticketing.ticket.dto.TicketAnalyticsDTO;
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
@@ -166,6 +168,15 @@ public class TicketController {
         TicketAnalyticsDTO result = ticketService.getAnalytics(startDate, endDate);
         mongoEventLogger.onEvent("ANALYTICS_VIEWED", result);
         return ResponseEntity.ok(result);
+    }
+
+    // S4-F11: Record Ticket Scan Event
+    @PostMapping("/{id}/scan")
+    public ResponseEntity<TicketScanEvent> recordTicketScanEvent(
+            @PathVariable Long id,
+            @RequestBody ScanTicketRequest request) {
+        TicketScanEvent scanEvent = ticketService.recordTicketScanEvent(id, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(scanEvent);
     }
 
     // S4-F5: Filter Tickets by Metadata
