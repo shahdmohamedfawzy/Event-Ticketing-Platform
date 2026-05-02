@@ -12,13 +12,17 @@ import com.team23.eventticketing.event.model.EventCategory;
 import com.team23.eventticketing.event.model.EventSession;
 import com.team23.eventticketing.event.model.EventStatus;
 import com.team23.eventticketing.event.model.UserRef;
+import com.team23.eventticketing.event.model.EventSearchDocument;
 import com.team23.eventticketing.event.observer.EntityObserver;
 import com.team23.eventticketing.event.repository.BookingRepository;
 import com.team23.eventticketing.event.repository.EventRepository;
 import com.team23.eventticketing.event.repository.EventSessionRepository;
 import com.team23.eventticketing.event.repository.UserRefRepository;
+import com.team23.eventticketing.event.repository.EventSearchRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.rest.webmvc.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
@@ -35,6 +39,8 @@ import java.util.stream.Collectors;
 @Service
 public class EventService {
 
+    private static final Logger logger = LoggerFactory.getLogger(EventService.class);
+
     @Autowired
     private ObjectArrayDtoAdapter objectArrayDtoAdapter;
 
@@ -49,6 +55,9 @@ public class EventService {
 
     @Autowired
     private UserRefRepository userRefRepository;
+
+    @Autowired
+    private EventSearchRepository eventSearchRepository;
 
     // CACHE: Inject CacheUtils and Spring's pre-configured ObjectMapper (handles Dates safely)
     @Autowired
@@ -120,8 +129,11 @@ public class EventService {
         catch (Exception e) { /* Ignore */ }
     }
 
+    // REPLACED createEvent with auto-index
     public Event createEvent(Event event) {
         Event saved = eventRepository.save(event);
+        // Auto-index after creation
+        indexEvent(saved.getId(), "auto_crud_create");
         invalidateEventCaches(saved.getId());
         Map<String, Object> payload = new HashMap<>();
         payload.put("eventId", saved.getId());
@@ -146,6 +158,7 @@ public class EventService {
         return event;
     }
 
+    // REPLACED updateEvent with auto-index
     public Event updateEvent(Long id, Event eventDetails) {
         Event existing = eventRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
@@ -160,6 +173,8 @@ public class EventService {
         existing.setDetails(eventDetails.getDetails());
 
         Event saved = eventRepository.save(existing);
+        // Auto-index after update
+        indexEvent(saved.getId(), "auto_crud_update");
         invalidateEventCaches(id);
         Map<String, Object> payload = new HashMap<>();
         payload.put("eventId", id);
@@ -168,9 +183,12 @@ public class EventService {
 
         return saved;    }
 
+    // REPLACED deleteEvent with index removal
     public void deleteEvent(Long id) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
+        // Remove from Elasticsearch index first
+        removeFromIndex(id);
         eventRepository.delete(event);
         invalidateEventCaches(id);
 
@@ -443,5 +461,80 @@ public class EventService {
         notifyObservers("DASHBOARD_VIEWED", payload);
 
         return dashboard;
+    }
+
+    // ── [S2-F11] Index Event for Search (Explicit endpoint) ───────────────────
+    @Transactional
+    public void indexEvent(Long eventId, String source) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new RuntimeException("Event not found with id: " + eventId));
+
+        // Extract description from details JSONB
+        String description = "";
+        if (event.getDetails() != null && event.getDetails().containsKey("description")) {
+            Object descObj = event.getDetails().get("description");
+            description = descObj != null ? descObj.toString() : "";
+        }
+
+        // Create or update Elasticsearch document
+        EventSearchDocument searchDoc = new EventSearchDocument(
+                event.getId(),
+                event.getName(),
+                event.getCategory() != null ? event.getCategory().toString() : null,
+                event.getVenue(),
+                description,
+                event.getEventDate(),
+                event.getRating(),
+                event.getStatus() != null ? event.getStatus().toString() : null
+        );
+
+        eventSearchRepository.save(searchDoc);
+        logger.info("Indexed event {} in Elasticsearch from source: {}", eventId, source);
+
+        // Log to MongoDB via Observer
+        Map<String, Object> details = new HashMap<>();
+        details.put("eventId", eventId);
+        details.put("indexedFields", Map.of(
+                "name", event.getName(),
+                "category", event.getCategory() != null ? event.getCategory().toString() : null,
+                "venue", event.getVenue(),
+                "description", description,
+                "eventDate", event.getEventDate(),
+                "rating", event.getRating(),
+                "status", event.getStatus() != null ? event.getStatus().toString() : null
+        ));
+        details.put("source", source);
+
+        // Notify observers for MongoDB logging
+        if (observers != null) {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("eventId", eventId);
+            payload.put("details", details);
+            for (EntityObserver observer : observers) {
+                observer.onEvent("INDEXED", payload);
+            }
+        }
+    }
+
+    // ── Remove event from Elasticsearch index ─────────────────────────────────
+    @Transactional
+    public void removeFromIndex(Long eventId) {
+        // Delete by id using the built-in method (since document ID = eventId)
+        eventSearchRepository.deleteById(eventId);
+        logger.info("Removed event {} from Elasticsearch index", eventId);
+
+        // Log deletion to MongoDB
+        Map<String, Object> details = new HashMap<>();
+        details.put("eventId", eventId);
+        details.put("source", "auto_crud_delete");
+
+        if (observers != null) {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("eventId", eventId);
+            payload.put("details", details);
+            for (EntityObserver observer : observers) {
+                observer.onEvent("EVENT_DELETED", payload);
+            }
+        }
     }
 }
