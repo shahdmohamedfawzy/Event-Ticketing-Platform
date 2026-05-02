@@ -1,9 +1,10 @@
 package com.team23.eventticketing.event.service;
 
 import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
-import co.elastic.clients.elasticsearch._types.query_dsl.DateRangeQuery;
 import co.elastic.clients.elasticsearch._types.query_dsl.NumberRangeQuery;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
+import co.elastic.clients.elasticsearch._types.query_dsl.UntypedRangeQuery;
+import co.elastic.clients.json.JsonData;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,6 +39,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -462,11 +464,12 @@ public class EventService {
             if (startDate != null || endDate != null) {
                 LocalDate sd = startDate;
                 LocalDate ed = endDate;
+                DateTimeFormatter dtf = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
                 filterQueries.add(Query.of(q -> q.range(r -> {
-                    DateRangeQuery.Builder b = new DateRangeQuery.Builder().field("eventDate");
-                    if (sd != null) b.gte(sd.atStartOfDay().toString());
-                    if (ed != null) b.lte(ed.atTime(LocalTime.MAX).toString());
-                    return r.date(b.build());
+                    UntypedRangeQuery.Builder b = new UntypedRangeQuery.Builder().field("eventDate");
+                    if (sd != null) b.gte(JsonData.of(sd.atStartOfDay().format(dtf)));
+                    if (ed != null) b.lte(JsonData.of(ed.atTime(23, 59, 59).format(dtf)));
+                    return r.untyped(b.build());
                 })));
             }
 
