@@ -6,5 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface EventSearchRepository extends ElasticsearchRepository<EventSearchDocument, Long> {
+}
     // No custom methods - use the built-in ones
 }
