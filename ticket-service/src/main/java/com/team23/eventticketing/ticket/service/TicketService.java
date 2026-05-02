@@ -30,6 +30,7 @@ import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.model.TicketScanEvent;
 import com.team23.eventticketing.ticket.model.TicketScanEventKey;
 import com.team23.eventticketing.ticket.model.TicketStatus;
+import com.team23.eventticketing.ticket.adapter.ObjectArrayDtoAdapter;
 import com.team23.eventticketing.ticket.observer.MongoEventLogger;
 import com.team23.eventticketing.ticket.repository.CassandraTicketScanRepository;
 import com.team23.eventticketing.ticket.repository.TicketRepository;
@@ -180,17 +181,10 @@ public class TicketService {
 
     public List<NearbyTicketDTO> findNearbyTickets(Double lat, Double lon, Double radiusKm) {
         List<Object[]> rows = ticketRepository.findNearbyTickets(lat, lon, radiusKm);
+        ObjectArrayDtoAdapter adapter = new ObjectArrayDtoAdapter();
         List<NearbyTicketDTO> result = new ArrayList<>();
         for (Object[] row : rows) {
-            NearbyTicketDTO dto = new NearbyTicketDTO();
-            dto.setTicketId(((Number) row[0]).longValue());
-            dto.setAttendeeName((String) row[1]);
-            dto.setBookingId(((Number) row[2]).longValue());
-            dto.setEventName((String) row[3]);
-            dto.setEventLat(row[4] != null ? ((Number) row[4]).doubleValue() : null);
-            dto.setEventLon(row[5] != null ? ((Number) row[5]).doubleValue() : null);
-            dto.setDistanceKm(row[6] != null ? ((Number) row[6]).doubleValue() : null);
-            result.add(dto);
+            result.add(adapter.adapt(row));
         }
         return result;
     }
