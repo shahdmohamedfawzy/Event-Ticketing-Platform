@@ -3,6 +3,7 @@ package com.team23.eventticketing.event.controller;
 import com.team23.eventticketing.event.dto.*;
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.model.EventCategory;
+import com.team23.eventticketing.event.model.EventSearchDocument;
 import com.team23.eventticketing.event.service.EventService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -59,6 +60,21 @@ public class EventController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
         return ResponseEntity.ok(eventService.searchEvents(category, startDate, endDate));
+    }
+
+    // [S2-F10] Full-Text Event Search — MUST be before /{id}
+    @GetMapping("/search/full-text")
+    public ResponseEntity<List<EventSearchDocument>> searchEventsFullText(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String venue,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) Double minRating,
+            @RequestParam(required = false) Double maxRating) {
+        return ResponseEntity.ok(eventService.searchEventsFullText(
+                query, category, venue, status, startDate, endDate, minRating, maxRating));
     }
 
     // [S2-F9] Get Events with Unverified Sessions — MUST be before /{id}
