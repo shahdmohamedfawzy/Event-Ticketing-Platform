@@ -53,6 +53,7 @@ services:
 
   elasticsearch:
     image: elasticsearch:9.0.3
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.0.3
     container_name: eventticketing-elasticsearch
     ports:
       - "9200:9200"
@@ -63,7 +64,7 @@ services:
     volumes:
       - es-data:/usr/share/elasticsearch/data
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      test: [ "CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1" ]
       interval: 10s
       timeout: 5s
       retries: 10
