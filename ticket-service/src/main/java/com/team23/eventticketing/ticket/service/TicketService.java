@@ -210,6 +210,7 @@ public class TicketService {
     }
 
     // S4-F9: Find Unused Tickets for Upcoming Events
+    @Cacheable(value = "ticket-service::S4-F9", key = "'all'")
     public List<UnusedTicketDTO> findUnusedTicketsForUpcomingEvents() {
         Object[] results = ticketRepository.findUnusedTicketsForUpcomingEvents();
         List<UnusedTicketDTO> tickets = new ArrayList<>();
@@ -233,6 +234,7 @@ public class TicketService {
     }
 
     // S4-F8: Event Attendance Summary
+    @Cacheable(value = "ticket-service::S4-F8", key = "#eventId")
     public EventAttendanceSummaryDTO getEventAttendanceSummary(Long eventId) {
         List<Object[]> results = ticketRepository.getEventAttendanceSummary(eventId);
 
@@ -288,6 +290,7 @@ public class TicketService {
     }
 
     // S4-F5: Filter Tickets by Metadata
+    @Cacheable(value = "ticket-service::S4-F5", key = "#key + '::' + #operator + '::' + #value")
     public List<Ticket> filterTicketsByMetadata(String key, String operator, String value) {
         if (!operator.equals("eq") && !operator.equals("gt") && !operator.equals("lt")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid operator. Allowed: eq, gt, lt");
