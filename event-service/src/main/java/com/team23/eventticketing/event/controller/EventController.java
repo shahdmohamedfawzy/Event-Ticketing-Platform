@@ -137,10 +137,24 @@ public class EventController {
         return ResponseEntity.ok().build();
     }
 
-    // ── [S2-F12] Get Event Performance Dashboard ─────────────────────────────
+    // [S2-F12] Get Event Performance Dashboard
     @GetMapping("/{id}/dashboard")
     public ResponseEntity<EventDashboardDTO> getEventDashboard(@PathVariable Long id) {
         return ResponseEntity.ok(eventService.getEventDashboard(id));
+    }
+
+    // [S2-F11] Index Event for Search (Explicit endpoint)
+    @PostMapping("/{id}/index")
+    public ResponseEntity<Void> indexEvent(@PathVariable Long id) {
+        try {
+            eventService.indexEvent(id, "explicit");
+            return ResponseEntity.ok().build();
+        } catch (RuntimeException e) {
+            if (e.getMessage().contains("not found")) {
+                return ResponseEntity.notFound().build();
+            }
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
     }
 
     @ExceptionHandler(RuntimeException.class)
