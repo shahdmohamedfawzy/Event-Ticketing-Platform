@@ -1,13 +1,19 @@
 package com.team23.eventticketing.event.service;
 
+import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
+import co.elastic.clients.elasticsearch._types.query_dsl.DateRangeQuery;
+import co.elastic.clients.elasticsearch._types.query_dsl.NumberRangeQuery;
+import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.team23.eventticketing.event.adapter.ElasticsearchHitAdapter;
 import com.team23.eventticketing.event.adapter.ObjectArrayDtoAdapter;
 import com.team23.eventticketing.event.config.CacheUtils;
 import com.team23.eventticketing.event.dto.*;
 import com.team23.eventticketing.event.model.BookingRef;
 import com.team23.eventticketing.event.model.Event;
+import com.team23.eventticketing.event.model.EventSearchDocument;
 import com.team23.eventticketing.event.model.EventCategory;
 import com.team23.eventticketing.event.model.EventSession;
 import com.team23.eventticketing.event.model.EventStatus;
@@ -20,6 +26,9 @@ import com.team23.eventticketing.event.repository.UserRefRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.elasticsearch.client.elc.NativeQuery;
+import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
+import org.springframework.data.elasticsearch.core.SearchHits;
 import org.springframework.data.rest.webmvc.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +73,12 @@ public class EventService {
 
     @Autowired
     private List<EntityObserver> observers;
+
+    @Autowired
+    private ElasticsearchOperations elasticsearchOperations;
+
+    @Autowired
+    private ElasticsearchHitAdapter elasticsearchHitAdapter;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -389,5 +405,102 @@ public class EventService {
         }
 
         return dashboard;
+    }
+
+    // ── [S2-F10] Full-Text Event Search ──────────────────────────────────────
+    public List<EventSearchDocument> searchEventsFullText(
+            String queryText,
+            String category,
+            String venue,
+            String status,
+            LocalDate startDate,
+            LocalDate endDate,
+            Double minRating,
+            Double maxRating) {
+
+        String cacheKey = "event-service::S2-F10::" + queryText + "_" + category + "_" + venue
+                + "_" + status + "_" + startDate + "_" + endDate + "_" + minRating + "_" + maxRating;
+        List<EventSearchDocument> cached = getFromCache(cacheKey, new TypeReference<List<EventSearchDocument>>() {});
+        if (cached != null) return cached;
+
+        try {
+            List<Query> mustQueries = new ArrayList<>();
+            List<Query> filterQueries = new ArrayList<>();
+
+            if (queryText != null && !queryText.trim().isEmpty()) {
+                String q = queryText;
+                mustQueries.add(Query.of(qb -> qb.multiMatch(mm -> mm
+                        .query(q)
+                        .fields(List.of("name", "description", "venue"))
+                )));
+            }
+
+            if (category != null && !category.trim().isEmpty()) {
+                String cat = category.toUpperCase();
+                filterQueries.add(Query.of(q -> q.term(t -> t
+                        .field("category")
+                        .value(cat)
+                )));
+            }
+
+            if (venue != null && !venue.trim().isEmpty()) {
+                String v = venue;
+                filterQueries.add(Query.of(q -> q.match(m -> m
+                        .field("venue")
+                        .query(v)
+                )));
+            }
+
+            if (status != null && !status.trim().isEmpty()) {
+                String st = status.toUpperCase();
+                filterQueries.add(Query.of(q -> q.term(t -> t
+                        .field("status")
+                        .value(st)
+                )));
+            }
+
+            if (startDate != null || endDate != null) {
+                LocalDate sd = startDate;
+                LocalDate ed = endDate;
+                filterQueries.add(Query.of(q -> q.range(r -> {
+                    DateRangeQuery.Builder b = new DateRangeQuery.Builder().field("eventDate");
+                    if (sd != null) b.gte(sd.atStartOfDay().toString());
+                    if (ed != null) b.lte(ed.atTime(LocalTime.MAX).toString());
+                    return r.date(b.build());
+                })));
+            }
+
+            if (minRating != null || maxRating != null) {
+                Double min = minRating;
+                Double max = maxRating;
+                filterQueries.add(Query.of(q -> q.range(r -> {
+                    NumberRangeQuery.Builder b = new NumberRangeQuery.Builder().field("rating");
+                    if (min != null) b.gte(min);
+                    if (max != null) b.lte(max);
+                    return r.number(b.build());
+                })));
+            }
+
+            BoolQuery boolQuery = new BoolQuery.Builder()
+                    .must(mustQueries)
+                    .filter(filterQueries)
+                    .build();
+
+            NativeQuery nativeQuery = NativeQuery.builder()
+                    .withQuery(Query.of(q -> q.bool(boolQuery)))
+                    .build();
+
+            SearchHits<EventSearchDocument> hits = elasticsearchOperations.search(
+                    nativeQuery, EventSearchDocument.class);
+
+            List<EventSearchDocument> result = hits.getSearchHits().stream()
+                    .map(elasticsearchHitAdapter::adapt)
+                    .collect(Collectors.toList());
+
+            putInCache(cacheKey, result, 300);
+            return result;
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 }
