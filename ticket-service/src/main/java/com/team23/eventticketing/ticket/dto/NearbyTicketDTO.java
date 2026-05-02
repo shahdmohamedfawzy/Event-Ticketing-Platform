@@ -24,6 +24,32 @@ public class NearbyTicketDTO {
         this.distanceKm = distanceKm;
     }
 
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    public static class Builder {
+        private Long ticketId;
+        private String attendeeName;
+        private Long bookingId;
+        private String eventName;
+        private Double eventLat;
+        private Double eventLon;
+        private Double distanceKm;
+
+        public Builder ticketId(Long ticketId) { this.ticketId = ticketId; return this; }
+        public Builder attendeeName(String attendeeName) { this.attendeeName = attendeeName; return this; }
+        public Builder bookingId(Long bookingId) { this.bookingId = bookingId; return this; }
+        public Builder eventName(String eventName) { this.eventName = eventName; return this; }
+        public Builder eventLat(Double eventLat) { this.eventLat = eventLat; return this; }
+        public Builder eventLon(Double eventLon) { this.eventLon = eventLon; return this; }
+        public Builder distanceKm(Double distanceKm) { this.distanceKm = distanceKm; return this; }
+
+        public NearbyTicketDTO build() {
+            return new NearbyTicketDTO(ticketId, attendeeName, bookingId, eventName, eventLat, eventLon, distanceKm);
+        }
+    }
+
     public Long getTicketId() {
         return ticketId;
     }
