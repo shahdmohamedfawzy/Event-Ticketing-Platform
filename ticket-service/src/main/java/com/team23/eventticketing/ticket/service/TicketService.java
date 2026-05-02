@@ -89,7 +89,9 @@ public class TicketService {
         }
 
         try {
-            return ticketRepository.save(existing);
+            Ticket saved = ticketRepository.save(existing);
+            mongoEventLogger.onEvent("TICKET_UPDATED", saved);
+            return saved;
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Update failed: " + e.getMessage());
         }
@@ -98,6 +100,7 @@ public class TicketService {
     @Transactional
     public void deleteTicket(Long id) {
         ticketRepository.deleteById(id);
+        mongoEventLogger.onEvent("TICKET_DELETED", Map.of("ticketId", id));
     }
 
     @Caching(evict = {
@@ -146,6 +149,7 @@ public class TicketService {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(olderThanDays);
         long count = ticketRepository.countExpiredOrCancelledBefore(cutoff);
         ticketRepository.deleteExpiredOrCancelledBefore(cutoff);
+        mongoEventLogger.onEvent("TICKETS_PURGED", Map.of("olderThanDays", olderThanDays, "purgedCount", count));
         return count;
     }
 
@@ -206,6 +210,7 @@ public class TicketService {
         }).collect(Collectors.toList());
 
         ticketRepository.saveAll(tickets);
+        mongoEventLogger.onEvent("BATCH_TICKETS_ISSUED", Map.of("bookingId", bookingId, "count", tickets.size()));
         return tickets.size();
     }
 
