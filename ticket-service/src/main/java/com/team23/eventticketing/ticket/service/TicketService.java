@@ -217,14 +217,14 @@ public class TicketService {
         if (results != null && results.length > 0) {
             for (Object result : results) {
                 Object[] row = (Object[]) result;
-                UnusedTicketDTO dto = new UnusedTicketDTO(
-                        ((Number) row[0]).longValue(),
-                        (String) row[1],
-                        (String) row[2],
-                        ((Number) row[3]).longValue(),
-                        (String) row[4],
-                        (LocalDateTime) row[5]
-                );
+                UnusedTicketDTO dto = UnusedTicketDTO.builder()
+                        .ticketId(((Number) row[0]).longValue())
+                        .attendeeName((String) row[1])
+                        .ticketCode((String) row[2])
+                        .bookingId(((Number) row[3]).longValue())
+                        .eventName((String) row[4])
+                        .eventDate((LocalDateTime) row[5])
+                        .build();
                 tickets.add(dto);
             }
         }
@@ -245,8 +245,16 @@ public class TicketService {
         Integer used = result[1] != null ? ((Number) result[1]).intValue() : 0;
         Integer valid = result[2] != null ? ((Number) result[2]).intValue() : 0;
         LocalDateTime lastCheckIn = (LocalDateTime) result[3];
+        double rate = (total > 0) ? (used * 100.0 / total) : 0.0;
 
-        return new EventAttendanceSummaryDTO(eventId, total, used, valid, lastCheckIn);
+        return EventAttendanceSummaryDTO.builder()
+                .eventId(eventId)
+                .totalTickets(total)
+                .usedTickets(used)
+                .validTickets(valid)
+                .attendanceRate(rate)
+                .lastCheckIn(lastCheckIn)
+                .build();
     }
 
     @Cacheable(value = "ticket-service::S4-F10", key = "#startDate + '::' + #endDate")
