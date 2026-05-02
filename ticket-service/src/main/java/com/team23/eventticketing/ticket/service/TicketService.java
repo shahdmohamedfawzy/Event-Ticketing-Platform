@@ -163,7 +163,7 @@ public class TicketService {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(olderThanDays);
         long count = ticketRepository.countExpiredOrCancelledBefore(cutoff);
         ticketRepository.deleteExpiredOrCancelledBefore(cutoff);
-        mongoEventLogger.onEvent("TICKETS_PURGED", Map.of("olderThanDays", olderThanDays, "purgedCount", count));
+        mongoEventLogger.onEvent("OLD_DATA_PURGED", Map.of("olderThanDays", olderThanDays, "purgedCount", count));
         return count;
     }
 
