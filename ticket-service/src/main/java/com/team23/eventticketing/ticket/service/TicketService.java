@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
@@ -19,24 +21,35 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.dto.ScanTicketRequest;
 import com.team23.eventticketing.ticket.dto.TicketAnalyticsDTO;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
 import com.team23.eventticketing.ticket.model.Ticket;
+import com.team23.eventticketing.ticket.model.TicketScanEvent;
+import com.team23.eventticketing.ticket.model.TicketScanEventKey;
 import com.team23.eventticketing.ticket.model.TicketStatus;
 import com.team23.eventticketing.ticket.observer.MongoEventLogger;
+import com.team23.eventticketing.ticket.repository.CassandraTicketScanRepository;
 import com.team23.eventticketing.ticket.repository.TicketRepository;
+
+import java.time.Instant;
 
 @Service
 public class TicketService {
 
+    private static final Logger log = LoggerFactory.getLogger(TicketService.class);
+
     private final TicketRepository ticketRepository;
     private final MongoEventLogger mongoEventLogger;
+    private final CassandraTicketScanRepository cassandraTicketScanRepository;
 
-    public TicketService(TicketRepository ticketRepository, MongoEventLogger mongoEventLogger) {
+    public TicketService(TicketRepository ticketRepository, MongoEventLogger mongoEventLogger,
+                         CassandraTicketScanRepository cassandraTicketScanRepository) {
         this.ticketRepository = ticketRepository;
         this.mongoEventLogger = mongoEventLogger;
+        this.cassandraTicketScanRepository = cassandraTicketScanRepository;
     }
 
     @Transactional
@@ -292,6 +305,37 @@ public class TicketService {
                 .attendanceRate(attendanceRate)
                 .ticketsByStatus(byStatus)
                 .build();
+    }
+
+    // S4-F11: Record Ticket Scan Event
+    @CacheEvict(value = "ticket-service::S4-F10", allEntries = true)
+    public TicketScanEvent recordTicketScanEvent(Long ticketId, ScanTicketRequest request) {
+        ticketRepository.findById(ticketId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found with id: " + ticketId));
+
+        TicketScanEventKey key = new TicketScanEventKey(ticketId, Instant.now());
+        TicketScanEvent scanEvent = new TicketScanEvent(
+                key,
+                request.getScanType(),
+                request.getAttendeeName(),
+                request.getGate(),
+                request.getSection(),
+                request.getSeatNumber(),
+                request.getNotes()
+        );
+
+        try {
+            cassandraTicketScanRepository.save(scanEvent);
+        } catch (Exception e) {
+            log.warn("Failed to persist scan event to Cassandra: {}", e.getMessage());
+        }
+
+        mongoEventLogger.onEvent("TRACKING_RECORDED", Map.of(
+                "ticketId", ticketId,
+                "scanType", request.getScanType() != null ? request.getScanType() : ""
+        ));
+
+        return scanEvent;
     }
 
     // S4-F5: Filter Tickets by Metadata

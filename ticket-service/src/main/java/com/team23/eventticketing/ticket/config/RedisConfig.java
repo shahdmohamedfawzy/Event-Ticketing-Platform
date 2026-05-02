@@ -58,7 +58,7 @@ public class RedisConfig {
         cacheConfigs.put("ticket-service::S4-F8", defaults.entryTtl(Duration.ofMinutes(15)));
         cacheConfigs.put("ticket-service::S4-F9", defaults.entryTtl(Duration.ofMinutes(10)));
         cacheConfigs.put("ticket-service::S4-F10", defaults.entryTtl(Duration.ofMinutes(10)));
-        cacheConfigs.put("ticket-service::ticket", defaults.entryTtl(Duration.ofMinutes(15)));
+cacheConfigs.put("ticket-service::ticket", defaults.entryTtl(Duration.ofMinutes(15)));
 
         return RedisCacheManager.builder(factory)
             .cacheDefaults(defaults.entryTtl(Duration.ofMinutes(10)))
