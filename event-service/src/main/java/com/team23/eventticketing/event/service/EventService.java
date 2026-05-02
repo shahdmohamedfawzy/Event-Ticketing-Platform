@@ -29,12 +29,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Collectors;
-import java.util.Comparator;
 
 @Service
 public class EventService {
@@ -61,8 +57,31 @@ public class EventService {
     @Autowired
     private ObjectMapper objectMapper;
 
+    private final List<EntityObserver> observers = new ArrayList<>();
+
     @Autowired
-    private List<EntityObserver> observers;
+    private com.team23.eventticketing.event.observer.MongoEventLogger mongoEventLogger;
+
+    @jakarta.annotation.PostConstruct
+    public void init() {
+        this.registerObserver(mongoEventLogger);
+    }
+
+    public void registerObserver(EntityObserver observer) {
+        if (!observers.contains(observer)) {
+            observers.add(observer);
+        }
+    }
+
+    public void unregisterObserver(EntityObserver observer) {
+        observers.remove(observer);
+    }
+
+    private void notifyObservers(String eventType, Object payload) {
+        for (EntityObserver observer : observers) {
+            observer.onEvent(eventType, payload);
+        }
+    }
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -104,6 +123,12 @@ public class EventService {
     public Event createEvent(Event event) {
         Event saved = eventRepository.save(event);
         invalidateEventCaches(saved.getId());
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("eventId", saved.getId());
+        payload.put("name", saved.getName());
+        payload.put("status", saved.getStatus());
+        notifyObservers("EVENT_CREATED", payload);
+
         return saved;
     }
 
@@ -136,14 +161,23 @@ public class EventService {
 
         Event saved = eventRepository.save(existing);
         invalidateEventCaches(id);
-        return saved;
-    }
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("eventId", id);
+        payload.put("name", saved.getName());
+        notifyObservers("EVENT_UPDATED", payload);
+
+        return saved;    }
 
     public void deleteEvent(Long id) {
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Event not found with id: " + id));
         eventRepository.delete(event);
         invalidateEventCaches(id);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("eventId", id);
+        payload.put("name", event.getName());
+        notifyObservers("EVENT_DELETED", payload);
     }
 
     // ── [S2-F1] Search Events by Category and Date Range ─────────────────────
@@ -179,8 +213,13 @@ public class EventService {
         Event saved = eventRepository.save(event);
 
         invalidateEventCaches(id);
-        return saved;
-    }
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("eventId", id);
+        payload.put("updatedDetails", detailsUpdate);
+        notifyObservers("EVENT_DETAILS_UPDATED", payload);
+
+        return saved;    }
 
     // ── [S2-F3] Get Event Booking Revenue Summary ─────────────────────────────
     public EventRevenueDTO getEventRevenue(Long id, LocalDate startDate, LocalDate endDate) {
@@ -222,6 +261,11 @@ public class EventService {
 
         eventRepository.updateStatusOnly(id, newStatus.toString());
         invalidateEventCaches(id);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("eventId", id);
+        payload.put("newStatus", newStatus.toString());
+        notifyObservers("EVENT_STATUS_UPDATED", payload);
     }
 
     // ── [S2-F5] Filter Events by Detail Attribute (JSONB) ────────────────────
@@ -280,6 +324,13 @@ public class EventService {
 
         eventRepository.updateRating(eventId, newRating, newTotalRatings);
         invalidateEventCaches(eventId);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("eventId", eventId);
+        payload.put("bookingId", request.getBookingId());
+        payload.put("ratingGiven", request.getRating());
+        payload.put("newAverageRating", newRating);
+        notifyObservers("EVENT_RATED", payload);
     }
 
     // ── [S2-F8] Verify Event Session ──────────────────────────────────────────
@@ -312,6 +363,13 @@ public class EventService {
         eventSessionRepository.updateVerification(sessionId, true, metadataJson);
 
         invalidateEventCaches(eventId);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("eventId", eventId);
+        payload.put("sessionId", sessionId);
+        payload.put("verifiedByUserId", verifiedBy);
+        notifyObservers("SESSION_VERIFIED", payload);
+
         return eventRepository.findById(eventId).orElseThrow();
     }
 
@@ -382,11 +440,7 @@ public class EventService {
         payload.put("eventId", eventId);
         payload.put("dashboardData", dashboard);
 
-        if (observers != null) {
-            for (EntityObserver observer : observers) {
-                observer.onEvent("DASHBOARD_VIEWED", payload);
-            }
-        }
+        notifyObservers("DASHBOARD_VIEWED", payload);
 
         return dashboard;
     }
