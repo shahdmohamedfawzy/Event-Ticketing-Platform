@@ -144,6 +144,10 @@ public class TicketService {
         }
     }
 
+    @Caching(evict = {
+        @CacheEvict(value = "ticket-service::S4-F10", allEntries = true),
+        @CacheEvict(value = "ticket-service::ticket", allEntries = true)
+    })
     @Transactional
     public long purgeExpiredTickets(int olderThanDays) {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(olderThanDays);
