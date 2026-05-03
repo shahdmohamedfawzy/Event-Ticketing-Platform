@@ -23,10 +23,14 @@ spring:
       password: redispass
     mongodb:
       uri: mongodb://root:rootpass@localhost:27017/eventticketingmongo?authSource=admin
-    neo4j:
-      uri: bolt://localhost:7687
+  neo4j:
+    uri: bolt://localhost:7687
+    authentication:
       username: neo4j
       password: neo4jpass
+  cache:
+    redis:
+      time-to-live: 300000
 
 server:
   port: 8083

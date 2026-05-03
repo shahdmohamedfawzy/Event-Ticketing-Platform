@@ -1,8 +1,12 @@
 package com.team23.eventticketing.booking.controller;
 
 import com.team23.eventticketing.booking.dto.BookingCostEstimateDTO;
+import com.team23.eventticketing.booking.dto.EventRecommendationDTO;
 import com.team23.eventticketing.booking.model.Booking;
+import com.team23.eventticketing.booking.security.JwtService;
 import com.team23.eventticketing.booking.service.BookingService;
+import io.jsonwebtoken.Claims;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -30,9 +34,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class BookingController {
 
     private final BookingService bookingService;
+    private final JwtService jwtService;
 
-    public BookingController(BookingService bookingService) {
+    public BookingController(BookingService bookingService, JwtService jwtService) {
         this.bookingService = bookingService;
+        this.jwtService = jwtService;
     }
 
     @PostMapping
@@ -160,5 +166,33 @@ public class BookingController {
 
         BookingAnalyticsDashboardDTO dto = bookingService.getAnalyticsDashboard(startDT, endDT);
         return ResponseEntity.ok(dto);
+    }
+
+    @GetMapping("/recommendations")
+    public ResponseEntity<List<EventRecommendationDTO>> getRecommendations(
+            @RequestParam Long userId,
+            @RequestParam(defaultValue = "5") Integer limit,
+            HttpServletRequest request) {
+
+        JwtCaller caller = getJwtCaller(request);
+        if (!"ADMIN".equals(caller.role()) && !caller.userId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Caller is neither the target user nor an ADMIN");
+        }
+
+        return ResponseEntity.ok(bookingService.getRecommendations(userId, limit == null ? 5 : limit));
+    }
+
+    private JwtCaller getJwtCaller(HttpServletRequest request) {
+        String header = request.getHeader("Authorization");
+        String token = header.substring(7);
+        Claims claims = jwtService.extractAllClaims(token);
+        Object uidClaim = claims.get("uid");
+        Long uid = uidClaim instanceof Number number ? number.longValue() : Long.valueOf(uidClaim.toString());
+        String role = String.valueOf(claims.get("role"));
+        return new JwtCaller(uid, role);
+    }
+
+    private record JwtCaller(Long userId, String role) {
     }
 }

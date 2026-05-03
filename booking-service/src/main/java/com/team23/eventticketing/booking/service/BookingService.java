@@ -1,11 +1,13 @@
 package com.team23.eventticketing.booking.service;
 
 import com.team23.eventticketing.booking.dto.BookingCostEstimateDTO;
+import com.team23.eventticketing.booking.dto.EventRecommendationDTO;
 import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingStatus;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
 import org.springframework.dao.InvalidDataAccessResourceUsageException;
+import org.springframework.data.neo4j.core.Neo4jClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,8 +27,10 @@ import com.team23.eventticketing.booking.dto.BookingAnalyticsDashboardDTO;
 import java.util.LinkedHashMap;
 import com.team23.eventticketing.booking.observer.MongoEventLogger;
 import com.team23.eventticketing.booking.observer.EntityObserver;
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import org.springframework.cache.annotation.Cacheable;
+import java.util.HashMap;
 
 @Service
 public class BookingService {
@@ -35,16 +39,19 @@ public class BookingService {
     private final BookingItemRepository bookingItemRepository;
     private final CrossServiceWriter crossServiceWriter;
     private final MongoEventLogger mongoEventLogger;
+    private final Neo4jClient neo4jClient;
     private final List<EntityObserver> observers = new ArrayList<>();
 
     public BookingService(BookingRepository bookingRepository,
                           BookingItemRepository bookingItemRepository,
                           CrossServiceWriter crossServiceWriter,
-                          MongoEventLogger mongoEventLogger) {
+                          MongoEventLogger mongoEventLogger,
+                          Neo4jClient neo4jClient) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
         this.crossServiceWriter = crossServiceWriter;
         this.mongoEventLogger = mongoEventLogger;
+        this.neo4jClient = neo4jClient;
         this.observers.add(mongoEventLogger);
     }
 
@@ -57,6 +64,9 @@ public class BookingService {
 
     @Transactional
     public Booking createBooking(Booking booking) {
+        if (booking.getBookingDate() == null) {
+            booking.setBookingDate(LocalDateTime.now());
+        }
         return bookingRepository.save(booking);
     }
 
@@ -174,7 +184,18 @@ public class BookingService {
         booking.setStatus(BookingStatus.CONFIRMED);
         booking.setConfirmedAt(LocalDateTime.now());
 
-        return bookingRepository.save(booking);
+        Booking saved = bookingRepository.save(booking);
+
+        neo4jClient.query("""
+                MERGE (u:User {userId: $userId})
+                MERGE (e:Event {eventId: $eventId})
+                MERGE (u)-[:ATTENDED]->(e)
+                """)
+                .bind(saved.getUserId()).to("userId")
+                .bind(eventId).to("eventId")
+                .run();
+
+        return saved;
 
     }
 
@@ -347,5 +368,84 @@ public class BookingService {
         } catch (Exception e) {
             // soft dependency
         }
+    }
+
+    @Cacheable(value = "booking-service", key = "'S3-F12::recommendations::' + #userId + '::' + #limit")
+    public List<EventRecommendationDTO> getRecommendations(Long userId, int limit) {
+        if (bookingRepository.countUserById(userId) == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found with id: " + userId);
+        }
+
+        int effectiveLimit = Math.max(limit, 0);
+        if (effectiveLimit == 0) {
+            return List.of();
+        }
+
+        List<RecommendationScore> scores = neo4jClient.query("""
+                MATCH (target:User {userId: $userId})-[:ATTENDED]->(shared:Event)<-[:ATTENDED]-(similar:User)
+                MATCH (similar)-[:ATTENDED]->(recommended:Event)
+                WHERE NOT (target)-[:ATTENDED]->(recommended)
+                RETURN recommended.eventId AS eventId, count(DISTINCT similar) AS score
+                ORDER BY score DESC, eventId ASC
+                LIMIT $limit
+                """)
+                .bind(userId).to("userId")
+                .bind(effectiveLimit).to("limit")
+                .fetchAs(RecommendationScore.class)
+                .mappedBy((typeSystem, record) -> new RecommendationScore(
+                        record.get("eventId").asLong(),
+                        record.get("score").asLong()))
+                .all()
+                .stream()
+                .toList();
+
+        if (scores.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, Long> scoreByEventId = scores.stream()
+                .collect(Collectors.toMap(
+                        RecommendationScore::eventId,
+                        RecommendationScore::score,
+                        (left, right) -> left,
+                        LinkedHashMap::new));
+
+        List<Long> eventIds = new ArrayList<>(scoreByEventId.keySet());
+        Map<Long, EventRecommendationDTO> detailsByEventId = new HashMap<>();
+
+        for (Object[] row : bookingRepository.findRecommendationEventDetails(eventIds)) {
+            Long eventId = toLong(row[0]);
+            detailsByEventId.put(eventId, new EventRecommendationDTO(
+                    eventId,
+                    (String) row[1],
+                    row[2] == null ? null : row[2].toString(),
+                    toLocalDateTime(row[3]),
+                    scoreByEventId.get(eventId)));
+        }
+
+        return eventIds.stream()
+                .map(detailsByEventId::get)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+    }
+
+    private Long toLong(Object value) {
+        return value instanceof Number number ? number.longValue() : Long.valueOf(value.toString());
+    }
+
+    private LocalDateTime toLocalDateTime(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LocalDateTime localDateTime) {
+            return localDateTime;
+        }
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        return LocalDateTime.parse(value.toString());
+    }
+
+    private record RecommendationScore(Long eventId, Long score) {
     }
 }

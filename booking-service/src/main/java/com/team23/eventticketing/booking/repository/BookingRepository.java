@@ -50,6 +50,16 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = "SELECT * FROM bookings WHERE metadata ->> :key = :value", nativeQuery = true)
     List<Booking> findByMetadataKeyValue(@Param("key") String key, @Param("value") String value);
 
+    @Query(value = "SELECT COUNT(*) FROM users WHERE id = :userId", nativeQuery = true)
+    Integer countUserById(@Param("userId") Long userId);
+
+    @Query(value = """
+    SELECT id, name, category::text, event_date
+    FROM events
+    WHERE id IN (:eventIds)
+    """, nativeQuery = true)
+    List<Object[]> findRecommendationEventDetails(@Param("eventIds") List<Long> eventIds);
+
     @Modifying
     @Transactional
     @Query(value = "UPDATE tickets SET status = 'CANCELLED' WHERE booking_id = :bookingId AND status = 'VALID'", nativeQuery = true)
