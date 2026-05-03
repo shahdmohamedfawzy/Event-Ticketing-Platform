@@ -565,7 +565,11 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be >= 0");
         }
 
-        if (size <= 0) {
+        if (size < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "size must be >= 0");
+        }
+
+        if (size == 0) {
             size = 10;
         }
 
@@ -734,5 +738,32 @@ public class UserService {
                 .getAuthorities()
                 .stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+    }
+
+    public User getUserByIdWithOwnerCheck(Long id, String authHeader) {
+        Long tokenUserId = extractUserIdFromBearerToken(authHeader);
+        if (!isAdmin() && !tokenUserId.equals(id)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+        return userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+    }
+
+    @Transactional
+    public User updateUserWithOwnerCheck(Long id, User user, String authHeader) {
+        Long tokenUserId = extractUserIdFromBearerToken(authHeader);
+        if (!isAdmin() && !tokenUserId.equals(id)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+        return updateUser(id, user);
+    }
+
+    @Transactional
+    public void deleteUserWithOwnerCheck(Long id, String authHeader) {
+        Long tokenUserId = extractUserIdFromBearerToken(authHeader);
+        if (!isAdmin() && !tokenUserId.equals(id)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+        deleteUser(id);
     }
 }

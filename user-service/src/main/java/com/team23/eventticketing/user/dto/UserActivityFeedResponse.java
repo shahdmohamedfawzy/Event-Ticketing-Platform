@@ -45,6 +45,10 @@ public class UserActivityFeedResponse {
     public List<UserActivityDTO> getActivities() {
         return activities;
     }
+    public List<UserActivityDTO> getContent() {
+        return activities;
+    }
+
 
     public static Builder builder() {
         return new Builder();
