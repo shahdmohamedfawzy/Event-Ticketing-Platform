@@ -7,8 +7,8 @@ import com.team23.eventticketing.booking.model.BookingStatus;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
 import org.springframework.dao.InvalidDataAccessResourceUsageException;
-import org.springframework.data.neo4j.core.Neo4jClient;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -28,6 +28,10 @@ import java.util.LinkedHashMap;
 import com.team23.eventticketing.booking.observer.MongoEventLogger;
 import com.team23.eventticketing.booking.observer.EntityObserver;
 import java.sql.Timestamp;
+import com.team23.eventticketing.booking.adapter.BookingAnalyticsObjectArrayAdapter;
+import com.team23.eventticketing.booking.config.CacheUtils;
+import com.team23.eventticketing.booking.repository.AttendanceGraphClient;
+import com.team23.eventticketing.booking.repository.UserNodeRepository;
 import java.util.ArrayList;
 import org.springframework.cache.annotation.Cacheable;
 import java.util.HashMap;
@@ -39,19 +43,39 @@ public class BookingService {
     private final BookingItemRepository bookingItemRepository;
     private final CrossServiceWriter crossServiceWriter;
     private final MongoEventLogger mongoEventLogger;
-    private final Neo4jClient neo4jClient;
+    private final BookingAnalyticsObjectArrayAdapter analyticsAdapter;
+    private final UserNodeRepository userNodeRepository;
+    private final AttendanceGraphClient attendanceGraphClient;
+    private final CacheUtils cacheUtils;
     private final List<EntityObserver> observers = new ArrayList<>();
+
+    @Autowired
+    public BookingService(BookingRepository bookingRepository,
+                          BookingItemRepository bookingItemRepository,
+                          CrossServiceWriter crossServiceWriter,
+                          MongoEventLogger mongoEventLogger,
+                          BookingAnalyticsObjectArrayAdapter analyticsAdapter,
+                          CacheUtils cacheUtils) {
+        this(bookingRepository, bookingItemRepository, crossServiceWriter, mongoEventLogger,
+                analyticsAdapter, null, null, cacheUtils);
+    }
 
     public BookingService(BookingRepository bookingRepository,
                           BookingItemRepository bookingItemRepository,
                           CrossServiceWriter crossServiceWriter,
                           MongoEventLogger mongoEventLogger,
-                          Neo4jClient neo4jClient) {
+                          BookingAnalyticsObjectArrayAdapter analyticsAdapter,
+                          UserNodeRepository userNodeRepository,
+                          AttendanceGraphClient attendanceGraphClient,
+                          CacheUtils cacheUtils) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
         this.crossServiceWriter = crossServiceWriter;
         this.mongoEventLogger = mongoEventLogger;
-        this.neo4jClient = neo4jClient;
+        this.analyticsAdapter = analyticsAdapter;
+        this.userNodeRepository = userNodeRepository;
+        this.attendanceGraphClient = attendanceGraphClient;
+        this.cacheUtils = cacheUtils;
         this.observers.add(mongoEventLogger);
     }
 
@@ -62,14 +86,29 @@ public class BookingService {
         for (EntityObserver o : observers) o.onEvent(eventType, payload);
     }
 
+    private void invalidateBookingCaches(Long bookingId, Long eventId) {
+        if (bookingId != null) cacheUtils.evict("booking-service::booking::" + bookingId);
+        cacheUtils.evictByPattern("booking-service::S3-F*::*");
+        if (eventId != null) cacheUtils.evict("event-service::S2-F12::" + eventId);
+    }
+
     @Transactional
     public Booking createBooking(Booking booking) {
         if (booking.getBookingDate() == null) {
             booking.setBookingDate(LocalDateTime.now());
         }
-        return bookingRepository.save(booking);
+        Booking saved = bookingRepository.save(booking);
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", saved.getId());
+        payload.put("userId", saved.getUserId());
+        payload.put("eventId", saved.getEventId());
+        payload.put("status", saved.getStatus() != null ? saved.getStatus().name() : null);
+        notifyObservers("BOOKING_CREATED", payload);
+        invalidateBookingCaches(saved.getId(), saved.getEventId());
+        return saved;
     }
 
+    @Cacheable(cacheNames = "booking-15min", key = "'booking-service::booking::' + #id")
     public Booking getBookingById(Long id) {
         return bookingRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -86,6 +125,8 @@ public class BookingService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Booking not found with id: " + id));
 
+        Long oldEventId = existing.getEventId();
+
         if (booking.getUserId() != null) existing.setUserId(booking.getUserId());
         if (booking.getEventId() != null) existing.setEventId(booking.getEventId());
         if (booking.getContactEmail() != null) existing.setContactEmail(booking.getContactEmail());
@@ -94,34 +135,45 @@ public class BookingService {
         if (booking.getMetadata() != null) existing.setMetadata(booking.getMetadata());
         if (booking.getConfirmedAt() != null) existing.setConfirmedAt(booking.getConfirmedAt());
 
-        return bookingRepository.save(existing);
+        Booking saved = bookingRepository.save(existing);
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", saved.getId());
+        payload.put("status", saved.getStatus() != null ? saved.getStatus().name() : null);
+        notifyObservers("BOOKING_UPDATED", payload);
+
+        invalidateBookingCaches(saved.getId(), saved.getEventId());
+        if (oldEventId != null && !oldEventId.equals(saved.getEventId())) {
+            cacheUtils.evict("event-service::S2-F12::" + oldEventId);
+        }
+        return saved;
     }
 
     @Transactional
     public void deleteBooking(Long id) {
+        Long eventId = bookingRepository.findById(id).map(Booking::getEventId).orElse(null);
         bookingRepository.deleteById(id);
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", id);
+        notifyObservers("BOOKING_DELETED", payload);
+        invalidateBookingCaches(id, eventId);
     }
 
 
+    @Cacheable(cacheNames = "booking-10min",
+            key = "'booking-service::S3-F6::' + #startDate + '::' + #endDate")
     public BookingAnalyticsDTO getAnalytics(LocalDateTime startDate, LocalDateTime endDate) {
         List<Object[]> results = bookingRepository.getAnalyticsData(startDate, endDate);
-        Object[] row = results.get(0);
-
-        long total = ((Number) row[0]).longValue();
-        long completed = ((Number) row[1]).longValue();
-        long cancelled = ((Number) row[2]).longValue();
-        double revenue = ((Number) row[3]).doubleValue();
-
-        double avg = completed > 0 ? revenue / completed : 0;
-        double rate = total > 0 ? (completed * 100.0) / total : 0;
-
-        return new BookingAnalyticsDTO(total, completed, cancelled, revenue, avg, rate);
+        return analyticsAdapter.adapt(results.get(0));
     }
 
+    @Cacheable(cacheNames = "booking-5min",
+            key = "'booking-service::S3-F1::' + (#status ?: 'NULL') + '::' + #startDate + '::' + #endDate")
     public List<Booking> searchByStatusAndDateRange(String status, LocalDateTime startDate, LocalDateTime endDate) {
         return bookingRepository.searchByStatusAndDateRange(status, startDate, endDate);
     }
 
+    @Cacheable(cacheNames = "booking-5min",
+            key = "'booking-service::S3-F3::' + #eventId + '::' + #ticketCount + '::' + #ticketTier")
     public BookingCostEstimateDTO getBookingCostEstimate(Long eventId, Integer ticketCount, String ticketTier) {
         Double avgCapacity = bookingRepository.findAverageSessionCapacityByEventId(eventId);
         if (avgCapacity == null) {
@@ -158,7 +210,12 @@ public class BookingService {
 
         double estimatedTotal = (ticketCost + serviceFee) * demandMultiplier;
 
-        return new BookingCostEstimateDTO(ticketCost, serviceFee, estimatedTotal, demandMultiplier);
+        return BookingCostEstimateDTO.builder()
+                .ticketCost(ticketCost)
+                .serviceFee(serviceFee)
+                .estimatedTotal(estimatedTotal)
+                .demandMultiplier(demandMultiplier)
+                .build();
     }
 
     @Transactional
@@ -185,18 +242,38 @@ public class BookingService {
         booking.setConfirmedAt(LocalDateTime.now());
 
         Booking saved = bookingRepository.save(booking);
-
-        neo4jClient.query("""
-                MERGE (u:User {userId: $userId})
-                MERGE (e:Event {eventId: $eventId})
-                MERGE (u)-[:ATTENDED]->(e)
-                """)
-                .bind(saved.getUserId()).to("userId")
-                .bind(eventId).to("eventId")
-                .run();
-
+        recordConfirmedAttendance(saved, eventId);
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", saved.getId());
+        payload.put("eventId", saved.getEventId());
+        notifyObservers("BOOKING_CONFIRMED", payload);
+        invalidateBookingCaches(saved.getId(), saved.getEventId());
         return saved;
+    }
 
+    private void recordConfirmedAttendance(Booking booking, Long eventId) {
+        if (attendanceGraphClient == null) {
+            return;
+        }
+        try {
+            List<Map<String, Object>> userRows = bookingRepository.findUserByIdNative(booking.getUserId());
+            List<Map<String, Object>> eventRows = bookingRepository.findEventForGraphById(eventId);
+            String userName = userRows.isEmpty() ? "" : (String) userRows.get(0).get("name");
+            String eventName = eventRows.isEmpty() ? "" : (String) eventRows.get(0).get("name");
+            Object categoryRaw = eventRows.isEmpty() ? null : eventRows.get(0).get("category");
+            String eventCategory = categoryRaw == null ? "" : categoryRaw.toString();
+            attendanceGraphClient.upsertAttendance(
+                    booking.getUserId(),
+                    userName,
+                    eventId,
+                    eventName,
+                    eventCategory,
+                    booking.getId(),
+                    LocalDateTime.now());
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Recommendation graph unavailable: " + e.getMessage());
+        }
     }
 
     @Transactional
@@ -227,9 +304,14 @@ public class BookingService {
                     booking.getId(), booking.getUserId(), booking.getTotalAmount());
         } catch (InvalidDataAccessResourceUsageException missingTable) {
             // ticket_sales table doesn't exist — sales-service hasn't deployed its schema
-         
+
         }
 
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", booking.getId());
+        payload.put("totalAmount", booking.getTotalAmount());
+        notifyObservers("BOOKING_COMPLETED", payload);
+        invalidateBookingCaches(booking.getId(), booking.getEventId());
         return booking;
     }
 
@@ -250,8 +332,13 @@ public class BookingService {
                 crossServiceWriter.cancelValidTickets(id);
             } catch (InvalidDataAccessResourceUsageException missingTable) {
                 // tickets table doesn't exist — ticket-service hasn't deployed its schema
-              
+
             }
+
+            Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("bookingId", booking.getId());
+            notifyObservers("BOOKING_CANCELLED", payload);
+            invalidateBookingCaches(booking.getId(), booking.getEventId());
         }
 
     @Transactional
@@ -288,8 +375,16 @@ public class BookingService {
             booking.getBookingItems().add(item);
         }
 
-        return bookingRepository.save(booking);
+        Booking saved = bookingRepository.save(booking);
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", saved.getId());
+        payload.put("itemCount", requests.size());
+        notifyObservers("ITEMS_ADDED", payload);
+        invalidateBookingCaches(saved.getId(), saved.getEventId());
+        return saved;
     }
+    @Cacheable(cacheNames = "booking-5min",
+            key = "'booking-service::S3-F5::' + #a0 + '::' + #a1")
     public List<Booking> filterByMetadata(String key, String value) {
         if (key == null || key.isBlank() || value == null || value.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key and value must not be blank");
@@ -304,6 +399,8 @@ public class BookingService {
         return bookingItemRepository.findByBookingId(bookingId);
     }
 
+    @Cacheable(cacheNames = "booking-10min",
+            key = "'booking-service::S3-F9::' + #bookingId")
     public BookingDetailsDTO getBookingDetails(Long bookingId) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
@@ -322,11 +419,20 @@ public class BookingService {
                         i.getQuantity(), i.getUnitPrice(), i.getStatus().name(), i.getMetadata()))
                 .collect(Collectors.toList());
 
-        return new BookingDetailsDTO(booking.getId(), booking.getUserId(), booking.getEventId(),
-                booking.getStatus().name(), booking.getTotalAmount(), booking.getMetadata(),
-                itemDTOs, itemDTOs.size(), confirmedCount);
+        return BookingDetailsDTO.builder()
+                .bookingId(booking.getId())
+                .userId(booking.getUserId())
+                .eventId(booking.getEventId())
+                .status(booking.getStatus().name())
+                .totalAmount(booking.getTotalAmount())
+                .metadata(booking.getMetadata())
+                .items(itemDTOs)
+                .totalItems(itemDTOs.size())
+                .confirmedItems(confirmedCount)
+                .build();
     }
-    @Cacheable(value = "booking-service", key = "'S3-F10::' + #start + '_' + #end")
+    @Cacheable(cacheNames = "booking-10min",
+            key = "'booking-service::S3-F10::' + #start + '::' + #end")
     public BookingAnalyticsDashboardDTO getAnalyticsDashboard(LocalDateTime start, LocalDateTime end) {
         List<Object[]> results = bookingRepository.getDashboardData(start, end);
         Object[] row = results.get(0);
@@ -370,7 +476,99 @@ public class BookingService {
         }
     }
 
-    @Cacheable(value = "booking-service", key = "'S3-F12::recommendations::' + #userId + '::' + #limit")
+    /**
+     * S3-F11 — Record User-Event Attendance (§10.3.2).
+     * <p>Order of operations is fixed by spec:
+     * 404 missing booking → 400 not COMPLETED → idempotency check (Neo4j) →
+     * 400 null eventId → cross-service PG lookup → graph upsert → notify observer →
+     * cache invalidation → 200.
+     */
+    @Transactional
+    public Map<String, Object> recordAttendance(Long bookingId) {
+        // (b) 404 if booking not found
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Booking not found with id: " + bookingId));
+
+        // (c) 400 if booking not COMPLETED
+        if (booking.getStatus() != BookingStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Can only record attendance for a COMPLETED booking");
+        }
+
+        // (d) idempotency check — Neo4j marker, not PG
+        boolean alreadyRecorded;
+        try {
+            alreadyRecorded = attendanceGraphClient.isBookingRecorded(bookingId);
+        } catch (Exception e) {
+            // Neo4j is a soft dependency — if the graph is unreachable we cannot
+            // safely record anything, so surface a 503-like 500 rather than
+            // double-counting on retry.
+            org.slf4j.LoggerFactory.getLogger(BookingService.class)
+                    .error("Neo4j idempotency check failed for booking {}: {}", bookingId, e.toString(), e);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Recommendation graph unavailable: " + e.getMessage());
+        }
+        if (alreadyRecorded) {
+            return Map.of(
+                    "bookingId", bookingId,
+                    "status", "ALREADY_RECORDED",
+                    "message", "attendance previously recorded for this booking"
+            );
+        }
+
+        // (e) 400 if booking has no eventId
+        Long eventId = booking.getEventId();
+        if (eventId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "booking has no associated event");
+        }
+
+        // (f) cross-service native SQL lookup — no inter-service HTTP (M3 territory)
+        List<Map<String, Object>> userRows = bookingRepository.findUserByIdNative(booking.getUserId());
+        if (userRows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "User not found with id: " + booking.getUserId());
+        }
+        List<Map<String, Object>> eventRows = bookingRepository.findEventForGraphById(eventId);
+        if (eventRows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "Event not found with id: " + eventId);
+        }
+        Long userId = ((Number) userRows.get(0).get("id")).longValue();
+        String userName = (String) userRows.get(0).get("name");
+        String eventName = (String) eventRows.get(0).get("name");
+        Object categoryRaw = eventRows.get(0).get("category");
+        String eventCategory = categoryRaw == null ? null : categoryRaw.toString();
+
+        // (g) atomic graph upsert
+        attendanceGraphClient.upsertAttendance(userId, userName, eventId, eventName, eventCategory,
+                bookingId, LocalDateTime.now());
+
+        // (h) Observer notify — only on the non-idempotent path (§10.3.2 step h)
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", bookingId);
+        payload.put("userId", userId);
+        payload.put("eventId", eventId);
+        notifyObservers("INTERACTION_RECORDED", payload);
+
+        // §4.4.4 invalidations:
+        //   - S3-F11-specific: wildcard-invalidate S3-F12 recommendations
+        //   - Universal observer rule: data-mutating writes to booking_events
+        //     invalidate the corresponding S3-F10 analytics keys
+        cacheUtils.evictByPattern("booking-service::S3-F12::*");
+        cacheUtils.evictByPattern("booking-service::S3-F10::*");
+
+        return Map.of(
+                "bookingId", bookingId,
+                "userId", userId,
+                "eventId", eventId,
+                "status", "RECORDED",
+                "message", "attendance recorded successfully"
+        );
+    }
+
+    @Cacheable(cacheNames = "booking-10min", key = "'booking-service::S3-F12::recommendations::' + #userId + '::' + #limit")
     public List<EventRecommendationDTO> getRecommendations(Long userId, int limit) {
         if (bookingRepository.countUserById(userId) == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found with id: " + userId);
@@ -381,32 +579,16 @@ public class BookingService {
             return List.of();
         }
 
-        List<RecommendationScore> scores = neo4jClient.query("""
-                MATCH (target:User {userId: $userId})-[:ATTENDED]->(shared:Event)<-[:ATTENDED]-(similar:User)
-                MATCH (similar)-[:ATTENDED]->(recommended:Event)
-                WHERE NOT (target)-[:ATTENDED]->(recommended)
-                RETURN recommended.eventId AS eventId, count(DISTINCT similar) AS score
-                ORDER BY score DESC, eventId ASC
-                LIMIT $limit
-                """)
-                .bind(userId).to("userId")
-                .bind(effectiveLimit).to("limit")
-                .fetchAs(RecommendationScore.class)
-                .mappedBy((typeSystem, record) -> new RecommendationScore(
-                        record.get("eventId").asLong(),
-                        record.get("score").asLong()))
-                .all()
-                .stream()
-                .toList();
-
+        List<AttendanceGraphClient.RecommendationScore> scores =
+                attendanceGraphClient.findRecommendationScores(userId, effectiveLimit);
         if (scores.isEmpty()) {
             return List.of();
         }
 
         Map<Long, Long> scoreByEventId = scores.stream()
                 .collect(Collectors.toMap(
-                        RecommendationScore::eventId,
-                        RecommendationScore::score,
+                        AttendanceGraphClient.RecommendationScore::eventId,
+                        AttendanceGraphClient.RecommendationScore::score,
                         (left, right) -> left,
                         LinkedHashMap::new));
 
@@ -444,8 +626,5 @@ public class BookingService {
             return timestamp.toLocalDateTime();
         }
         return LocalDateTime.parse(value.toString());
-    }
-
-    private record RecommendationScore(Long eventId, Long score) {
     }
 }
