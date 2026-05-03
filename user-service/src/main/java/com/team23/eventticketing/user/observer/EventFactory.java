@@ -1,4 +1,4 @@
-package com.team23.eventticketing.sales.observer;
+package com.team23.eventticketing.user.observer;
 
 import java.util.Map;
 

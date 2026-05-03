@@ -28,12 +28,6 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session ->
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            //.authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
-                .requestMatchers("/actuator/health", "/actuator/**").permitAll()
-                .requestMatchers("/api/users/health", "/health").permitAll()
-                .requestMatchers(HttpMethod.PUT, "/api/users/*/role").hasRole("ADMIN")
-                .anyRequest().authenticated()
             //)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
