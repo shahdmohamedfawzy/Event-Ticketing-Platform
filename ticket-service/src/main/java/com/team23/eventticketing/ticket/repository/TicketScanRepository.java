@@ -12,6 +12,7 @@ import java.util.List;
 @Repository
 public interface TicketScanRepository extends CassandraRepository<TicketScanEvent, TicketScanEventKey> {
 
+    @Query("SELECT * FROM ticket_scan_events WHERE ticket_id = ?0")
     List<TicketScanEvent> findByKeyTicketId(Long ticketId);
 
     @Query("SELECT * FROM ticket_scan_events WHERE ticket_id = ?0 AND timestamp >= ?1 AND timestamp <= ?2")

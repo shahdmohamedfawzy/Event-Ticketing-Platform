@@ -34,11 +34,15 @@ public class TicketScanService {
         ticketRepository.findById(ticketId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
 
-        List<TicketScanEvent> events;
+        List<TicketScanEvent> events = ticketScanRepository.findByKeyTicketId(ticketId);
+
         if (startTime != null && endTime != null) {
-            events = ticketScanRepository.findByKeyTicketIdAndTimestampBetween(ticketId, startTime, endTime);
-        } else {
-            events = ticketScanRepository.findByKeyTicketId(ticketId);
+            final Instant start = startTime;
+            final Instant end = endTime;
+            events = events.stream()
+                    .filter(e -> !e.getKey().getTimestamp().isBefore(start)
+                              && !e.getKey().getTimestamp().isAfter(end))
+                    .collect(Collectors.toList());
         }
 
         return events.stream().map(cassandraRowAdapter::adapt).collect(Collectors.toList());

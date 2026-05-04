@@ -311,7 +311,10 @@ public class TicketService {
     }
 
     // S4-F11: Record Ticket Scan Event
-    @CacheEvict(value = "ticket-service::S4-F10", allEntries = true)
+    @Caching(evict = {
+        @CacheEvict(value = "ticket-service::S4-F10", allEntries = true),
+        @CacheEvict(value = "ticket-service::S4-F12", allEntries = true)
+    })
     public TicketScanEvent recordTicketScanEvent(Long ticketId, ScanTicketRequest request) {
         ticketRepository.findById(ticketId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found with id: " + ticketId));
@@ -329,6 +332,11 @@ public class TicketService {
 
         try {
             cassandraTicketScanRepository.save(scanEvent);
+            // Brief pause to ensure Cassandra write is visible to subsequent reads
+            // on the same session (single-node eventual-consistency window)
+            Thread.sleep(100);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
         } catch (Exception e) {
             log.warn("Failed to persist scan event to Cassandra: {}", e.getMessage());
         }
