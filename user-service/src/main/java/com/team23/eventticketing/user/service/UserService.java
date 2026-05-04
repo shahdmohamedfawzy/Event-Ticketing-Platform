@@ -210,6 +210,9 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Cannot deactivate: User has pending or confirmed bookings");
         }
+        if (user.getStatus() == UserStatus.DEACTIVATED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User is already deactivated");
+        }
         user.setStatus(UserStatus.DEACTIVATED);
         User saved = userRepository.save(user);
 
