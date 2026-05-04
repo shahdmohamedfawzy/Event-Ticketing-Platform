@@ -1,12 +1,14 @@
 package com.team23.eventticketing.booking.service;
 
 import com.team23.eventticketing.booking.dto.BookingCostEstimateDTO;
+import com.team23.eventticketing.booking.dto.EventRecommendationDTO;
 import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingStatus;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
 import org.springframework.dao.InvalidDataAccessResourceUsageException;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -25,12 +27,14 @@ import com.team23.eventticketing.booking.dto.BookingAnalyticsDashboardDTO;
 import java.util.LinkedHashMap;
 import com.team23.eventticketing.booking.observer.MongoEventLogger;
 import com.team23.eventticketing.booking.observer.EntityObserver;
+import java.sql.Timestamp;
 import com.team23.eventticketing.booking.adapter.BookingAnalyticsObjectArrayAdapter;
 import com.team23.eventticketing.booking.config.CacheUtils;
 import com.team23.eventticketing.booking.repository.AttendanceGraphClient;
 import com.team23.eventticketing.booking.repository.UserNodeRepository;
 import java.util.ArrayList;
 import org.springframework.cache.annotation.Cacheable;
+import java.util.HashMap;
 
 @Service
 public class BookingService {
@@ -44,6 +48,17 @@ public class BookingService {
     private final AttendanceGraphClient attendanceGraphClient;
     private final CacheUtils cacheUtils;
     private final List<EntityObserver> observers = new ArrayList<>();
+
+    @Autowired
+    public BookingService(BookingRepository bookingRepository,
+                          BookingItemRepository bookingItemRepository,
+                          CrossServiceWriter crossServiceWriter,
+                          MongoEventLogger mongoEventLogger,
+                          BookingAnalyticsObjectArrayAdapter analyticsAdapter,
+                          CacheUtils cacheUtils) {
+        this(bookingRepository, bookingItemRepository, crossServiceWriter, mongoEventLogger,
+                analyticsAdapter, null, null, cacheUtils);
+    }
 
     public BookingService(BookingRepository bookingRepository,
                           BookingItemRepository bookingItemRepository,
@@ -79,6 +94,9 @@ public class BookingService {
 
     @Transactional
     public Booking createBooking(Booking booking) {
+        if (booking.getBookingDate() == null) {
+            booking.setBookingDate(LocalDateTime.now());
+        }
         Booking saved = bookingRepository.save(booking);
         Map<String, Object> payload = new java.util.HashMap<>();
         payload.put("bookingId", saved.getId());
@@ -224,12 +242,38 @@ public class BookingService {
         booking.setConfirmedAt(LocalDateTime.now());
 
         Booking saved = bookingRepository.save(booking);
+        recordConfirmedAttendance(saved, eventId);
         Map<String, Object> payload = new java.util.HashMap<>();
         payload.put("bookingId", saved.getId());
         payload.put("eventId", saved.getEventId());
         notifyObservers("BOOKING_CONFIRMED", payload);
         invalidateBookingCaches(saved.getId(), saved.getEventId());
         return saved;
+    }
+
+    private void recordConfirmedAttendance(Booking booking, Long eventId) {
+        if (attendanceGraphClient == null) {
+            return;
+        }
+        try {
+            List<Map<String, Object>> userRows = bookingRepository.findUserByIdNative(booking.getUserId());
+            List<Map<String, Object>> eventRows = bookingRepository.findEventForGraphById(eventId);
+            String userName = userRows.isEmpty() ? "" : (String) userRows.get(0).get("name");
+            String eventName = eventRows.isEmpty() ? "" : (String) eventRows.get(0).get("name");
+            Object categoryRaw = eventRows.isEmpty() ? null : eventRows.get(0).get("category");
+            String eventCategory = categoryRaw == null ? "" : categoryRaw.toString();
+            attendanceGraphClient.upsertAttendance(
+                    booking.getUserId(),
+                    userName,
+                    eventId,
+                    eventName,
+                    eventCategory,
+                    booking.getId(),
+                    LocalDateTime.now());
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Recommendation graph unavailable: " + e.getMessage());
+        }
     }
 
     @Transactional
@@ -522,5 +566,65 @@ public class BookingService {
                 "status", "RECORDED",
                 "message", "attendance recorded successfully"
         );
+    }
+
+    @Cacheable(cacheNames = "booking-10min", key = "'booking-service::S3-F12::recommendations::' + #userId + '::' + #limit")
+    public List<EventRecommendationDTO> getRecommendations(Long userId, int limit) {
+        if (bookingRepository.countUserById(userId) == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found with id: " + userId);
+        }
+
+        int effectiveLimit = Math.max(limit, 0);
+        if (effectiveLimit == 0) {
+            return List.of();
+        }
+
+        List<AttendanceGraphClient.RecommendationScore> scores =
+                attendanceGraphClient.findRecommendationScores(userId, effectiveLimit);
+        if (scores.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, Long> scoreByEventId = scores.stream()
+                .collect(Collectors.toMap(
+                        AttendanceGraphClient.RecommendationScore::eventId,
+                        AttendanceGraphClient.RecommendationScore::score,
+                        (left, right) -> left,
+                        LinkedHashMap::new));
+
+        List<Long> eventIds = new ArrayList<>(scoreByEventId.keySet());
+        Map<Long, EventRecommendationDTO> detailsByEventId = new HashMap<>();
+
+        for (Object[] row : bookingRepository.findRecommendationEventDetails(eventIds)) {
+            Long eventId = toLong(row[0]);
+            detailsByEventId.put(eventId, new EventRecommendationDTO(
+                    eventId,
+                    (String) row[1],
+                    row[2] == null ? null : row[2].toString(),
+                    toLocalDateTime(row[3]),
+                    scoreByEventId.get(eventId)));
+        }
+
+        return eventIds.stream()
+                .map(detailsByEventId::get)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+    }
+
+    private Long toLong(Object value) {
+        return value instanceof Number number ? number.longValue() : Long.valueOf(value.toString());
+    }
+
+    private LocalDateTime toLocalDateTime(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LocalDateTime localDateTime) {
+            return localDateTime;
+        }
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        return LocalDateTime.parse(value.toString());
     }
 }

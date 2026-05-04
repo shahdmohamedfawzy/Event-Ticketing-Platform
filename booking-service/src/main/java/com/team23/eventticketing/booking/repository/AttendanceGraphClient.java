@@ -4,6 +4,7 @@ import org.springframework.data.neo4j.core.Neo4jClient;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -58,5 +59,28 @@ public class AttendanceGraphClient {
                         "bookingId", bookingId,
                         "now", now))
                 .run();
+    }
+
+    public List<RecommendationScore> findRecommendationScores(Long userId, int limit) {
+        return neo4jClient.query("""
+                MATCH (target:User {userId: $userId})-[:ATTENDED]->(shared:Event)<-[:ATTENDED]-(similar:User)
+                MATCH (similar)-[:ATTENDED]->(recommended:Event)
+                WHERE NOT (target)-[:ATTENDED]->(recommended)
+                RETURN recommended.eventId AS eventId, count(DISTINCT similar) AS score
+                ORDER BY score DESC, eventId ASC
+                LIMIT $limit
+                """)
+                .bind(userId).to("userId")
+                .bind(limit).to("limit")
+                .fetchAs(RecommendationScore.class)
+                .mappedBy((typeSystem, record) -> new RecommendationScore(
+                        record.get("eventId").asLong(),
+                        record.get("score").asLong()))
+                .all()
+                .stream()
+                .toList();
+    }
+
+    public record RecommendationScore(Long eventId, Long score) {
     }
 }
