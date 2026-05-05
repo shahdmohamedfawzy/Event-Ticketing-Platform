@@ -79,6 +79,10 @@ public class BookingController {
         @RequestParam LocalDate startDate,
         @RequestParam LocalDate endDate) {
 
+        if (startDate.isAfter(endDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
+        }
+
         List<Booking> bookings = bookingService.searchByStatusAndDateRange(
                 status, startDate.atStartOfDay(), endDate.atTime(23, 59, 59));
 
@@ -88,9 +92,16 @@ public class BookingController {
 
     @PostMapping("/estimate")
     public ResponseEntity<BookingCostEstimateDTO> getBookingCostEstimate(@RequestBody Map<String, Object> request) {
-        Long eventId = ((Number) request.get("eventId")).longValue();
-        Integer ticketCount = ((Number) request.get("ticketCount")).intValue();
-        String ticketTier = (String) request.get("ticketTier");
+        if (request == null || !(request.get("eventId") instanceof Number eventIdNum)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "eventId is required and must be a number");
+        }
+        if (!(request.get("ticketCount") instanceof Number ticketCountNum)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ticketCount is required and must be a number");
+        }
+        Long eventId = eventIdNum.longValue();
+        Integer ticketCount = ticketCountNum.intValue();
+        Object tierObj = request.get("ticketTier");
+        String ticketTier = (tierObj instanceof String s && !s.isBlank()) ? s : "standard";
 
         BookingCostEstimateDTO estimate = bookingService.getBookingCostEstimate(eventId, ticketCount, ticketTier);
         return ResponseEntity.ok(estimate);
@@ -115,6 +126,9 @@ public class BookingController {
     public ResponseEntity<BookingAnalyticsDTO> getAnalytics(
             @RequestParam LocalDate startDate,
             @RequestParam LocalDate endDate) {
+        if (startDate.isAfter(endDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
+        }
         return ResponseEntity.ok(bookingService.getAnalytics(
                 startDate.atStartOfDay(), endDate.atTime(23, 59, 59)));
     }
@@ -127,6 +141,9 @@ public class BookingController {
     public ResponseEntity<Booking> addItems(
             @PathVariable Long bookingId,
             @RequestBody List<BookingItemRequest> items) {
+        if (items == null || items.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "items must not be empty");
+        }
         return ResponseEntity.ok(bookingService.addItemsToBooking(bookingId, items));
     }
 

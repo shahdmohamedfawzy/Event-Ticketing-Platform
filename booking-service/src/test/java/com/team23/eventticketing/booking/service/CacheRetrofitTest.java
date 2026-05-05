@@ -56,7 +56,7 @@ class CacheRetrofitTest {
         cacheUtils = mock(CacheUtils.class);
 
         bookingService = new BookingService(bookingRepository, bookingItemRepository,
-                crossServiceWriter, mongoEventLogger, analyticsAdapter, cacheUtils);
+                crossServiceWriter, mongoEventLogger, analyticsAdapter, null, null, cacheUtils);
         bookingItemService = new BookingItemService(bookingItemRepository, bookingRepository,
                 mongoEventLogger, cacheUtils);
     }

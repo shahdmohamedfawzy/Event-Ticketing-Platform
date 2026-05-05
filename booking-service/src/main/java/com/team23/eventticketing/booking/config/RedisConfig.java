@@ -1,9 +1,12 @@
 package com.team23.eventticketing.booking.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -36,6 +39,7 @@ public class RedisConfig {
     }
 
     @Bean
+    @Primary
     public RedisCacheManager cacheManager(RedisConnectionFactory factory) {
         Map<String, RedisCacheConfiguration> configs = new HashMap<>();
         configs.put(CACHE_5_MIN, ttlConfig(Duration.ofMinutes(5)));
@@ -49,11 +53,14 @@ public class RedisConfig {
     }
 
     private RedisCacheConfiguration ttlConfig(Duration ttl) {
-        ObjectMapper mapper = new ObjectMapper();
-        mapper.registerModule(new JavaTimeModule());
-        // Preserve runtime type info so polymorphic DTOs / entities round-trip cleanly.
-        mapper.activateDefaultTyping(mapper.getPolymorphicTypeValidator(),
-                ObjectMapper.DefaultTyping.NON_FINAL);
+        ObjectMapper mapper = JsonMapper.builder()
+                .addModule(new JavaTimeModule())
+                .activateDefaultTyping(BasicPolymorphicTypeValidator.builder()
+                                .allowIfBaseType(Object.class)
+                                .build(),
+                        ObjectMapper.DefaultTyping.EVERYTHING,
+                        com.fasterxml.jackson.annotation.JsonTypeInfo.As.PROPERTY)
+                .build();
         return RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(ttl)
                 // Suppress the cache-name prefix so SpEL keys land in Redis verbatim

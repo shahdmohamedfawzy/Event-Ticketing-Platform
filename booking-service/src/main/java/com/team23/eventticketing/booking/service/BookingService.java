@@ -55,16 +55,6 @@ public class BookingService {
                           CrossServiceWriter crossServiceWriter,
                           MongoEventLogger mongoEventLogger,
                           BookingAnalyticsObjectArrayAdapter analyticsAdapter,
-                          CacheUtils cacheUtils) {
-        this(bookingRepository, bookingItemRepository, crossServiceWriter, mongoEventLogger,
-                analyticsAdapter, null, null, cacheUtils);
-    }
-
-    public BookingService(BookingRepository bookingRepository,
-                          BookingItemRepository bookingItemRepository,
-                          CrossServiceWriter crossServiceWriter,
-                          MongoEventLogger mongoEventLogger,
-                          BookingAnalyticsObjectArrayAdapter analyticsAdapter,
                           UserNodeRepository userNodeRepository,
                           AttendanceGraphClient attendanceGraphClient,
                           CacheUtils cacheUtils) {
