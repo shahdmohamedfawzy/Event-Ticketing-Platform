@@ -7,9 +7,9 @@ spring:
     name: sales-service
 
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/eventticketingdb}
-    username: ${SPRING_DATASOURCE_USERNAME:postgres}
-    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+    url: jdbc:postgresql://postgres:5432/eventticketingdb
+    username: postgres
+    password: postgres
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -22,16 +22,15 @@ spring:
 
   data:
     redis:
-      host: ${SPRING_DATA_REDIS_HOST:localhost}
-      port: ${SPRING_DATA_REDIS_PORT:6379}
-      password: ${SPRING_DATA_REDIS_PASSWORD:redispass}
-
+      host: redis
+      port: 6379
+      password: redispass
     mongodb:
-      uri: ${SPRING_DATA_MONGODB_URI:mongodb://root:rootpass@localhost:27017/eventticketingmongo?authSource=admin}
-
+      uri: mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin
+  elasticsearch:
+    uris: http://elasticsearch:9200
 server:
   port: 8080
-
 jwt:
-  secret: ${JWT_SECRET:bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY=}
-  expiration: ${JWT_EXPIRATION_MS:86400000}
+  secret: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
+  expiration: 86400000

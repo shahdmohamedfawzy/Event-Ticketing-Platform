@@ -4,7 +4,7 @@ public class EventFactory {
     public static MongoEvent createEvent(EventType type, Map<String, Object> params) {
         return switch (type) {
             case BOOKING -> new BookingEvent(params);
-            default -> throw new IllegalArgumentException("Unsupported event type: " + type);
+            default -> throw new IllegalArgumentException("EventType " + type + " is not supported in booking-service");
         };
     }
 }

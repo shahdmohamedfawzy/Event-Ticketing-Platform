@@ -14,6 +14,7 @@ target/
 
 ### Java ###
 *.class
+*.log
 
 ### Eclipse ###
 .apt_generated
