@@ -91,6 +91,7 @@ services:
     container_name: eventticketing-cassandra
     ports:
       - "9042:9042"
+    mem_limit: 1g
     environment:
       CASSANDRA_CLUSTER_NAME: eventticketingcluster
       CASSANDRA_DC: datacenter1
@@ -105,7 +106,6 @@ services:
       timeout: 10s
       retries: 10
       start_period: 60s
-
   # ─── Services ────────────────────────────────────────────────
 
   user-service:
