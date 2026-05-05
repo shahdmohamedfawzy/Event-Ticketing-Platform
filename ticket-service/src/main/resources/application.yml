@@ -23,6 +23,7 @@ spring:
       password: redispass
     mongodb:
       uri: mongodb://root:rootpass@localhost:27017/eventticketingmongo?authSource=admin
+      database: eventticketingmongo
   cassandra:
     contact-points: localhost
     port: 9042
