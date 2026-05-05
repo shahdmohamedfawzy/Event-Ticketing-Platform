@@ -14,99 +14,87 @@ import java.util.List;
 public interface EventRepository extends JpaRepository<Event, Long> {
 
   List<Event> findByStatus(EventStatus status);
+  List<Event> findByCategory(EventCategory category);
 
-     List<Event> findByCategory(EventCategory category);
+  @Query("SELECT e FROM Event e WHERE " +
+          "(:category IS NULL OR e.category = :category) AND " +
+          "(:startDate IS NULL OR e.eventDate >= :startDate) AND " +
+          "(:endDate IS NULL OR e.eventDate <= :endDate) " +
+          "ORDER BY e.eventDate ASC")
+  List<Event> searchEvents(@Param("category") EventCategory category,
+                           @Param("startDate") LocalDateTime startDate,
+                           @Param("endDate") LocalDateTime endDate);
 
-    @Query("SELECT e FROM Event e WHERE " +
-            "(:category IS NULL OR e.category = :category) AND " +
-            "(:startDate IS NULL OR e.eventDate >= :startDate) AND " +
-            "(:endDate IS NULL OR e.eventDate <= :endDate) " +
-            "ORDER BY e.eventDate ASC")
-    List<Event> searchEvents(@Param("category") EventCategory category,
-                             @Param("startDate") LocalDateTime startDate,
-                             @Param("endDate") LocalDateTime endDate);
+  @Modifying
+  @Transactional
+  @Query(value = "INSERT INTO events (name, venue, category, status, rating, total_ratings, event_date, created_at, details) " +
+          "VALUES (:name, :venue, cast(:category as event_category), cast(:status as event_status), :rating, :totalRatings, :eventDate, :createdAt, cast(:details as jsonb))",
+          nativeQuery = true)
+  void saveWithJsonb(@Param("name") String name, @Param("venue") String venue, @Param("category") String category, @Param("status") String status, @Param("rating") Double rating, @Param("totalRatings") Integer totalRatings, @Param("eventDate") LocalDateTime eventDate, @Param("createdAt") LocalDateTime createdAt, @Param("details") String details);
 
-    @Modifying
-    @Transactional
-    @Query(value = "INSERT INTO events (name, venue, category, status, rating, total_ratings, event_date, created_at, details) " +
-            "VALUES (:name, :venue, cast(:category as event_category), cast(:status as event_status), :rating, :totalRatings, :eventDate, :createdAt, cast(:details as jsonb))",
-            nativeQuery = true)
-    void saveWithJsonb(@Param("name") String name,
-                       @Param("venue") String venue,
-                       @Param("category") String category,
-                       @Param("status") String status,
-                       @Param("rating") Double rating,
-                       @Param("totalRatings") Integer totalRatings,
-                       @Param("eventDate") LocalDateTime eventDate,
-                       @Param("createdAt") LocalDateTime createdAt,
-                       @Param("details") String details);
+  @Modifying
+  @Transactional
+  @Query(value = "UPDATE events SET name = :name, venue = :venue, category = cast(:category as event_category), " +
+          "status = cast(:status as event_status), rating = :rating, total_ratings = :totalRatings, " +
+          "event_date = :eventDate, details = cast(:details as jsonb) WHERE id = :id",
+          nativeQuery = true)
+  void updateWithJsonb(@Param("id") Long id, @Param("name") String name, @Param("venue") String venue, @Param("category") String category, @Param("status") String status, @Param("rating") Double rating, @Param("totalRatings") Integer totalRatings, @Param("eventDate") LocalDateTime eventDate, @Param("details") String details);
 
-    @Modifying
-    @Transactional
-    @Query(value = "UPDATE events SET name = :name, venue = :venue, category = cast(:category as event_category), " +
-            "status = cast(:status as event_status), rating = :rating, total_ratings = :totalRatings, " +
-            "event_date = :eventDate, details = cast(:details as jsonb) WHERE id = :id",
-            nativeQuery = true)
-    void updateWithJsonb(@Param("id") Long id,
-                         @Param("name") String name,
-                         @Param("venue") String venue,
-                         @Param("category") String category,
-                         @Param("status") String status,
-                         @Param("rating") Double rating,
-                         @Param("totalRatings") Integer totalRatings,
-                         @Param("eventDate") LocalDateTime eventDate,
-                         @Param("details") String details);
+  @Query(value = "SELECT e.id as eventId, e.name as name, e.rating as rating, " +
+          "COALESCE(COUNT(b.id), 0) as totalBookings " +
+          "FROM events e " +
+          "LEFT JOIN bookings b ON b.event_id = e.id AND b.status = 'COMPLETED' " +
+          "GROUP BY e.id, e.name, e.rating " +
+          "ORDER BY e.rating DESC " +
+          "LIMIT :limit",
+          nativeQuery = true)
+  List<Object[]> findTopRatedEventsWithBookingCount(@Param("limit") int limit);
 
-    // ADDED FOR S2-F6: Get top rated events with booking counts
-    @Query(value = "SELECT e.id as eventId, e.name as name, e.rating as rating, " +
-            "COALESCE(COUNT(b.id), 0) as totalBookings " +
-            "FROM events e " +
-            "LEFT JOIN bookings b ON b.event_id = e.id AND b.status = 'COMPLETED' " +
-            "GROUP BY e.id, e.name, e.rating " +
-            "ORDER BY e.rating DESC " +
-            "LIMIT :limit",
-            nativeQuery = true)
-    List<Object[]> findTopRatedEventsWithBookingCount(@Param("limit") int limit);
-    // ADDED FOR S2-F5: Search events by JSONB details key-value pair and optional status
-    @Query(value = "SELECT * FROM events e WHERE " +
-            "e.details ->> :key = :value AND " +
-            "(:status IS NULL OR e.status::text = :status)",
-            nativeQuery = true)
-    List<Event> searchByDetailsKeyValueAndStatus(@Param("key") String key,
-                                                 @Param("value") String value,
-                                                 @Param("status") String status);
-    // ADDED FOR S2-F4: Check for active bookings before cancelling event
-    @Query(value = "SELECT COUNT(*) FROM bookings b WHERE b.event_id = :eventId AND b.status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')", nativeQuery = true)
-    long countActiveBookingsByEventId(@Param("eventId") Long eventId);
+  @Query(value = "SELECT * FROM events e WHERE " +
+          "e.details ->> :key = :value AND " +
+          "(:status IS NULL OR e.status::text = :status)",
+          nativeQuery = true)
+  List<Event> searchByDetailsKeyValueAndStatus(@Param("key") String key, @Param("value") String value, @Param("status") String status);
 
-    // ADDED FOR S2-F4: Update only the status (to avoid JSONB issues)
-    @Modifying
-    @Transactional
-    @Query(value = "UPDATE events SET status = cast(:status as varchar) WHERE id = :id", nativeQuery = true)
-    void updateStatusOnly(@Param("id") Long id, @Param("status") String status);
-    @Query(value = "SELECT COUNT(b.id), COALESCE(SUM(b.total_amount), 0), COALESCE(AVG(b.total_amount), 0) " +
-            "FROM bookings b " +
-            "WHERE b.event_id = :eventId " +
-            "AND b.status = 'COMPLETED' " +
-            "AND b.booking_date >= :startDate " +
-            "AND b.booking_date <= :endDate",
-            nativeQuery = true)
-    Object[] getRevenueSummary(@Param("eventId") Long eventId,
-                               @Param("startDate") LocalDateTime startDate,
-                               @Param("endDate") LocalDateTime endDate);
+  @Query(value = "SELECT COUNT(*) FROM bookings b WHERE b.event_id = :eventId AND b.status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')", nativeQuery = true)
+  long countActiveBookingsByEventId(@Param("eventId") Long eventId);
 
-    @Query(value = "SELECT b.event_id, b.status, b.total_amount, b.booking_date FROM bookings b WHERE b.event_id = :eventId",
-            nativeQuery = true)
-    List<Object[]> debugBookings(@Param("eventId") Long eventId);
+  @Modifying
+  @Transactional
+  @Query(value = "UPDATE events SET status = cast(:status as varchar) WHERE id = :id", nativeQuery = true)
+  void updateStatusOnly(@Param("id") Long id, @Param("status") String status);
 
-    @Query("SELECT DISTINCT e FROM Event e JOIN e.eventSessions s WHERE s.verified = false")
-    List<Event> findEventsWithUnverifiedSessions();
+  @Query(value = "SELECT COUNT(b.id), COALESCE(SUM(b.total_amount), 0), COALESCE(AVG(b.total_amount), 0) " +
+          "FROM bookings b " +
+          "WHERE b.event_id = :eventId " +
+          "AND b.status = 'COMPLETED' " +
+          "AND b.booking_date >= :startDate " +
+          "AND b.booking_date <= :endDate",
+          nativeQuery = true)
+  Object[] getRevenueSummary(@Param("eventId") Long eventId, @Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate);
 
-    @Modifying
-    @Transactional
-    @Query(value = "UPDATE events SET rating = :rating, total_ratings = :totalRatings WHERE id = :id",
-            nativeQuery = true)
-    void updateRating(@Param("id") Long id,
-                      @Param("rating") Double rating,
-                      @Param("totalRatings") Integer totalRatings);
+  @Query("SELECT DISTINCT e FROM Event e JOIN e.eventSessions s WHERE s.verified = false")
+  List<Event> findEventsWithUnverifiedSessions();
+
+  @Modifying
+  @Transactional
+  @Query(value = "UPDATE events SET rating = :rating, total_ratings = :totalRatings WHERE id = :id",
+          nativeQuery = true)
+  void updateRating(@Param("id") Long id, @Param("rating") Double rating, @Param("totalRatings") Integer totalRatings);
+
+
+  @Query(value = "SELECT COUNT(id) as total_bookings, " +
+          "COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN total_amount ELSE 0 END), 0) as total_revenue " +
+          "FROM bookings WHERE event_id = :eventId",
+          nativeQuery = true)
+  List<Object[]> getDashboardBookingStats(@Param("eventId") Long eventId);
+
+
+  @Query(value = "SELECT COUNT(t.id) as total_tickets, " +
+          "COUNT(CASE WHEN t.status = 'USED' THEN 1 END) as used_tickets " +
+          "FROM tickets t " +
+          "JOIN bookings b ON t.booking_id = b.id " +
+          "WHERE b.event_id = :eventId",
+          nativeQuery = true)
+  List<Object[]> getDashboardTicketStats(@Param("eventId") Long eventId);
 }

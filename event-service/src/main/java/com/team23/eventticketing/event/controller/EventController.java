@@ -1,12 +1,9 @@
 package com.team23.eventticketing.event.controller;
 
-import com.team23.eventticketing.event.dto.EventRevenueDTO;
-import com.team23.eventticketing.event.dto.EventSessionAlertDTO;
-import com.team23.eventticketing.event.dto.RateEventRequest;
-import com.team23.eventticketing.event.dto.TopEventDTO;
-import com.team23.eventticketing.event.dto.VerifySessionRequest;
+import com.team23.eventticketing.event.dto.*;
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.model.EventCategory;
+import com.team23.eventticketing.event.model.EventSearchDocument;
 import com.team23.eventticketing.event.service.EventService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -63,6 +60,21 @@ public class EventController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
         return ResponseEntity.ok(eventService.searchEvents(category, startDate, endDate));
+    }
+
+    // [S2-F10] Full-Text Event Search — MUST be before /{id}
+    @GetMapping("/search/full-text")
+    public ResponseEntity<List<EventSearchDocument>> searchEventsFullText(
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String venue,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) Double minRating,
+            @RequestParam(required = false) Double maxRating) {
+        return ResponseEntity.ok(eventService.searchEventsFullText(
+                query, category, venue, status, startDate, endDate, minRating, maxRating));
     }
 
     // [S2-F9] Get Events with Unverified Sessions — MUST be before /{id}
@@ -139,6 +151,26 @@ public class EventController {
             @RequestBody RateEventRequest request) {
         eventService.rateEvent(id, request);
         return ResponseEntity.ok().build();
+    }
+
+    // [S2-F12] Get Event Performance Dashboard
+    @GetMapping("/{id}/dashboard")
+    public ResponseEntity<EventDashboardDTO> getEventDashboard(@PathVariable Long id) {
+        return ResponseEntity.ok(eventService.getEventDashboard(id));
+    }
+
+    // [S2-F11] Index Event for Search (Explicit endpoint)
+    @PostMapping("/{id}/index")
+    public ResponseEntity<Void> indexEvent(@PathVariable Long id) {
+        try {
+            eventService.indexEvent(id, "explicit");
+            return ResponseEntity.ok().build();
+        } catch (RuntimeException e) {
+            if (e.getMessage().contains("not found")) {
+                return ResponseEntity.notFound().build();
+            }
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
     }
 
     @ExceptionHandler(RuntimeException.class)
