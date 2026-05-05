@@ -91,13 +91,13 @@ services:
     container_name: eventticketing-cassandra
     ports:
       - "9042:9042"
-    mem_limit: 1g
     environment:
       CASSANDRA_CLUSTER_NAME: eventticketingcluster
       CASSANDRA_DC: datacenter1
       CASSANDRA_KEYSPACE: eventticketingks
       MAX_HEAP_SIZE: 512M
       HEAP_NEWSIZE: 128M
+      JVM_OPTS: "-Xms512m -Xmx512m -XX:MaxDirectMemorySize=512m"
     volumes:
       - cassandra-data:/var/lib/cassandra
     healthcheck:
