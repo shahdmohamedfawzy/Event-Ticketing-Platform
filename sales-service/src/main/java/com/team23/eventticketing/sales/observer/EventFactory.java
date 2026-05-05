@@ -1,5 +1,7 @@
 package com.team23.eventticketing.sales.observer;
 
+import com.team23.eventticketing.observer.MongoEvent;
+
 import java.util.Map;
 
 public class EventFactory {

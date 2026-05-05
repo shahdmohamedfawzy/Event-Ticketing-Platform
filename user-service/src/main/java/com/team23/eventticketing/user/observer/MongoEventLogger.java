@@ -1,4 +1,5 @@
 package com.team23.eventticketing.user.observer;
+import com.team23.eventticketing.observer.MongoEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.mongodb.core.MongoTemplate;

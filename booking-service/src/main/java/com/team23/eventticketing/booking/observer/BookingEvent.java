@@ -1,5 +1,6 @@
 package com.team23.eventticketing.booking.observer;
 
+import com.team23.eventticketing.observer.MongoEvent;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 import java.time.LocalDateTime;

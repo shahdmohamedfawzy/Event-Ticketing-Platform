@@ -57,11 +57,17 @@ public class AuthService {
         user.setRole(UserRole.ATTENDEE);
         user.setStatus(UserStatus.ACTIVE);
 
-        User savedUser = userRepository.save(user);
+        User savedUser;
+        try {
+            savedUser = userRepository.save(user);
+        } catch (Exception e) {
+            userRepository.resetSequence();
+            savedUser = userRepository.save(user);
+        }
+
         System.out.println("REGISTER EVENT BEFORE OBSERVER userId=" + savedUser.getId());
         eventLogger.onEvent("REGISTERED", Map.of("userId", savedUser.getId()));
         System.out.println("REGISTER EVENT AFTER OBSERVER");
-
 
         String token = jwtService.generateToken(
                 savedUser.getEmail(),

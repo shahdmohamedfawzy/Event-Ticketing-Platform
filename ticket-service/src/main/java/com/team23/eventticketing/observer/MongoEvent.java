@@ -1,4 +1,4 @@
-package com.team23.eventticketing.ticket.observer;
+package com.team23.eventticketing.observer;
 
 import java.time.LocalDateTime;
 import java.util.Map;
