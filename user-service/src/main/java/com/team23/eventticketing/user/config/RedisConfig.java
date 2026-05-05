@@ -70,4 +70,7 @@ public class RedisConfig {
                 .withInitialCacheConfigurations(cacheConfigs)
                 .build();
     }
+    public ObjectMapper jacksonObjectMapper() {
+        return new ObjectMapper().findAndRegisterModules();
+    }
 }
