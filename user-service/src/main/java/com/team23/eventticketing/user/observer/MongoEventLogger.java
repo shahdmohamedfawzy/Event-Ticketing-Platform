@@ -1,27 +1,18 @@
 package com.team23.eventticketing.user.observer;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.stereotype.Component;
-
 import java.util.HashMap;
 import java.util.Map;
-
 @Component
 public class MongoEventLogger implements EntityObserver {
-
     private static final Logger log = LoggerFactory.getLogger(MongoEventLogger.class);
-
-    // user-service is bound to AUTH
     private static final EventType BOUND_TYPE = EventType.AUTH;
-
     private final MongoTemplate mongoTemplate;
-
     public MongoEventLogger(MongoTemplate mongoTemplate) {
         this.mongoTemplate = mongoTemplate;
     }
-
     @Override
     public void onEvent(String eventType, Object payload) {
         try {

@@ -1,7 +1,5 @@
 package com.team23.eventticketing.event.observer;
-
 import java.util.Map;
-
 public class EventFactory {
     public static MongoEvent createEvent(EventType type, Map<String, Object> params) {
         return switch (type) {

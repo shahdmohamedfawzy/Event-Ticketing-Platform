@@ -43,8 +43,8 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health", "/actuator/**").permitAll()
                 .requestMatchers("/api/users/health", "/health","/error").permitAll()
                 .requestMatchers(HttpMethod.PUT, "/api/users/*/role").hasRole("ADMIN")
-                .anyRequest().authenticated()
-            )
+                  .anyRequest().authenticated()
+)
             .addFilterBefore(
                 new JwtAuthenticationFilter(jwtService, jdbcTemplate),
                 UsernamePasswordAuthenticationFilter.class);

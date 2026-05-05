@@ -241,6 +241,7 @@ services:
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
       SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
+      SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
 
 volumes:
   pgdata:
