@@ -4,25 +4,53 @@ import com.team23.eventticketing.booking.dto.BookingItemRequest;
 import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingItem;
 import com.team23.eventticketing.booking.model.BookingItemStatus;
+import com.team23.eventticketing.booking.config.CacheUtils;
+import com.team23.eventticketing.booking.observer.EntityObserver;
+import com.team23.eventticketing.booking.observer.MongoEventLogger;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class BookingItemService {
 
     private final BookingItemRepository bookingItemRepository;
     private final BookingRepository bookingRepository;
+    private final CacheUtils cacheUtils;
+    private final List<EntityObserver> observers = new ArrayList<>();
 
     public BookingItemService(BookingItemRepository bookingItemRepository,
-                              BookingRepository bookingRepository) {
+                              BookingRepository bookingRepository,
+                              MongoEventLogger mongoEventLogger,
+                              CacheUtils cacheUtils) {
         this.bookingItemRepository = bookingItemRepository;
         this.bookingRepository = bookingRepository;
+        this.cacheUtils = cacheUtils;
+        this.observers.add(mongoEventLogger);
+    }
+
+    public void register(EntityObserver observer) { observers.add(observer); }
+    public void unregister(EntityObserver observer) { observers.remove(observer); }
+
+    private void notifyObservers(String eventType, Object payload) {
+        for (EntityObserver o : observers) o.onEvent(eventType, payload);
+    }
+
+    private void invalidateBookingItemCaches(Long itemId, Long bookingId, Long eventId) {
+        if (itemId != null) cacheUtils.evict("booking-service::booking-item::" + itemId);
+        cacheUtils.evictByPattern("booking-service::S3-F*::*");
+        if (bookingId != null) cacheUtils.evict("booking-service::booking::" + bookingId);
+        if (eventId != null) cacheUtils.evict("event-service::S2-F12::" + eventId);
     }
 
     @Transactional
@@ -46,9 +74,18 @@ public class BookingItemService {
         int maxOrder = bookingItemRepository.findMaxEventOrder(booking.getId());
         item.setEventOrder(maxOrder + 1);
 
-        return bookingItemRepository.save(item);
+        BookingItem saved = bookingItemRepository.save(item);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("bookingId", booking.getId());
+        payload.put("itemId", saved.getId());
+        notifyObservers("BOOKING_ITEM_CREATED", payload);
+        invalidateBookingItemCaches(saved.getId(), booking.getId(), booking.getEventId());
+        return saved;
     }
 
+    @Cacheable(cacheNames = "booking-15min",
+            key = "'booking-service::booking-item::' + #id")
     public BookingItem getBookingItemById(Long id) {
         return bookingItemRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -73,11 +110,32 @@ public class BookingItemService {
         if (item.getStatus() != null) existing.setStatus(item.getStatus());
         if (item.getMetadata() != null) existing.setMetadata(item.getMetadata());
 
-        return bookingItemRepository.save(existing);
+        BookingItem saved = bookingItemRepository.save(existing);
+
+        Long parentBookingId = saved.getBooking() != null ? saved.getBooking().getId() : null;
+        Long parentEventId = saved.getBooking() != null ? saved.getBooking().getEventId() : null;
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("bookingId", parentBookingId);
+        payload.put("itemId", saved.getId());
+        notifyObservers("BOOKING_ITEM_UPDATED", payload);
+        invalidateBookingItemCaches(saved.getId(), parentBookingId, parentEventId);
+        return saved;
     }
 
     @Transactional
     public void deleteBookingItem(Long id) {
+        Optional<BookingItem> existing = bookingItemRepository.findById(id);
         bookingItemRepository.deleteById(id);
+        if (existing.isPresent()) {
+            BookingItem item = existing.get();
+            Long parentBookingId = item.getBooking() != null ? item.getBooking().getId() : null;
+            Long parentEventId = item.getBooking() != null ? item.getBooking().getEventId() : null;
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("bookingId", parentBookingId);
+            payload.put("itemId", id);
+            notifyObservers("BOOKING_ITEM_DELETED", payload);
+            invalidateBookingItemCaches(id, parentBookingId, parentEventId);
+        }
     }
 }

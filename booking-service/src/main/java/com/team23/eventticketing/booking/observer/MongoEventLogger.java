@@ -23,10 +23,14 @@ public class MongoEventLogger implements EntityObserver {
             } else {
                 params.put("payload", payload != null ? payload.toString() : null);
             }
-            BookingActivityLog log2 = new BookingActivityLog(eventType, params);
-            mongoTemplate.save(log2);
+            MongoEvent event = EventFactory.createEvent(BOUND_TYPE, params);
+            Object saved = mongoTemplate.save(event);
+            log.info("MongoEventLogger persisted {} to db={} collection=booking_events id={}",
+                    eventType,
+                    mongoTemplate.getDb().getName(),
+                    saved instanceof MongoEvent me ? me.getId() : "?");
         } catch (Exception e) {
-            log.warn("MongoEventLogger failed to persist event: {}", e.getMessage());
+            log.warn("MongoEventLogger failed to persist event {}: {}", eventType, e.getMessage(), e);
         }
     }
 }
