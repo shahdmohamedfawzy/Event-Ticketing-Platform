@@ -31,6 +31,12 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = "SELECT id, status FROM events WHERE id = :eventId", nativeQuery = true)
     List<Map<String, Object>> findEventByIdNative(@Param("eventId") Long eventId);
 
+    @Query(value = "SELECT id, name, category FROM events WHERE id = :eventId", nativeQuery = true)
+    List<Map<String, Object>> findEventForGraphById(@Param("eventId") Long eventId);
+
+    @Query(value = "SELECT id, name FROM users WHERE id = :userId", nativeQuery = true)
+    List<Map<String, Object>> findUserByIdNative(@Param("userId") Long userId);
+
     @Query(value = "SELECT AVG(capacity) FROM event_sessions WHERE event_id = :eventId", nativeQuery = true)
     Double findAverageSessionCapacityByEventId(@Param("eventId") Long eventId);
 
@@ -50,6 +56,16 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = "SELECT * FROM bookings WHERE metadata ->> :key = :value", nativeQuery = true)
     List<Booking> findByMetadataKeyValue(@Param("key") String key, @Param("value") String value);
 
+    @Query(value = "SELECT COUNT(*) FROM users WHERE id = :userId", nativeQuery = true)
+    Integer countUserById(@Param("userId") Long userId);
+
+    @Query(value = """
+    SELECT id, name, category::text, event_date
+    FROM events
+    WHERE id IN (:eventIds)
+    """, nativeQuery = true)
+    List<Object[]> findRecommendationEventDetails(@Param("eventIds") List<Long> eventIds);
+
     @Modifying
     @Transactional
     @Query(value = "UPDATE tickets SET status = 'CANCELLED' WHERE booking_id = :bookingId AND status = 'VALID'", nativeQuery = true)
@@ -60,4 +76,17 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = "INSERT INTO ticket_sales (booking_id, user_id, amount, method, status, created_at) " +
             "VALUES (:bookingId, :userId, :amount, 'CREDIT_CARD', 'PENDING', NOW())", nativeQuery = true)
     void createPendingTicketSale(@Param("bookingId") Long bookingId, @Param("userId") Long userId, @Param("amount") Double amount);
+    @Query(value = """
+    SELECT
+        COUNT(*) as total_bookings,
+        COALESCE(SUM(CASE WHEN status::text = 'COMPLETED' THEN total_amount ELSE 0 END), 0) as total_revenue,
+        COALESCE(SUM(CASE WHEN status::text = 'COMPLETED' THEN 1 ELSE 0 END), 0) as completed_count,
+        COALESCE(SUM(CASE WHEN status::text = 'CONFIRMED' THEN 1 ELSE 0 END), 0) as confirmed_count,
+        COALESCE(SUM(CASE WHEN status::text = 'CHECKED_IN' THEN 1 ELSE 0 END), 0) as checked_in_count,
+        COALESCE(SUM(CASE WHEN status::text = 'CANCELLED' THEN 1 ELSE 0 END), 0) as cancelled_count,
+        COALESCE(SUM(CASE WHEN status::text = 'PENDING' THEN 1 ELSE 0 END), 0) as pending_count
+    FROM bookings
+    WHERE booking_date BETWEEN :start AND :end
+    """, nativeQuery = true)
+    List<Object[]> getDashboardData(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 }

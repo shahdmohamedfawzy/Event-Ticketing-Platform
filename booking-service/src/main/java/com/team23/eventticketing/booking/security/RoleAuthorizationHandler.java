@@ -5,19 +5,29 @@ import java.io.IOException;
 
 public class RoleAuthorizationHandler extends AuthHandler {
 
+    private static final String ADMIN = "ADMIN";
+
     @Override
     public boolean handle(AuthContext ctx) {
-        return passToNext(ctx);
-    }
+        String requiredRole = ctx.getRequiredRole();
+        if (requiredRole == null || requiredRole.isBlank()) {
+            return passToNext(ctx);
+        }
 
-    public boolean handleWithRole(AuthContext ctx, String requiredRole) {
-        if (requiredRole == null || requiredRole.isBlank()) return passToNext(ctx);
-        if (!requiredRole.equals(ctx.getRole())) {
+        String userRole = ctx.getRole();
+        if (userRole == null) {
             sendError(ctx.getResponse(), HttpServletResponse.SC_FORBIDDEN,
                     "Insufficient role. Required: " + requiredRole);
             return false;
         }
-        return passToNext(ctx);
+
+        if (ADMIN.equals(userRole) || requiredRole.equals(userRole)) {
+            return passToNext(ctx);
+        }
+
+        sendError(ctx.getResponse(), HttpServletResponse.SC_FORBIDDEN,
+                "Insufficient role. Required: " + requiredRole);
+        return false;
     }
 
     private void sendError(HttpServletResponse response, int status, String message) {

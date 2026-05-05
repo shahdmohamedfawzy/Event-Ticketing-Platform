@@ -9,16 +9,7 @@ public class BookingAnalyticsDTO {
     private double averageBookingAmount;
     private double completionRate;
 
-    public BookingAnalyticsDTO(long totalBookings, long completedBookings,
-                               long cancelledBookings, double totalRevenue,
-                               double averageBookingAmount, double completionRate) {
-        this.totalBookings = totalBookings;
-        this.completedBookings = completedBookings;
-        this.cancelledBookings = cancelledBookings;
-        this.totalRevenue = totalRevenue;
-        this.averageBookingAmount = averageBookingAmount;
-        this.completionRate = completionRate;
-    }
+    private BookingAnalyticsDTO() {}
 
     public long getTotalBookings() { return totalBookings; }
     public long getCompletedBookings() { return completedBookings; }
@@ -26,4 +17,35 @@ public class BookingAnalyticsDTO {
     public double getTotalRevenue() { return totalRevenue; }
     public double getAverageBookingAmount() { return averageBookingAmount; }
     public double getCompletionRate() { return completionRate; }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    public static class Builder {
+        private long totalBookings;
+        private long completedBookings;
+        private long cancelledBookings;
+        private double totalRevenue;
+        private double averageBookingAmount;
+        private double completionRate;
+
+        public Builder totalBookings(long v) { this.totalBookings = v; return this; }
+        public Builder completedBookings(long v) { this.completedBookings = v; return this; }
+        public Builder cancelledBookings(long v) { this.cancelledBookings = v; return this; }
+        public Builder totalRevenue(double v) { this.totalRevenue = v; return this; }
+        public Builder averageBookingAmount(double v) { this.averageBookingAmount = v; return this; }
+        public Builder completionRate(double v) { this.completionRate = v; return this; }
+
+        public BookingAnalyticsDTO build() {
+            BookingAnalyticsDTO dto = new BookingAnalyticsDTO();
+            dto.totalBookings = this.totalBookings;
+            dto.completedBookings = this.completedBookings;
+            dto.cancelledBookings = this.cancelledBookings;
+            dto.totalRevenue = this.totalRevenue;
+            dto.averageBookingAmount = this.averageBookingAmount;
+            dto.completionRate = this.completionRate;
+            return dto;
+        }
+    }
 }

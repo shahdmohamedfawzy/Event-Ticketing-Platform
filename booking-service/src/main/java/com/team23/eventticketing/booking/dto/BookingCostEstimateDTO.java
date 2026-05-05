@@ -7,45 +7,35 @@ public class BookingCostEstimateDTO {
     private Double estimatedTotal;
     private Double demandMultiplier;
 
-    public BookingCostEstimateDTO() {
+    private BookingCostEstimateDTO() {}
+
+    public Double getTicketCost() { return ticketCost; }
+    public Double getServiceFee() { return serviceFee; }
+    public Double getEstimatedTotal() { return estimatedTotal; }
+    public Double getDemandMultiplier() { return demandMultiplier; }
+
+    public static Builder builder() {
+        return new Builder();
     }
 
-    public BookingCostEstimateDTO(Double ticketCost, Double serviceFee, Double estimatedTotal, Double demandMultiplier) {
-        this.ticketCost = ticketCost;
-        this.serviceFee = serviceFee;
-        this.estimatedTotal = estimatedTotal;
-        this.demandMultiplier = demandMultiplier;
-    }
+    public static class Builder {
+        private Double ticketCost;
+        private Double serviceFee;
+        private Double estimatedTotal;
+        private Double demandMultiplier;
 
-    public Double getTicketCost() {
-        return ticketCost;
-    }
+        public Builder ticketCost(Double v) { this.ticketCost = v; return this; }
+        public Builder serviceFee(Double v) { this.serviceFee = v; return this; }
+        public Builder estimatedTotal(Double v) { this.estimatedTotal = v; return this; }
+        public Builder demandMultiplier(Double v) { this.demandMultiplier = v; return this; }
 
-    public void setTicketCost(Double ticketCost) {
-        this.ticketCost = ticketCost;
-    }
-
-    public Double getServiceFee() {
-        return serviceFee;
-    }
-
-    public void setServiceFee(Double serviceFee) {
-        this.serviceFee = serviceFee;
-    }
-
-    public Double getEstimatedTotal() {
-        return estimatedTotal;
-    }
-
-    public void setEstimatedTotal(Double estimatedTotal) {
-        this.estimatedTotal = estimatedTotal;
-    }
-
-    public Double getDemandMultiplier() {
-        return demandMultiplier;
-    }
-
-    public void setDemandMultiplier(Double demandMultiplier) {
-        this.demandMultiplier = demandMultiplier;
+        public BookingCostEstimateDTO build() {
+            BookingCostEstimateDTO dto = new BookingCostEstimateDTO();
+            dto.ticketCost = this.ticketCost;
+            dto.serviceFee = this.serviceFee;
+            dto.estimatedTotal = this.estimatedTotal;
+            dto.demandMultiplier = this.demandMultiplier;
+            return dto;
+        }
     }
 }
