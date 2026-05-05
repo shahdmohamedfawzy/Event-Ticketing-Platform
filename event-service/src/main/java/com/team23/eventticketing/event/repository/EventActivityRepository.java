@@ -1,6 +1,6 @@
 package com.team23.eventticketing.event.repository;
 
-import com.team23.eventticketing.event.model.EventActivityEvent;
+import com.team23.eventticketing.event.observer.EventActivityEvent;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
