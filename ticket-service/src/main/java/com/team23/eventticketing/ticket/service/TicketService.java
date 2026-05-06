@@ -316,14 +316,14 @@ public class TicketService {
         @CacheEvict(value = "ticket-service::S4-F12", allEntries = true)
     })
     public TicketScanEvent recordTicketScanEvent(Long ticketId, ScanTicketRequest request) {
-        ticketRepository.findById(ticketId)
+        Ticket ticket = ticketRepository.findById(ticketId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found with id: " + ticketId));
 
         TicketScanEventKey key = new TicketScanEventKey(ticketId, Instant.now());
         TicketScanEvent scanEvent = new TicketScanEvent(
                 key,
                 request.getScanType(),
-                request.getAttendeeName(),
+                ticket.getAttendeeName(),
                 request.getGate(),
                 request.getSection(),
                 request.getSeatNumber(),

@@ -10,13 +10,21 @@ import java.util.Map;
 public class TicketEvent implements MongoEvent {
     @Id private String id;
     private Long ticketId;
+    private String eventType;
     private String action;
     private LocalDateTime timestamp;
     private Map<String, Object> details;
 
+    public TicketEvent() {
+    }
+
     public TicketEvent(Map<String, Object> params) {
         this.ticketId  = params.get("ticketId") != null ? Long.valueOf(params.get("ticketId").toString()) : null;
+        this.eventType = (String) params.get("eventType");
         this.action    = (String) params.get("action");
+        if (this.eventType == null) {
+            this.eventType = this.action;
+        }
         this.timestamp = LocalDateTime.now();
         this.details   = params;
     }
@@ -26,4 +34,5 @@ public class TicketEvent implements MongoEvent {
     @Override public String getAction()               { return action; }
     @Override public Map<String, Object> getDetails() { return details; }
     public Long getTicketId()                         { return ticketId; }
+    public String getEventType()                      { return eventType; }
 }

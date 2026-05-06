@@ -1,4 +1,5 @@
 package com.team23.eventticketing.ticket.observer;
+import com.team23.eventticketing.observer.MongoEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -18,13 +19,14 @@ public class MongoEventLogger implements EntityObserver {
         try {
             Map<String, Object> params = new HashMap<>();
             params.put("action", eventType);
+            params.put("eventType", eventType);
             if (payload instanceof Map<?, ?> map) {
                 map.forEach((k, v) -> params.put(k.toString(), v));
             } else {
                 params.put("payload", payload != null ? payload.toString() : null);
             }
-            TicketActivityLog log2 = new TicketActivityLog(eventType, params);
-            mongoTemplate.save(log2);
+            MongoEvent event = EventFactory.createEvent(BOUND_TYPE, params);
+            mongoTemplate.save(event);
         } catch (Exception e) {
             log.warn("MongoEventLogger failed to persist event: {}", e.getMessage());
         }
