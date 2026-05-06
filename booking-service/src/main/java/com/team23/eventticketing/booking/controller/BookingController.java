@@ -1,8 +1,12 @@
 package com.team23.eventticketing.booking.controller;
 
 import com.team23.eventticketing.booking.dto.BookingCostEstimateDTO;
+import com.team23.eventticketing.booking.dto.EventRecommendationDTO;
 import com.team23.eventticketing.booking.model.Booking;
+import com.team23.eventticketing.booking.security.JwtService;
 import com.team23.eventticketing.booking.service.BookingService;
+import io.jsonwebtoken.Claims;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,15 +25,20 @@ import java.util.Map;
 import com.team23.eventticketing.booking.dto.BookingItemRequest;
 import com.team23.eventticketing.booking.dto.BookingDetailsDTO;
 import com.team23.eventticketing.booking.model.BookingItem;
+import com.team23.eventticketing.booking.dto.BookingAnalyticsDashboardDTO;
+import java.time.LocalDateTime;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/bookings")
 public class BookingController {
 
     private final BookingService bookingService;
+    private final JwtService jwtService;
 
-    public BookingController(BookingService bookingService) {
+    public BookingController(BookingService bookingService, JwtService jwtService) {
         this.bookingService = bookingService;
+        this.jwtService = jwtService;
     }
 
     @PostMapping
@@ -70,6 +79,10 @@ public class BookingController {
         @RequestParam LocalDate startDate,
         @RequestParam LocalDate endDate) {
 
+        if (startDate.isAfter(endDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
+        }
+
         List<Booking> bookings = bookingService.searchByStatusAndDateRange(
                 status, startDate.atStartOfDay(), endDate.atTime(23, 59, 59));
 
@@ -79,9 +92,16 @@ public class BookingController {
 
     @PostMapping("/estimate")
     public ResponseEntity<BookingCostEstimateDTO> getBookingCostEstimate(@RequestBody Map<String, Object> request) {
-        Long eventId = ((Number) request.get("eventId")).longValue();
-        Integer ticketCount = ((Number) request.get("ticketCount")).intValue();
-        String ticketTier = (String) request.get("ticketTier");
+        if (request == null || !(request.get("eventId") instanceof Number eventIdNum)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "eventId is required and must be a number");
+        }
+        if (!(request.get("ticketCount") instanceof Number ticketCountNum)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ticketCount is required and must be a number");
+        }
+        Long eventId = eventIdNum.longValue();
+        Integer ticketCount = ticketCountNum.intValue();
+        Object tierObj = request.get("ticketTier");
+        String ticketTier = (tierObj instanceof String s && !s.isBlank()) ? s : "standard";
 
         BookingCostEstimateDTO estimate = bookingService.getBookingCostEstimate(eventId, ticketCount, ticketTier);
         return ResponseEntity.ok(estimate);
@@ -106,6 +126,9 @@ public class BookingController {
     public ResponseEntity<BookingAnalyticsDTO> getAnalytics(
             @RequestParam LocalDate startDate,
             @RequestParam LocalDate endDate) {
+        if (startDate.isAfter(endDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
+        }
         return ResponseEntity.ok(bookingService.getAnalytics(
                 startDate.atStartOfDay(), endDate.atTime(23, 59, 59)));
     }
@@ -118,6 +141,9 @@ public class BookingController {
     public ResponseEntity<Booking> addItems(
             @PathVariable Long bookingId,
             @RequestBody List<BookingItemRequest> items) {
+        if (items == null || items.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "items must not be empty");
+        }
         return ResponseEntity.ok(bookingService.addItemsToBooking(bookingId, items));
     }
 
@@ -136,5 +162,59 @@ public class BookingController {
     @GetMapping("/{bookingId}/details")
     public ResponseEntity<BookingDetailsDTO> getBookingDetails(@PathVariable Long bookingId) {
         return ResponseEntity.ok(bookingService.getBookingDetails(bookingId));
+    }
+    @PostMapping("/{bookingId}/record-attendance")
+    public ResponseEntity<Map<String, Object>> recordAttendance(@PathVariable Long bookingId) {
+        return ResponseEntity.ok(bookingService.recordAttendance(bookingId));
+    }
+
+    @GetMapping("/analytics/dashboard")
+    public ResponseEntity<BookingAnalyticsDashboardDTO> getAnalyticsDashboard(
+            @RequestParam String startDate,
+            @RequestParam String endDate) {
+
+        LocalDate start = LocalDate.parse(startDate);
+        LocalDate end   = LocalDate.parse(endDate);
+
+        if (start.isAfter(end)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
+        }
+
+        // Log ANALYTICS_VIEWED on every call, even cache hits
+        bookingService.logAnalyticsViewed();
+
+        LocalDateTime startDT = start.atStartOfDay();
+        LocalDateTime endDT   = end.atTime(23, 59, 59, 999_000_000);
+
+        BookingAnalyticsDashboardDTO dto = bookingService.getAnalyticsDashboard(startDT, endDT);
+        return ResponseEntity.ok(dto);
+    }
+
+    @GetMapping("/recommendations")
+    public ResponseEntity<List<EventRecommendationDTO>> getRecommendations(
+            @RequestParam Long userId,
+            @RequestParam(defaultValue = "5") Integer limit,
+            HttpServletRequest request) {
+
+        JwtCaller caller = getJwtCaller(request);
+        if (!"ADMIN".equals(caller.role()) && !caller.userId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Caller is neither the target user nor an ADMIN");
+        }
+
+        return ResponseEntity.ok(bookingService.getRecommendations(userId, limit == null ? 5 : limit));
+    }
+
+    private JwtCaller getJwtCaller(HttpServletRequest request) {
+        String header = request.getHeader("Authorization");
+        String token = header.substring(7);
+        Claims claims = jwtService.extractAllClaims(token);
+        Object uidClaim = claims.get("uid");
+        Long uid = uidClaim instanceof Number number ? number.longValue() : Long.valueOf(uidClaim.toString());
+        String role = String.valueOf(claims.get("role"));
+        return new JwtCaller(uid, role);
+    }
+
+    private record JwtCaller(Long userId, String role) {
     }
 }

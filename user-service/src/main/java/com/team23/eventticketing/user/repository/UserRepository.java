@@ -1,14 +1,9 @@
 package com.team23.eventticketing.user.repository;
 
 import com.team23.eventticketing.user.model.User;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import java.time.LocalDateTime;
-import java.util.List;
-import java.time.LocalDateTime;
-import java.util.List;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -17,6 +12,12 @@ import java.util.Optional;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
+
+    boolean existsByEmail(String email);
+
+    boolean existsByPhone(String phone);
+
+    Optional<User> findByEmail(String email);
 
     @Query(value = """
         SELECT * FROM users u
@@ -31,11 +32,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("role") String role
     );
 
-
-    //Query for S1-F5 Filter Users by Preference
     @Query(value = "SELECT * FROM users WHERE jsonb_extract_path_text(preferences, :key) = :value", nativeQuery = true)
     List<User> findUsersByPreference(@Param("key") String key, @Param("value") String value);
-
 
     @Query(value = """
             SELECT u.id, u.name, SUM(b.total_amount) AS totalSpent, COUNT(b.id) AS bookingCount
@@ -52,7 +50,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("endDate") LocalDateTime endDate,
             @Param("limit") int limit
     );
-    //Query for S1-F3 Booking summary
+
     @Query(value = "SELECT " +
             "u.id, " +
             "u.name, " +
@@ -66,6 +64,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
             "WHERE u.id = :userId " +
             "GROUP BY u.id, u.name", nativeQuery = true)
     List<Object[]> getUserBookingSummaryNative(@Param("userId") Long userId);
+
     @Query(value = """
         SELECT u.*
         FROM users u
@@ -74,7 +73,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
           AND b.status = 'COMPLETED'
         GROUP BY u.id
         HAVING COUNT(b.id) >= :minBookings
-    """, nativeQuery = true)
+        """, nativeQuery = true)
     List<User> findUsersByCategoryAndMinBookings(
             @Param("category") String category,
             @Param("minBookings") int minBookings

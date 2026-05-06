@@ -42,6 +42,48 @@ public class SaleDetailsDTO {
         public void setAppliedAt(LocalDateTime appliedAt) { this.appliedAt = appliedAt; }
     }
 
+    // --- Builder ---
+    public static Builder builder() { return new Builder(); }
+
+    public static class Builder {
+        private Long saleId;
+        private Long bookingId;
+        private Long userId;
+        private Double originalAmount;
+        private com.team23.eventticketing.sales.model.PaymentMethod method;
+        private com.team23.eventticketing.sales.model.SaleStatus status;
+        private java.util.Map<String, Object> transactionDetails;
+        private java.util.List<AppliedPromotionDTO> appliedPromotions;
+        private Double totalDiscount;
+        private Double finalAmount;
+
+        public Builder saleId(Long v)                                    { this.saleId = v; return this; }
+        public Builder bookingId(Long v)                                 { this.bookingId = v; return this; }
+        public Builder userId(Long v)                                    { this.userId = v; return this; }
+        public Builder originalAmount(Double v)                          { this.originalAmount = v; return this; }
+        public Builder method(com.team23.eventticketing.sales.model.PaymentMethod v) { this.method = v; return this; }
+        public Builder status(com.team23.eventticketing.sales.model.SaleStatus v)   { this.status = v; return this; }
+        public Builder transactionDetails(java.util.Map<String, Object> v)          { this.transactionDetails = v; return this; }
+        public Builder appliedPromotions(java.util.List<AppliedPromotionDTO> v)     { this.appliedPromotions = v; return this; }
+        public Builder totalDiscount(Double v)                           { this.totalDiscount = v; return this; }
+        public Builder finalAmount(Double v)                             { this.finalAmount = v; return this; }
+
+        public SaleDetailsDTO build() {
+            SaleDetailsDTO dto = new SaleDetailsDTO();
+            dto.setSaleId(saleId);
+            dto.setBookingId(bookingId);
+            dto.setUserId(userId);
+            dto.setOriginalAmount(originalAmount);
+            dto.setMethod(method);
+            dto.setStatus(status);
+            dto.setTransactionDetails(transactionDetails);
+            dto.setAppliedPromotions(appliedPromotions);
+            dto.setTotalDiscount(totalDiscount);
+            dto.setFinalAmount(finalAmount);
+            return dto;
+        }
+    }
+
     public SaleDetailsDTO() {}
 
     public Long getSaleId() { return saleId; }

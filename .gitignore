@@ -14,6 +14,7 @@ target/
 
 ### Java ###
 *.class
+*.log
 
 ### Eclipse ###
 .apt_generated
@@ -40,3 +41,7 @@ build/
 ### Mac OS ###
 .DS_Store
 
+acl-ms2*
+
+.test-harness/
+docs/
