@@ -1,24 +1,98 @@
-services:
+﻿services:
 
-  # ─── Databases ───────────────────────────────────────────────
+  # ─── Per-Service PostgreSQL Databases (M3 Database Isolation) ────────────────
 
-  postgres:
+  user-postgres:
     image: postgres:17
-    container_name: eventticketing-db
+    container_name: user-postgres
     restart: always
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: eventticketingdb
+      POSTGRES_DB: etdb-users
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - user-pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  event-postgres:
+    image: postgres:17
+    container_name: event-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: etdb-events
+    ports:
+      - "5434:5432"
+    volumes:
+      - event-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  booking-postgres:
+    image: postgres:17
+    container_name: booking-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: etdb-bookings
+    ports:
+      - "5435:5432"
+    volumes:
+      - booking-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ticket-postgres:
+    image: postgres:17
+    container_name: ticket-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: etdb-tickets
+    ports:
+      - "5436:5432"
+    volumes:
+      - ticket-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  sales-postgres:
+    image: postgres:17
+    container_name: sales-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: etdb-sales
+    ports:
+      - "5437:5432"
+    volumes:
+      - sales-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Shared NoSQL Databases (unchanged from M2) ──────────────────────────────
 
   mongo:
     image: mongo:latest
@@ -61,7 +135,7 @@ services:
     volumes:
       - es-data:/usr/share/elasticsearch/data
     healthcheck:
-      test: [ "CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1" ]
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -106,7 +180,28 @@ services:
       timeout: 10s
       retries: 10
       start_period: 60s
-  # ─── Services ────────────────────────────────────────────────
+
+  # ─── RabbitMQ (M3 Messaging) ─────────────────────────────────────────────────
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: eventticketing-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # ─── Services ────────────────────────────────────────────────────────────────
 
   user-service:
     build: ./user-service
@@ -114,23 +209,29 @@ services:
     ports:
       - "8081:8080"
     depends_on:
-      postgres:
+      user-postgres:
         condition: service_healthy
       mongo:
         condition: service_healthy
       redis:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/eventticketingdb
+      SPRING_DATASOURCE_URL: jdbc:postgresql://user-postgres:5432/etdb-users
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_DATA_MONGODB_URI: mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_DATA_REDIS_PASSWORD: redispass
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
-      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
 
   event-service:
     build: ./event-service
@@ -138,7 +239,7 @@ services:
     ports:
       - "8082:8080"
     depends_on:
-      postgres:
+      event-postgres:
         condition: service_healthy
       mongo:
         condition: service_healthy
@@ -146,8 +247,10 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/eventticketingdb
+      SPRING_DATASOURCE_URL: jdbc:postgresql://event-postgres:5432/etdb-events
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_DATA_MONGODB_URI: mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin
@@ -155,9 +258,15 @@ services:
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_DATA_REDIS_PASSWORD: redispass
       SPRING_ELASTICSEARCH_URIS: http://elasticsearch:9200
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
+      FEIGN_USER_SERVICE_URL: http://user-service:8080
+      FEIGN_TICKET_SERVICE_URL: http://ticket-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
-      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
 
   booking-service:
     build: ./booking-service
@@ -165,7 +274,7 @@ services:
     ports:
       - "8083:8080"
     depends_on:
-      postgres:
+      booking-postgres:
         condition: service_healthy
       mongo:
         condition: service_healthy
@@ -173,8 +282,10 @@ services:
         condition: service_healthy
       neo4j:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/eventticketingdb
+      SPRING_DATASOURCE_URL: jdbc:postgresql://booking-postgres:5432/etdb-bookings
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_DATA_MONGODB_URI: mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin
@@ -184,9 +295,16 @@ services:
       SPRING_NEO4J_URI: bolt://neo4j:7687
       SPRING_NEO4J_AUTHENTICATION_USERNAME: neo4j
       SPRING_NEO4J_AUTHENTICATION_PASSWORD: neo4jpass
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      FEIGN_EVENT_SERVICE_URL: http://event-service:8080
+      FEIGN_USER_SERVICE_URL: http://user-service:8080
+      FEIGN_TICKET_SERVICE_URL: http://ticket-service:8080
+      FEIGN_SALES_SERVICE_URL: http://sales-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
-      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
 
   ticket-service:
     build: ./ticket-service
@@ -194,7 +312,7 @@ services:
     ports:
       - "8084:8080"
     depends_on:
-      postgres:
+      ticket-postgres:
         condition: service_healthy
       mongo:
         condition: service_healthy
@@ -202,8 +320,10 @@ services:
         condition: service_healthy
       cassandra:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/eventticketingdb
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ticket-postgres:5432/etdb-tickets
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_DATA_MONGODB_URI: mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin
@@ -214,9 +334,14 @@ services:
       SPRING_CASSANDRA_PORT: 9042
       SPRING_CASSANDRA_LOCAL_DATACENTER: datacenter1
       SPRING_CASSANDRA_KEYSPACE_NAME: eventticketingks
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
+      FEIGN_EVENT_SERVICE_URL: http://event-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
-      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
 
   sales-service:
     build: ./sales-service
@@ -224,28 +349,56 @@ services:
     ports:
       - "8085:8080"
     depends_on:
-      postgres:
+      sales-postgres:
         condition: service_healthy
       mongo:
         condition: service_healthy
       redis:
         condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/eventticketingdb
+      SPRING_DATASOURCE_URL: jdbc:postgresql://sales-postgres:5432/etdb-sales
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_DATA_MONGODB_URI: mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_DATA_REDIS_PASSWORD: redispass
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+      FEIGN_USER_SERVICE_URL: http://user-service:8080
+      FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
+      FEIGN_EVENT_SERVICE_URL: http://event-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
-      SPRING_APPLICATION_JSON: '{"spring":{"data":{"mongodb":{"uri":"mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin"}}}}'
-      SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+
+  # ─── API Gateway (M3) ────────────────────────────────────────────────────────
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      - user-service
+      - event-service
+      - booking-service
+      - ticket-service
+      - sales-service
+    environment:
+      JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
 
 volumes:
-  pgdata:
+  user-pgdata:
+  event-pgdata:
+  booking-pgdata:
+  ticket-pgdata:
+  sales-pgdata:
   mongo-data:
   es-data:
   neo4j-data:
   cassandra-data:
+  rabbitmq-data:
