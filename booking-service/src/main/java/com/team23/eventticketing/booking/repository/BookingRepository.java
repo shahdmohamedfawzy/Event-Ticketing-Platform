@@ -11,6 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import java.time.LocalDateTime;
+import java.util.Optional;
+import com.team23.eventticketing.booking.model.BookingStatus;
 
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, Long> {
@@ -89,4 +94,51 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     WHERE booking_date BETWEEN :start AND :end
     """, nativeQuery = true)
     List<Object[]> getDashboardData(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+
+    @Query(value = """
+    SELECT COUNT(*)
+    FROM bookings
+    WHERE user_id = :userId
+""", nativeQuery = true)
+    Long countByUserIdInternal(@Param("userId") Long userId);
+
+    Long countByUserIdAndStatus(Long userId, BookingStatus status);
+
+    @Query(value = """
+    SELECT COUNT(*)
+    FROM bookings
+    WHERE user_id = :userId
+      AND status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN', 'COMPLETING', 'PAYMENT_PENDING')
+""", nativeQuery = true)
+    Integer countActiveBookingsByUserIdInternal(@Param("userId") Long userId);
+
+    @Query(value = """
+    SELECT COALESCE(SUM(total_amount), 0)
+    FROM bookings
+    WHERE user_id = :userId
+      AND status = 'COMPLETED'
+""", nativeQuery = true)
+    Double sumCompletedAmountByUserIdInternal(@Param("userId") Long userId);
+
+    @Query(value = """
+    SELECT COALESCE(AVG(total_amount), 0)
+    FROM bookings
+    WHERE user_id = :userId
+      AND status = 'COMPLETED'
+""", nativeQuery = true)
+    Double avgCompletedAmountByUserIdInternal(@Param("userId") Long userId);
+
+    @Query(value = """
+    SELECT COALESCE(SUM(total_amount), 0)
+    FROM bookings
+    WHERE user_id = :userId
+      AND status = 'COMPLETED'
+      AND booking_date BETWEEN :startDate AND :endDate
+""", nativeQuery = true)
+    Double sumCompletedAmountByUserIdAndDateRangeInternal(
+            @Param("userId") Long userId,
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
 }

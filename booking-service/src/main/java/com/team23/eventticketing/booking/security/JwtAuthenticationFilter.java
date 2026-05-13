@@ -8,6 +8,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+
 import java.io.IOException;
 import java.util.List;
 
@@ -22,8 +23,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path.startsWith("/actuator") || path.equals("/health") ||
-                path.equals("/api/bookings/health");
+
+        return path.startsWith("/actuator")
+                || path.equals("/health")
+                || path.equals("/api/bookings/health")
+
+                // M3 internal Feign endpoints called by user-service
+                || path.matches("^/api/bookings/user/[^/]+/summary$")
+                || path.matches("^/api/bookings/user/[^/]+/active-count$")
+                || path.matches("^/api/bookings/user/[^/]+/count$")
+                || path.matches("^/api/bookings/user/[^/]+/total$")
+
+                // M3 internal Feign endpoints called by event/sales services
+                || path.matches("^/api/bookings/event/[^/]+/revenue$")
+                || path.matches("^/api/bookings/event/[^/]+/active-count$")
+                || path.matches("^/api/bookings/[^/]+/items$");
     }
 
     @Override
@@ -45,8 +59,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(
-                        ctx.getEmail(), null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + ctx.getRole())));
+                        ctx.getEmail(),
+                        null,
+                        List.of(new SimpleGrantedAuthority("ROLE_" + ctx.getRole()))
+                );
+
         SecurityContextHolder.getContext().setAuthentication(authentication);
         filterChain.doFilter(request, response);
     }

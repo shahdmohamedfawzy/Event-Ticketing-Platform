@@ -28,7 +28,8 @@ import com.team23.eventticketing.booking.model.BookingItem;
 import com.team23.eventticketing.booking.dto.BookingAnalyticsDashboardDTO;
 import java.time.LocalDateTime;
 import org.springframework.web.server.ResponseStatusException;
-
+import com.team23.eventticketing.contracts.dto.BookingSummaryDTO;
+import java.math.BigDecimal;
 @RestController
 @RequestMapping("/api/bookings")
 public class BookingController {
@@ -216,5 +217,33 @@ public class BookingController {
     }
 
     private record JwtCaller(Long userId, String role) {
+    }
+
+
+    @GetMapping("/user/{userId}/summary")
+    public BookingSummaryDTO getUserBookingSummary(@PathVariable Long userId) {
+        return bookingService.getUserBookingSummaryInternal(userId);
+    }
+
+    @GetMapping("/user/{userId}/active-count")
+    public int getActiveBookingCount(@PathVariable Long userId) {
+        return bookingService.getActiveBookingCountForUserInternal(userId);
+    }
+
+    @GetMapping("/user/{userId}/count")
+    public long getTotalBookingCount(
+            @PathVariable Long userId,
+            @RequestParam(required = false) String status
+    ) {
+        return bookingService.getTotalBookingCountForUserInternal(userId, status);
+    }
+
+    @GetMapping("/user/{userId}/total")
+    public BigDecimal getUserBookingTotal(
+            @PathVariable Long userId,
+            @RequestParam String startDate,
+            @RequestParam String endDate
+    ) {
+        return bookingService.getUserBookingTotalInternal(userId, startDate, endDate);
     }
 }
