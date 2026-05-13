@@ -1,4 +1,4 @@
-﻿package com.team23.eventticketing.contracts.dto;
+package com.team23.eventticketing.contracts.dto;
 
 import java.math.BigDecimal;
 

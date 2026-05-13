@@ -1,4 +1,4 @@
-﻿package com.team23.eventticketing.contracts.feign;
+package com.team23.eventticketing.contracts.feign;
 
 import com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO;
 import org.springframework.cloud.openfeign.FeignClient;

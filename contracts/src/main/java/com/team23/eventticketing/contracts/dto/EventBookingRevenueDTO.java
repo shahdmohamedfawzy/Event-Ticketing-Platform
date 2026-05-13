@@ -1,4 +1,4 @@
-﻿package com.team23.eventticketing.contracts.dto;
+package com.team23.eventticketing.contracts.dto;
 
 import java.math.BigDecimal;
 
@@ -8,7 +8,6 @@ public class EventBookingRevenueDTO {
     private BigDecimal averageBookingAmount;
 
     public EventBookingRevenueDTO() {}
-
     public Long getTotalBookings() { return totalBookings; }
     public void setTotalBookings(Long totalBookings) { this.totalBookings = totalBookings; }
     public BigDecimal getTotalRevenue() { return totalRevenue; }

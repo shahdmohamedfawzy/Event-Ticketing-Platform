@@ -1,4 +1,8 @@
 spring:
+  # M3 lazy Feign resolution — prevents startup failure for unused clients
+  cloud:
+    openfeign:
+      lazy-attributes-resolution: true
   application:
     name: booking-service
   autoconfigure:

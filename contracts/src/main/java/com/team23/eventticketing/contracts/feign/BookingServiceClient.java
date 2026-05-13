@@ -1,4 +1,4 @@
-﻿package com.team23.eventticketing.contracts.feign;
+package com.team23.eventticketing.contracts.feign;
 
 import com.team23.eventticketing.contracts.dto.BookingDTO;
 import com.team23.eventticketing.contracts.dto.BookingSummaryDTO;
@@ -25,18 +25,13 @@ public interface BookingServiceClient {
     int getActiveBookingCount(@PathVariable Long userId);
 
     @GetMapping("/api/bookings/user/{userId}/count")
-    long getTotalBookingCount(@PathVariable Long userId,
-                              @RequestParam(required = false) String status);
+    long getTotalBookingCount(@PathVariable Long userId, @RequestParam(required = false) String status);
 
     @GetMapping("/api/bookings/user/{userId}/total")
-    BigDecimal getUserBookingTotal(@PathVariable Long userId,
-                                   @RequestParam String startDate,
-                                   @RequestParam String endDate);
+    BigDecimal getUserBookingTotal(@PathVariable Long userId, @RequestParam String startDate, @RequestParam String endDate);
 
     @GetMapping("/api/bookings/event/{eventId}/revenue")
-    EventBookingRevenueDTO getEventRevenue(@PathVariable Long eventId,
-                                           @RequestParam String startDate,
-                                           @RequestParam String endDate);
+    EventBookingRevenueDTO getEventRevenue(@PathVariable Long eventId, @RequestParam String startDate, @RequestParam String endDate);
 
     @GetMapping("/api/bookings/event/{eventId}/active-count")
     int getEventActiveBookingCount(@PathVariable Long eventId);

@@ -1,4 +1,4 @@
-﻿package com.team23.eventticketing.contracts.feign;
+package com.team23.eventticketing.contracts.feign;
 
 import com.team23.eventticketing.contracts.dto.AvgCapacityDTO;
 import com.team23.eventticketing.contracts.dto.EventDTO;

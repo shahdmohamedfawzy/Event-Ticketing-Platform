@@ -1,4 +1,4 @@
-﻿services:
+services:
 
   # ─── Per-Service PostgreSQL Databases (M3 Database Isolation) ────────────────
 
@@ -174,6 +174,7 @@
       JVM_OPTS: "-Xms512m -Xmx512m -XX:MaxDirectMemorySize=512m"
     volumes:
       - cassandra-data:/var/lib/cassandra
+      - ./cassandra-init:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "cqlsh -e 'DESCRIBE KEYSPACES'"]
       interval: 15s
@@ -181,6 +182,18 @@
       retries: 10
       start_period: 60s
 
+
+  cassandra-init:
+    image: cassandra:latest
+    depends_on:
+      cassandra:
+        condition: service_healthy
+    command: >
+      cqlsh eventticketing-cassandra -e
+      "CREATE KEYSPACE IF NOT EXISTS eventticketingks
+       WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1}
+       AND durable_writes = true;"
+    restart: "no"
   # ─── RabbitMQ (M3 Messaging) ─────────────────────────────────────────────────
 
   rabbitmq:
@@ -318,8 +331,8 @@
         condition: service_healthy
       redis:
         condition: service_healthy
-      cassandra:
-        condition: service_healthy
+      cassandra-init:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
     environment:

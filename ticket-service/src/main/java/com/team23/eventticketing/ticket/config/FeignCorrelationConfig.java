@@ -1,4 +1,4 @@
-﻿package com.team23.eventticketing.ticket.config;
+package com.team23.eventticketing.ticket.config;
 
 import feign.RequestInterceptor;
 import org.slf4j.MDC;

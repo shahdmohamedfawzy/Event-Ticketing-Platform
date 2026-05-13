@@ -1,4 +1,4 @@
-﻿package com.team23.eventticketing.contracts.dto;
+package com.team23.eventticketing.contracts.dto;
 
 public class UserDTO {
     private Long id;
@@ -8,7 +8,6 @@ public class UserDTO {
     private String status;
 
     public UserDTO() {}
-
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getName() { return name; }

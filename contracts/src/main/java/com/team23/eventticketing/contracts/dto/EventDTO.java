@@ -1,4 +1,4 @@
-﻿package com.team23.eventticketing.contracts.dto;
+package com.team23.eventticketing.contracts.dto;
 
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -14,7 +14,6 @@ public class EventDTO {
     private Map<String, Object> details;
 
     public EventDTO() {}
-
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getName() { return name; }

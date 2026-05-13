@@ -1,6 +1,5 @@
-﻿package com.team23.eventticketing.contracts.dto;
+package com.team23.eventticketing.contracts.dto;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 public class BookingDTO {
@@ -13,7 +12,6 @@ public class BookingDTO {
     private LocalDateTime confirmedAt;
 
     public BookingDTO() {}
-
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getUserId() { return userId; }

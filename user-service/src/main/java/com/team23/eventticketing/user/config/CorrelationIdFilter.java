@@ -1,4 +1,4 @@
-﻿package com.team23.eventticketing.user.config;
+package com.team23.eventticketing.user.config;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

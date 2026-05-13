@@ -1,4 +1,4 @@
-﻿package com.team23.eventticketing.booking.messaging.config;
+package com.team23.eventticketing.booking.messaging.config;
 
 import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
