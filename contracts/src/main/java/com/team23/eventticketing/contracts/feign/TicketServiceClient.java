@@ -9,8 +9,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 public interface TicketServiceClient {
 
     @GetMapping("/api/tickets/event/{eventId}/summary")
-    EventTicketSummaryDTO getEventTicketSummary(@PathVariable Long eventId);
+    EventTicketSummaryDTO getEventTicketSummary(@PathVariable("eventId") Long eventId);
 
     @GetMapping("/api/tickets/booking/{bookingId}/used-count")
-    int getUsedTicketCount(@PathVariable Long bookingId);
+    int getUsedTicketCount(@PathVariable("bookingId") Long bookingId);
 }
