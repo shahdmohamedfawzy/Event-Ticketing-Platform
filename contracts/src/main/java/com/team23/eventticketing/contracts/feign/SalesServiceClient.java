@@ -11,5 +11,9 @@ import java.math.BigDecimal;
 public interface SalesServiceClient {
 
     @GetMapping("/api/sales/user/{userId}/total")
-    BigDecimal getUserSalesTotal(@PathVariable Long userId, @RequestParam String startDate, @RequestParam String endDate);
+    BigDecimal getUserSalesTotal(
+            @PathVariable("userId") Long userId,
+            @RequestParam("startDate") String startDate,
+            @RequestParam("endDate") String endDate
+    );
 }
