@@ -4,7 +4,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -17,11 +16,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtService jwtService;
-    private final JdbcTemplate jdbcTemplate;
 
-    public SecurityConfig(JwtService jwtService, JdbcTemplate jdbcTemplate) {
+    public SecurityConfig(JwtService jwtService) {
         this.jwtService = jwtService;
-        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Bean
@@ -32,7 +29,6 @@ public class SecurityConfig {
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(exceptions -> exceptions
                 .authenticationEntryPoint((request, response, authException) -> {
-                    System.out.println("401 FROM SECURITY => " + request.getMethod() + " " + request.getRequestURI());
                     response.setStatus(HttpStatus.UNAUTHORIZED.value());
                     response.setContentType("application/json");
                     response.getWriter().write("{\"error\":\"Unauthorized\"}");
@@ -41,12 +37,12 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/**").permitAll()
-                .requestMatchers("/api/users/health", "/health","/error").permitAll()
+                .requestMatchers("/api/users/health", "/health", "/error").permitAll()
                 .requestMatchers(HttpMethod.PUT, "/api/users/*/role").hasRole("ADMIN")
-                  .anyRequest().authenticated()
-)
+                .anyRequest().authenticated()
+            )
             .addFilterBefore(
-                new JwtAuthenticationFilter(jwtService, jdbcTemplate),
+                new JwtAuthenticationFilter(jwtService),
                 UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

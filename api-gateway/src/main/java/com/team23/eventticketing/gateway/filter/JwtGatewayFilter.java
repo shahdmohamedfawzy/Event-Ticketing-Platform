@@ -26,7 +26,6 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
     private final Key signingKey;
 
     public JwtGatewayFilter() {
-        // Same secret as all 5 services — read from env with fallback
         String secret = System.getenv("JWT_SECRET");
         if (secret == null || secret.isBlank()) {
             secret = "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY=";
@@ -37,7 +36,6 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        // Run before all other filters
         return -1;
     }
 
@@ -46,13 +44,12 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest();
         String path = request.getURI().getPath();
 
-        // ── Public paths — bypass JWT entirely ──────────────────────────
+        // Public paths - bypass JWT entirely
         if (isPublicPath(path)) {
-            // Still generate correlation ID for public paths
             return chain.filter(withCorrelationId(exchange));
         }
 
-        // ── Extract Authorization header ─────────────────────────────────
+        // Extract Authorization header
         String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             return reject(exchange, HttpStatus.UNAUTHORIZED, "Missing or malformed Authorization header");
@@ -60,7 +57,7 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
 
         String token = authHeader.substring(7);
 
-        // ── Validate JWT signature + expiry ──────────────────────────────
+        // Validate JWT
         Claims claims;
         try {
             claims = Jwts.parserBuilder()
@@ -72,34 +69,33 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
             return reject(exchange, HttpStatus.UNAUTHORIZED, "Invalid or expired token");
         }
 
-        // ── Extract claims ───────────────────────────────────────────────
-        String email  = claims.getSubject();
+        // Extract claims
+        String email = claims.getSubject();
         Object uidObj = claims.get("uid");
-        String role   = claims.get("role", String.class);
-
+        String role = claims.get("role", String.class);
         String uid = uidObj != null ? uidObj.toString() : "";
 
-        // ── Generate or forward Correlation ID ───────────────────────────
+        // Generate or forward Correlation ID
         String correlationId = request.getHeaders().getFirst("X-Correlation-ID");
         if (correlationId == null || correlationId.isBlank()) {
             correlationId = UUID.randomUUID().toString();
         }
 
-        // ── Forward enriched headers downstream ─────────────────────────
+        // Forward enriched headers downstream
         ServerHttpRequest mutated = request.mutate()
-                .header("X-User-Id",        uid)
-                .header("X-User-Role",      role != null ? role : "")
-                .header("X-User-Email",     email != null ? email : "")
+                .header("X-User-Id", uid)
+                .header("X-User-Role", role != null ? role : "")
+                .header("X-User-Email", email != null ? email : "")
                 .header("X-Correlation-ID", correlationId)
                 .build();
 
         return chain.filter(exchange.mutate().request(mutated).build());
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────
-
     private boolean isPublicPath(String path) {
         return path.startsWith("/api/auth/")
+                || path.equals("/api/auth/register")
+                || path.equals("/api/auth/login")
                 || path.startsWith("/actuator")
                 || path.equals("/health");
     }
@@ -107,11 +103,13 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
     private Mono<Void> reject(ServerWebExchange exchange, HttpStatus status, String message) {
         ServerHttpResponse response = exchange.getResponse();
         response.setStatusCode(status);
-        response.getHeaders().add("Content-Type", "application/json");
+        response.getHeaders().set(HttpHeaders.CONTENT_TYPE, "application/json");
         byte[] body = ("{\"error\": \"" + message + "\"}").getBytes(StandardCharsets.UTF_8);
-        return response.writeWith(
-                Mono.just(response.bufferFactory().wrap(body))
-        );
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(body)))
+                .then(Mono.defer(() -> {
+                    response.setComplete();
+                    return Mono.empty();
+                }));
     }
 
     private ServerWebExchange withCorrelationId(ServerWebExchange exchange) {
