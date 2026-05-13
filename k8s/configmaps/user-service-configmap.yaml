@@ -8,5 +8,6 @@ data:
   SPRING_RABBITMQ_HOST: rabbitmq
   SPRING_DATA_REDIS_HOST: redis
   SPRING_DATA_REDIS_PORT: "6379"
+  SPRING_DATA_REDIS_PASSWORD: redispass
   SPRING_DATA_MONGODB_URI: mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin
   FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
