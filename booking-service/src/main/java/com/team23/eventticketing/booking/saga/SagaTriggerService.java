@@ -159,6 +159,12 @@ public class SagaTriggerService {
             int count = ticketClient.getUsedTicketCount(bookingId);
             log.info("ticket-service.getUsedTicketCount returned successfully");
             return count;
+        } catch (FeignException.NotFound e) {
+            // ticket-service may return 404 instead of 0 when no tickets exist for the
+            // booking; treat as count=0 so the saga's "no attendance" guard fires
+            // consistently with the explicit 0 case (spec §8.3 / §8.6 Scenario C).
+            log.warn("ticket-service.getUsedTicketCount returned 404 for booking {}; treating as count=0", bookingId);
+            return 0;
         } catch (FeignException e) {
             log.warn("Feign call to ticket-service failed: {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
