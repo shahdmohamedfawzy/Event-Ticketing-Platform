@@ -32,6 +32,7 @@ import com.team23.eventticketing.booking.adapter.BookingAnalyticsObjectArrayAdap
 import com.team23.eventticketing.booking.config.CacheUtils;
 import com.team23.eventticketing.booking.repository.AttendanceGraphClient;
 import com.team23.eventticketing.booking.repository.UserNodeRepository;
+import com.team23.eventticketing.booking.saga.SagaTriggerService;
 import java.util.ArrayList;
 import org.springframework.cache.annotation.Cacheable;
 import java.util.HashMap;
@@ -52,6 +53,7 @@ public class BookingService {
     private final UserNodeRepository userNodeRepository;
     private final AttendanceGraphClient attendanceGraphClient;
     private final CacheUtils cacheUtils;
+    private final SagaTriggerService sagaTriggerService;
     private final List<EntityObserver> observers = new ArrayList<>();
 
     @Autowired
@@ -62,7 +64,8 @@ public class BookingService {
                           BookingAnalyticsObjectArrayAdapter analyticsAdapter,
                           UserNodeRepository userNodeRepository,
                           AttendanceGraphClient attendanceGraphClient,
-                          CacheUtils cacheUtils) {
+                          CacheUtils cacheUtils,
+                          SagaTriggerService sagaTriggerService) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
         this.crossServiceWriter = crossServiceWriter;
@@ -71,6 +74,7 @@ public class BookingService {
         this.userNodeRepository = userNodeRepository;
         this.attendanceGraphClient = attendanceGraphClient;
         this.cacheUtils = cacheUtils;
+        this.sagaTriggerService = sagaTriggerService;
         this.observers.add(mongoEventLogger);
     }
 
@@ -271,43 +275,20 @@ public class BookingService {
         }
     }
 
-    @Transactional
+    /**
+     * M3 saga trigger (§8.3). Delegates to SagaTriggerService which runs the
+     * three Feign pre-checks and publishes booking.completed. M1's direct
+     * ticket_sales insert is gone — sales-service consumes the event and
+     * creates the PENDING TicketSale itself.
+     */
     public Booking completeBooking(Long id) {
-        Booking booking = bookingRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + id));
-
-        if (booking.getStatus() != BookingStatus.CHECKED_IN) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Can only complete a CHECKED_IN booking");
-        }
-
-        booking.setStatus(BookingStatus.COMPLETED);
-        bookingRepository.save(booking);
-
-        if (booking.getTotalAmount() == null || booking.getTotalAmount() == 0) {
-            List<BookingItem> items = bookingItemRepository.findByBookingId(booking.getId());
-            double total = 0;
-            for (BookingItem item : items) {
-                total += item.getQuantity() * item.getUnitPrice();
-            }
-            booking.setTotalAmount(total);
-        }
-
-        bookingRepository.save(booking);
-
-        try {
-            crossServiceWriter.createPendingTicketSale(
-                    booking.getId(), booking.getUserId(), booking.getTotalAmount());
-        } catch (InvalidDataAccessResourceUsageException missingTable) {
-            // ticket_sales table doesn't exist — sales-service hasn't deployed its schema
-
-        }
-
+        Booking saved = sagaTriggerService.completeBooking(id);
         Map<String, Object> payload = new java.util.HashMap<>();
-        payload.put("bookingId", booking.getId());
-        payload.put("totalAmount", booking.getTotalAmount());
+        payload.put("bookingId", saved.getId());
+        payload.put("totalAmount", saved.getTotalAmount());
         notifyObservers("BOOKING_COMPLETED", payload);
-        invalidateBookingCaches(booking.getId(), booking.getEventId());
-        return booking;
+        invalidateBookingCaches(saved.getId(), saved.getEventId());
+        return saved;
     }
 
         @Transactional
