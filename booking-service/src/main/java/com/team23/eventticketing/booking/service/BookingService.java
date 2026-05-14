@@ -187,9 +187,17 @@ public class BookingService {
     @Cacheable(cacheNames = "booking-5min",
             key = "'booking-service::S3-F3::' + #eventId + '::' + #ticketCount + '::' + #ticketTier")
     public BookingCostEstimateDTO getBookingCostEstimate(Long eventId, Integer ticketCount, String ticketTier) {
-        Double avgCapacity = bookingRepository.findAverageSessionCapacityByEventId(eventId);
-        if (avgCapacity == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No sessions found for event: " + eventId);
+        // M3 (§5 S3-F3): replace native SQL avg(capacity) with Feign → event-service.
+        // Per spec, an event with no sessions returns avgCapacity=0.0 (not 404).
+        double avgCapacity;
+        try {
+            Double value = eventClient.getEventAvgCapacity(eventId).getAvgCapacity();
+            avgCapacity = value == null ? 0.0 : value;
+        } catch (FeignException.NotFound e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found with id: " + eventId);
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Event service temporarily unavailable");
         }
 
         double basePrice = avgCapacity / 10.0;
