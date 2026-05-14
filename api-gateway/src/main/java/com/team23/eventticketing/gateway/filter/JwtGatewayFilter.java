@@ -44,12 +44,10 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest();
         String path = request.getURI().getPath();
 
-        // Public paths - bypass JWT entirely
         if (isPublicPath(path)) {
             return chain.filter(withCorrelationId(exchange));
         }
 
-        // Extract Authorization header
         String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             return reject(exchange, HttpStatus.UNAUTHORIZED, "Missing or malformed Authorization header");
@@ -57,7 +55,6 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
 
         String token = authHeader.substring(7);
 
-        // Validate JWT
         Claims claims;
         try {
             claims = Jwts.parserBuilder()
@@ -69,19 +66,16 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
             return reject(exchange, HttpStatus.UNAUTHORIZED, "Invalid or expired token");
         }
 
-        // Extract claims
         String email = claims.getSubject();
         Object uidObj = claims.get("uid");
         String role = claims.get("role", String.class);
         String uid = uidObj != null ? uidObj.toString() : "";
 
-        // Generate or forward Correlation ID
         String correlationId = request.getHeaders().getFirst("X-Correlation-ID");
         if (correlationId == null || correlationId.isBlank()) {
             correlationId = UUID.randomUUID().toString();
         }
 
-        // Forward enriched headers downstream
         ServerHttpRequest mutated = request.mutate()
                 .header("X-User-Id", uid)
                 .header("X-User-Role", role != null ? role : "")
@@ -94,8 +88,6 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
 
     private boolean isPublicPath(String path) {
         return path.startsWith("/api/auth/")
-                || path.equals("/api/auth/register")
-                || path.equals("/api/auth/login")
                 || path.startsWith("/actuator")
                 || path.equals("/health");
     }
@@ -105,11 +97,7 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
         response.setStatusCode(status);
         response.getHeaders().set(HttpHeaders.CONTENT_TYPE, "application/json");
         byte[] body = ("{\"error\": \"" + message + "\"}").getBytes(StandardCharsets.UTF_8);
-        return response.writeWith(Mono.just(response.bufferFactory().wrap(body)))
-                .then(Mono.defer(() -> {
-                    response.setComplete();
-                    return Mono.empty();
-                }));
+        return response.writeWith(Mono.just(response.bufferFactory().wrap(body)));
     }
 
     private ServerWebExchange withCorrelationId(ServerWebExchange exchange) {

@@ -1,28 +1,27 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
 <configuration>
     <springProperty scope="context" name="appName" source="spring.application.name"/>
-
+    <property name="lokiUrl" value="${loki.url:-http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push}"/>
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} [%X{correlationId}] - %msg%n</pattern>
+            <pattern>%d{ISO8601} [%thread] %-5level %logger{36} [%X{correlationId:-}] - %msg%n</pattern>
         </encoder>
     </appender>
 
     <appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
         <http>
-            <url>http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push</url>
+            <url>${lokiUrl}</url>
         </http>
         <format>
             <label>
-                <pattern>app=eventticketing,service=,level=%level,env=k8s</pattern>
+                <pattern>app=eventticketing,service=${appName},level=%level,env=k8s</pattern>
             </label>
             <message>
-                <pattern>{ "timestamp": "%d{ISO8601}", "level": "%level", "service": "", "thread": "%thread", "logger": "%logger{36}", "correlationId": "%X{correlationId:-}", "userId": "%X{userId:-}", "routingKey": "%X{routingKey:-}", "message": "%msg" }</pattern>
+                <pattern>{ "timestamp": "%d{ISO8601}", "level": "%level", "service": "${appName}", "thread": "%thread", "logger": "%logger{36}", "correlationId": "%X{correlationId:-}", "userId": "%X{userId:-}", "message": "%msg" }</pattern>
             </message>
             <sortByTime>true</sortByTime>
         </format>
     </appender>
-
     <root level="INFO">
         <appender-ref ref="CONSOLE"/>
         <appender-ref ref="LOKI"/>
