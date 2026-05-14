@@ -1,5 +1,5 @@
 {
-  "title": "User Service Dashboard",
+  "title": "User Service",
   "uid": "user-service",
   "tags": ["user-service", "eventticketing"],
   "timezone": "browser",
@@ -14,36 +14,26 @@
         "uid": "prometheus"
       },
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "rate(http_server_requests_seconds_count{job=\"user-service\"}[5m])",
-          "legendFormat": "{{method}} {{uri}}"
-        }
-      ]
+      "targets": [{
+        "expr": "rate(http_server_requests_seconds_count{job=\"user-service\"}[5m])",
+        "legendFormat": "{{method}} {{uri}}",
+        "datasource": { "type": "prometheus", "uid": "prometheus" }
+      }]
     },
     {
       "id": 2,
-      "title": "HTTP P99 Latency",
+      "title": "HTTP Latency P99",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"user-service\"}[5m]))",
-          "legendFormat": "p99"
-        }
-      ]
+      "targets": [{
+        "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"user-service\"}[5m]))",
+        "legendFormat": "p99 {{uri}}",
+        "datasource": { "type": "prometheus", "uid": "prometheus" }
+      }]
     },
     {
       "id": 3,
@@ -54,16 +44,11 @@
         "uid": "prometheus"
       },
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "jvm_memory_used_bytes{job=\"user-service\", area=\"heap\"}",
-          "legendFormat": "heap used"
-        }
-      ]
+      "targets": [{
+        "expr": "jvm_memory_used_bytes{job=\"user-service\", area=\"heap\"}",
+        "legendFormat": "heap used",
+        "datasource": { "type": "prometheus", "uid": "prometheus" }
+      }]
     },
     {
       "id": 4,
@@ -74,16 +59,10 @@
         "uid": "loki"
       },
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "count_over_time({app=\"eventticketing\", service=\"user-service\", level=\"ERROR\"}[1m])",
-          "legendFormat": "errors/min"
-        }
-      ]
+      "targets": [{
+        "expr": "{app=\"eventticketing\", service=\"user-service\", level=\"ERROR\"}",
+        "datasource": { "type": "loki", "uid": "loki" }
+      }]
     },
     {
       "id": 5,
@@ -94,16 +73,10 @@
         "uid": "loki"
       },
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | correlationId=~\".+\"",
-          "legendFormat": ""
-        }
-      ]
+      "targets": [{
+        "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | correlationId != \"\"",
+        "datasource": { "type": "loki", "uid": "loki" }
+      }]
     },
     {
       "id": 6,
@@ -114,16 +87,20 @@
         "uid": "loki"
       },
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | message=~\"(Calling|returned successfully|Feign call to).*\"",
-          "legendFormat": ""
-        }
-      ]
+      "targets": [{
+        "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | message =~ \"Feign.*\"",
+        "datasource": { "type": "loki", "uid": "loki" }
+      }]
+    },
+    {
+      "id": 7,
+      "title": "RabbitMQ Event Audit",
+      "type": "logs",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
+      "targets": [{
+        "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | routingKey != \"\"",
+        "datasource": { "type": "loki", "uid": "loki" }
+      }]
     }
   ]
 }

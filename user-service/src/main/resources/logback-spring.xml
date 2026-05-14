@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <configuration>
     <springProperty scope="context" name="appName" source="spring.application.name"/>
     <property name="lokiUrl" value="${loki.url:-http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push}"/>
@@ -7,6 +7,7 @@
             <pattern>%d{ISO8601} [%thread] %-5level %logger{36} [%X{correlationId:-}] - %msg%n</pattern>
         </encoder>
     </appender>
+
     <appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
         <http>
             <url>${lokiUrl}</url>
