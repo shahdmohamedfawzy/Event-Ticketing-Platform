@@ -33,12 +33,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
 
 
-    @Query(value = "SELECT id, name, category FROM events WHERE id = :eventId", nativeQuery = true)
-    List<Map<String, Object>> findEventForGraphById(@Param("eventId") Long eventId);
-
-    @Query(value = "SELECT id, name FROM users WHERE id = :userId", nativeQuery = true)
-    List<Map<String, Object>> findUserByIdNative(@Param("userId") Long userId);
-
     @Query(value = "SELECT COUNT(*) FROM bookings WHERE event_id = :eventId AND status::text IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')", nativeQuery = true)
     Long countActiveBookingsByEventId(@Param("eventId") Long eventId);
 

@@ -535,22 +535,31 @@ public class BookingService {
                     "booking has no associated event");
         }
 
-        // (f) cross-service native SQL lookup — no inter-service HTTP (M3 territory)
-        List<Map<String, Object>> userRows = bookingRepository.findUserByIdNative(booking.getUserId());
-        if (userRows.isEmpty()) {
+        // (f) M3 (§5 S3-F11): replace shared-DB native SQL with Feign reads.
+        UserDTO user;
+        try {
+            user = userClient.getUser(booking.getUserId());
+        } catch (FeignException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "User not found with id: " + booking.getUserId());
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "User service temporarily unavailable");
         }
-        List<Map<String, Object>> eventRows = bookingRepository.findEventForGraphById(eventId);
-        if (eventRows.isEmpty()) {
+        EventDTO event;
+        try {
+            event = eventClient.getEvent(eventId);
+        } catch (FeignException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "Event not found with id: " + eventId);
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Event service temporarily unavailable");
         }
-        Long userId = ((Number) userRows.get(0).get("id")).longValue();
-        String userName = (String) userRows.get(0).get("name");
-        String eventName = (String) eventRows.get(0).get("name");
-        Object categoryRaw = eventRows.get(0).get("category");
-        String eventCategory = categoryRaw == null ? null : categoryRaw.toString();
+        Long userId = user.getId();
+        String userName = user.getName();
+        String eventName = event.getName();
+        String eventCategory = event.getCategory();
 
         // (g) atomic graph upsert
         attendanceGraphClient.upsertAttendance(userId, userName, eventId, eventName, eventCategory,
