@@ -17,7 +17,7 @@
                 <pattern>app=eventticketing,service=${appName},level=%level,env=k8s</pattern>
             </label>
             <message>
-                <pattern>{ "timestamp": "%d{ISO8601}", "level": "%level", "service": "${appName}", "thread": "%thread", "logger": "%logger{36}", "correlationId": "%X{correlationId:-}", "userId": "%X{userId:-}", "message": "%msg" }</pattern>
+                <pattern>{ "timestamp": "%d{ISO8601}", "level": "%level", "service": "${appName}", "thread": "%thread", "logger": "%logger{36}", "correlationId": "%X{correlationId:-}", "userId": "%X{userId:-}", "routingKey": "%X{routingKey:-}", "message": "%msg" }</pattern>
             </message>
             <sortByTime>true</sortByTime>
         </format>
