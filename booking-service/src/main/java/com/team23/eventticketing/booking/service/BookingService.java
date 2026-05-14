@@ -526,111 +526,112 @@ public class BookingService {
      */
     @Transactional
     public Map<String, Object> recordAttendance(Long bookingId) {
-        // (b) 404 if booking not found
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Booking not found with id: " + bookingId));
-
-        // (c) 400 if booking not COMPLETED
-        if (booking.getStatus() != BookingStatus.COMPLETED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Can only record attendance for a COMPLETED booking");
-        }
-
-        // (d) idempotency check — Neo4j marker, not PG
-        boolean alreadyRecorded;
+        MDC.put("bookingId", String.valueOf(bookingId));
         try {
-            alreadyRecorded = attendanceGraphClient.isBookingRecorded(bookingId);
-        } catch (Exception e) {
-            // Neo4j is a soft dependency — if the graph is unreachable we cannot
-            // safely record anything, so surface a 503-like 500 rather than
-            // double-counting on retry.
-            org.slf4j.LoggerFactory.getLogger(BookingService.class)
-                    .error("Neo4j idempotency check failed for booking {}: {}", bookingId, e.toString(), e);
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Recommendation graph unavailable: " + e.getMessage());
-        }
-        if (alreadyRecorded) {
+            // (b) 404 if booking not found
+            Booking booking = bookingRepository.findById(bookingId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                            "Booking not found with id: " + bookingId));
+
+            // (c) 400 if booking not COMPLETED
+            if (booking.getStatus() != BookingStatus.COMPLETED) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Can only record attendance for a COMPLETED booking");
+            }
+
+            // (d) idempotency check — Neo4j marker, not PG
+            boolean alreadyRecorded;
+            try {
+                alreadyRecorded = attendanceGraphClient.isBookingRecorded(bookingId);
+            } catch (Exception e) {
+                // Neo4j is a soft dependency — if the graph is unreachable we cannot
+                // safely record anything, so surface a 503-like 500 rather than
+                // double-counting on retry.
+                log.error("Neo4j idempotency check failed for booking {}: {}", bookingId, e.toString(), e);
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Recommendation graph unavailable: " + e.getMessage());
+            }
+            if (alreadyRecorded) {
+                return Map.of(
+                        "bookingId", bookingId,
+                        "status", "ALREADY_RECORDED",
+                        "message", "attendance previously recorded for this booking"
+                );
+            }
+
+            // (e) 400 if booking has no eventId
+            Long eventId = booking.getEventId();
+            if (eventId == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "booking has no associated event");
+            }
+            MDC.put("eventId", String.valueOf(eventId));
+
+            // (f) M3 (§5 S3-F11): replace shared-DB native SQL with Feign reads.
+            UserDTO user;
+            log.info("Calling user-service.getUser with userId={}", booking.getUserId());
+            try {
+                user = userClient.getUser(booking.getUserId());
+                log.info("user-service.getUser returned successfully");
+            } catch (FeignException.NotFound e) {
+                log.warn("Feign call to user-service failed: user {} not found", booking.getUserId());
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "User not found with id: " + booking.getUserId());
+            } catch (FeignException e) {
+                log.warn("Feign call to user-service failed: {}", e.getMessage());
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "User service temporarily unavailable");
+            }
+            EventDTO event;
+            log.info("Calling event-service.getEvent with eventId={}", eventId);
+            try {
+                event = eventClient.getEvent(eventId);
+                log.info("event-service.getEvent returned successfully");
+            } catch (FeignException.NotFound e) {
+                log.warn("Feign call to event-service failed: event {} not found", eventId);
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Event not found with id: " + eventId);
+            } catch (FeignException e) {
+                log.warn("Feign call to event-service failed: {}", e.getMessage());
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Event service temporarily unavailable");
+            }
+            MDC.put("userId", String.valueOf(user.getId()));
+            Long userId = user.getId();
+            String userName = user.getName();
+            String eventName = event.getName();
+            String eventCategory = event.getCategory();
+
+            // (g) atomic graph upsert
+            attendanceGraphClient.upsertAttendance(userId, userName, eventId, eventName, eventCategory,
+                    bookingId, LocalDateTime.now());
+
+            // (h) Observer notify — only on the non-idempotent path (§10.3.2 step h)
+            Map<String, Object> payload = new java.util.HashMap<>();
+            payload.put("bookingId", bookingId);
+            payload.put("userId", userId);
+            payload.put("eventId", eventId);
+            notifyObservers("INTERACTION_RECORDED", payload);
+
+            // §4.4.4 invalidations:
+            //   - S3-F11-specific: wildcard-invalidate S3-F12 recommendations
+            //   - Universal observer rule: data-mutating writes to booking_events
+            //     invalidate the corresponding S3-F10 analytics keys
+            cacheUtils.evictByPattern("booking-service::S3-F12::*");
+            cacheUtils.evictByPattern("booking-service::S3-F10::*");
+
             return Map.of(
                     "bookingId", bookingId,
-                    "status", "ALREADY_RECORDED",
-                    "message", "attendance previously recorded for this booking"
+                    "userId", userId,
+                    "eventId", eventId,
+                    "status", "RECORDED",
+                    "message", "attendance recorded successfully"
             );
+        } finally {
+            MDC.remove("bookingId");
+            MDC.remove("eventId");
+            MDC.remove("userId");
         }
-
-        // (e) 400 if booking has no eventId
-        Long eventId = booking.getEventId();
-        if (eventId == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "booking has no associated event");
-        }
-
-        // (f) M3 (§5 S3-F11): replace shared-DB native SQL with Feign reads.
-        MDC.put("bookingId", String.valueOf(bookingId));
-        MDC.put("eventId", String.valueOf(eventId));
-        UserDTO user;
-        log.info("Calling user-service.getUser with userId={}", booking.getUserId());
-        try {
-            user = userClient.getUser(booking.getUserId());
-            log.info("user-service.getUser returned successfully");
-        } catch (FeignException.NotFound e) {
-            log.warn("Feign call to user-service failed: user {} not found", booking.getUserId());
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "User not found with id: " + booking.getUserId());
-        } catch (FeignException e) {
-            log.warn("Feign call to user-service failed: {}", e.getMessage());
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "User service temporarily unavailable");
-        }
-        EventDTO event;
-        log.info("Calling event-service.getEvent with eventId={}", eventId);
-        try {
-            event = eventClient.getEvent(eventId);
-            log.info("event-service.getEvent returned successfully");
-        } catch (FeignException.NotFound e) {
-            log.warn("Feign call to event-service failed: event {} not found", eventId);
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "Event not found with id: " + eventId);
-        } catch (FeignException e) {
-            log.warn("Feign call to event-service failed: {}", e.getMessage());
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Event service temporarily unavailable");
-        }
-        MDC.put("userId", String.valueOf(user.getId()));
-        Long userId = user.getId();
-        String userName = user.getName();
-        String eventName = event.getName();
-        String eventCategory = event.getCategory();
-
-        // (g) atomic graph upsert
-        attendanceGraphClient.upsertAttendance(userId, userName, eventId, eventName, eventCategory,
-                bookingId, LocalDateTime.now());
-
-        // (h) Observer notify — only on the non-idempotent path (§10.3.2 step h)
-        Map<String, Object> payload = new java.util.HashMap<>();
-        payload.put("bookingId", bookingId);
-        payload.put("userId", userId);
-        payload.put("eventId", eventId);
-        notifyObservers("INTERACTION_RECORDED", payload);
-
-        // §4.4.4 invalidations:
-        //   - S3-F11-specific: wildcard-invalidate S3-F12 recommendations
-        //   - Universal observer rule: data-mutating writes to booking_events
-        //     invalidate the corresponding S3-F10 analytics keys
-        cacheUtils.evictByPattern("booking-service::S3-F12::*");
-        cacheUtils.evictByPattern("booking-service::S3-F10::*");
-
-        Map<String, Object> result = Map.of(
-                "bookingId", bookingId,
-                "userId", userId,
-                "eventId", eventId,
-                "status", "RECORDED",
-                "message", "attendance recorded successfully"
-        );
-        MDC.remove("bookingId");
-        MDC.remove("eventId");
-        MDC.remove("userId");
-        return result;
     }
 
     @Cacheable(cacheNames = "booking-10min", key = "'booking-service::S3-F12::recommendations::' + #userId + '::' + #limit")
