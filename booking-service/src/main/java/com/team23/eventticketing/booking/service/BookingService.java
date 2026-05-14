@@ -2,11 +2,12 @@ package com.team23.eventticketing.booking.service;
 
 import com.team23.eventticketing.booking.dto.BookingCostEstimateDTO;
 import com.team23.eventticketing.booking.dto.EventRecommendationDTO;
+import com.team23.eventticketing.booking.messaging.publishers.BookingEventPublisher;
 import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingStatus;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
-import org.springframework.dao.InvalidDataAccessResourceUsageException;
+import com.team23.eventticketing.contracts.events.BookingCancelledEvent;
 import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -47,34 +48,34 @@ public class BookingService {
 
     private final BookingRepository bookingRepository;
     private final BookingItemRepository bookingItemRepository;
-    private final CrossServiceWriter crossServiceWriter;
     private final MongoEventLogger mongoEventLogger;
     private final BookingAnalyticsObjectArrayAdapter analyticsAdapter;
     private final UserNodeRepository userNodeRepository;
     private final AttendanceGraphClient attendanceGraphClient;
     private final CacheUtils cacheUtils;
     private final SagaTriggerService sagaTriggerService;
+    private final BookingEventPublisher bookingEventPublisher;
     private final List<EntityObserver> observers = new ArrayList<>();
 
     @Autowired
     public BookingService(BookingRepository bookingRepository,
                           BookingItemRepository bookingItemRepository,
-                          CrossServiceWriter crossServiceWriter,
                           MongoEventLogger mongoEventLogger,
                           BookingAnalyticsObjectArrayAdapter analyticsAdapter,
                           UserNodeRepository userNodeRepository,
                           AttendanceGraphClient attendanceGraphClient,
                           CacheUtils cacheUtils,
-                          SagaTriggerService sagaTriggerService) {
+                          SagaTriggerService sagaTriggerService,
+                          BookingEventPublisher bookingEventPublisher) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
-        this.crossServiceWriter = crossServiceWriter;
         this.mongoEventLogger = mongoEventLogger;
         this.analyticsAdapter = analyticsAdapter;
         this.userNodeRepository = userNodeRepository;
         this.attendanceGraphClient = attendanceGraphClient;
         this.cacheUtils = cacheUtils;
         this.sagaTriggerService = sagaTriggerService;
+        this.bookingEventPublisher = bookingEventPublisher;
         this.observers.add(mongoEventLogger);
     }
 
@@ -291,31 +292,33 @@ public class BookingService {
         return saved;
     }
 
-        @Transactional
-        public void cancelBooking(Long id) {
-            Booking booking = bookingRepository.findById(id)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+    /**
+     * M3 publish-only cancel (§8.4). The direct UPDATE tickets is gone —
+     * ticket-service consumes booking.cancelled and cancels its own rows.
+     * sales-service consumes the same event and refunds any TicketSale.
+     */
+    @Transactional
+    public void cancelBooking(Long id) {
+        Booking booking = bookingRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
 
-            if (booking.getStatus() != BookingStatus.PENDING &&
-                    booking.getStatus() != BookingStatus.CONFIRMED) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Only PENDING or CONFIRMED bookings can be cancelled");
-            }
-
-            booking.setStatus(BookingStatus.CANCELLED);
-            bookingRepository.save(booking);
-            try {
-                crossServiceWriter.cancelValidTickets(id);
-            } catch (InvalidDataAccessResourceUsageException missingTable) {
-                // tickets table doesn't exist — ticket-service hasn't deployed its schema
-
-            }
-
-            Map<String, Object> payload = new java.util.HashMap<>();
-            payload.put("bookingId", booking.getId());
-            notifyObservers("BOOKING_CANCELLED", payload);
-            invalidateBookingCaches(booking.getId(), booking.getEventId());
+        if (booking.getStatus() != BookingStatus.PENDING &&
+                booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only PENDING or CONFIRMED bookings can be cancelled");
         }
+
+        booking.setStatus(BookingStatus.CANCELLED);
+        Booking saved = bookingRepository.save(booking);
+
+        bookingEventPublisher.publishBookingCancelled(new BookingCancelledEvent(
+                saved.getId(), saved.getUserId(), saved.getEventId(), "user_requested"));
+
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("bookingId", saved.getId());
+        notifyObservers("BOOKING_CANCELLED", payload);
+        invalidateBookingCaches(saved.getId(), saved.getEventId());
+    }
 
     @Transactional
     public Booking addItemsToBooking(Long bookingId, List<BookingItemRequest> requests) {

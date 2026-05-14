@@ -71,16 +71,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     """, nativeQuery = true)
     List<Object[]> findRecommendationEventDetails(@Param("eventIds") List<Long> eventIds);
 
-    @Modifying
-    @Transactional
-    @Query(value = "UPDATE tickets SET status = 'CANCELLED' WHERE booking_id = :bookingId AND status = 'VALID'", nativeQuery = true)
-    void cancelValidTickets(@Param("bookingId") Long bookingId);
-
-    @Modifying
-    @Transactional
-    @Query(value = "INSERT INTO ticket_sales (booking_id, user_id, amount, method, status, created_at) " +
-            "VALUES (:bookingId, :userId, :amount, 'CREDIT_CARD', 'PENDING', NOW())", nativeQuery = true)
-    void createPendingTicketSale(@Param("bookingId") Long bookingId, @Param("userId") Long userId, @Param("amount") Double amount);
     @Query(value = """
     SELECT
         COUNT(*) as total_bookings,
