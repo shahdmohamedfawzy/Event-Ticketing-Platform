@@ -44,7 +44,7 @@
       "type": "logs",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
       "targets": [{
-        "expr": "{app=\"booking-service\"} |= \"ERROR\"",
+        "expr": "{app=\"eventticketing\", service=\"booking-service\", level=\"ERROR\"} | json",
         "datasource": "Loki"
       }]
     },
@@ -54,7 +54,7 @@
       "type": "logs",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
       "targets": [{
-        "expr": "{app=\"booking-service\"} |= \"transitioning\"",
+        "expr": "{app=\"eventticketing\", service=\"booking-service\"} | json | message =~ \".*transitioning.*\"",
         "datasource": "Loki"
       }]
     },
@@ -64,7 +64,7 @@
       "type": "logs",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
       "targets": [{
-        "expr": "{app=\"booking-service\"} |~ \"Published |Consuming |Processed \"",
+        "expr": "{app=\"eventticketing\", service=\"booking-service\"} | json | routingKey != \"\"",
         "datasource": "Loki"
       }]
     },
