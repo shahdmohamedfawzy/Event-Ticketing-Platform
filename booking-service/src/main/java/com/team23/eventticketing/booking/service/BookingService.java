@@ -7,7 +7,13 @@ import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingStatus;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
+import com.team23.eventticketing.contracts.dto.EventDTO;
+import com.team23.eventticketing.contracts.dto.UserDTO;
 import com.team23.eventticketing.contracts.events.BookingCancelledEvent;
+import com.team23.eventticketing.contracts.events.BookingPlacedEvent;
+import com.team23.eventticketing.contracts.feign.EventServiceClient;
+import com.team23.eventticketing.contracts.feign.UserServiceClient;
+import feign.FeignException;
 import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -55,6 +61,8 @@ public class BookingService {
     private final CacheUtils cacheUtils;
     private final SagaTriggerService sagaTriggerService;
     private final BookingEventPublisher bookingEventPublisher;
+    private final EventServiceClient eventClient;
+    private final UserServiceClient userClient;
     private final List<EntityObserver> observers = new ArrayList<>();
 
     @Autowired
@@ -66,7 +74,9 @@ public class BookingService {
                           AttendanceGraphClient attendanceGraphClient,
                           CacheUtils cacheUtils,
                           SagaTriggerService sagaTriggerService,
-                          BookingEventPublisher bookingEventPublisher) {
+                          BookingEventPublisher bookingEventPublisher,
+                          EventServiceClient eventClient,
+                          UserServiceClient userClient) {
         this.bookingRepository = bookingRepository;
         this.bookingItemRepository = bookingItemRepository;
         this.mongoEventLogger = mongoEventLogger;
@@ -76,6 +86,8 @@ public class BookingService {
         this.cacheUtils = cacheUtils;
         this.sagaTriggerService = sagaTriggerService;
         this.bookingEventPublisher = bookingEventPublisher;
+        this.eventClient = eventClient;
+        this.userClient = userClient;
         this.observers.add(mongoEventLogger);
     }
 
@@ -227,13 +239,17 @@ public class BookingService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Can only confirm a PENDING booking");
         }
 
-        List<Map<String, Object>> eventResults = bookingRepository.findEventByIdNative(eventId);
-        if (eventResults.isEmpty()) {
+        // M3: replace native SQL event check with Feign → event-service (§5 S3-F2)
+        EventDTO event;
+        try {
+            event = eventClient.getEvent(eventId);
+        } catch (FeignException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found with id: " + eventId);
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Event service temporarily unavailable");
         }
-
-        String eventStatus = eventResults.get(0).get("status").toString();
-        if (!"UPCOMING".equals(eventStatus)) {
+        if (!"UPCOMING".equals(event.getStatus())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event is not UPCOMING");
         }
 
@@ -242,7 +258,11 @@ public class BookingService {
         booking.setConfirmedAt(LocalDateTime.now());
 
         Booking saved = bookingRepository.save(booking);
-        recordConfirmedAttendance(saved, eventId);
+        recordConfirmedAttendance(saved, event);
+
+        bookingEventPublisher.publishBookingPlaced(
+                new BookingPlacedEvent(saved.getId(), saved.getUserId(), saved.getEventId()));
+
         Map<String, Object> payload = new java.util.HashMap<>();
         payload.put("bookingId", saved.getId());
         payload.put("eventId", saved.getEventId());
@@ -251,26 +271,30 @@ public class BookingService {
         return saved;
     }
 
-    private void recordConfirmedAttendance(Booking booking, Long eventId) {
+    private void recordConfirmedAttendance(Booking booking, EventDTO event) {
         if (attendanceGraphClient == null) {
             return;
         }
         try {
-            List<Map<String, Object>> userRows = bookingRepository.findUserByIdNative(booking.getUserId());
-            List<Map<String, Object>> eventRows = bookingRepository.findEventForGraphById(eventId);
-            String userName = userRows.isEmpty() ? "" : (String) userRows.get(0).get("name");
-            String eventName = eventRows.isEmpty() ? "" : (String) eventRows.get(0).get("name");
-            Object categoryRaw = eventRows.isEmpty() ? null : eventRows.get(0).get("category");
-            String eventCategory = categoryRaw == null ? "" : categoryRaw.toString();
+            UserDTO user;
+            try {
+                user = userClient.getUser(booking.getUserId());
+            } catch (FeignException e) {
+                // user lookup is best-effort for the graph node label
+                user = null;
+            }
+            String userName = user == null || user.getName() == null ? "" : user.getName();
+            String eventName = event.getName() == null ? "" : event.getName();
+            String eventCategory = event.getCategory() == null ? "" : event.getCategory();
             attendanceGraphClient.upsertAttendance(
                     booking.getUserId(),
                     userName,
-                    eventId,
+                    event.getId(),
                     eventName,
                     eventCategory,
                     booking.getId(),
                     LocalDateTime.now());
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Recommendation graph unavailable: " + e.getMessage());
         }
