@@ -590,8 +590,14 @@ public class BookingService {
 
     @Cacheable(cacheNames = "booking-10min", key = "'booking-service::S3-F12::recommendations::' + #userId + '::' + #limit")
     public List<EventRecommendationDTO> getRecommendations(Long userId, int limit) {
-        if (bookingRepository.countUserById(userId) == 0) {
+        // M3 (§5 S3-F12): replace cross-service user/event SQL with Feign.
+        try {
+            userClient.getUser(userId);
+        } catch (FeignException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found with id: " + userId);
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "User service temporarily unavailable");
         }
 
         int effectiveLimit = Math.max(limit, 0);
@@ -612,23 +618,23 @@ public class BookingService {
                         (left, right) -> left,
                         LinkedHashMap::new));
 
-        List<Long> eventIds = new ArrayList<>(scoreByEventId.keySet());
-        Map<Long, EventRecommendationDTO> detailsByEventId = new HashMap<>();
-
-        for (Object[] row : bookingRepository.findRecommendationEventDetails(eventIds)) {
-            Long eventId = toLong(row[0]);
-            detailsByEventId.put(eventId, new EventRecommendationDTO(
-                    eventId,
-                    (String) row[1],
-                    row[2] == null ? null : row[2].toString(),
-                    toLocalDateTime(row[3]),
-                    scoreByEventId.get(eventId)));
+        // Per-candidate Feign event enrichment (N calls — future optimization: batch endpoint).
+        List<EventRecommendationDTO> results = new ArrayList<>();
+        for (Map.Entry<Long, Long> entry : scoreByEventId.entrySet()) {
+            Long eventId = entry.getKey();
+            try {
+                EventDTO event = eventClient.getEvent(eventId);
+                results.add(new EventRecommendationDTO(
+                        eventId,
+                        event.getName(),
+                        event.getCategory(),
+                        event.getEventDate(),
+                        entry.getValue()));
+            } catch (FeignException e) {
+                // skip missing/unreachable events — recommendation list is best-effort
+            }
         }
-
-        return eventIds.stream()
-                .map(detailsByEventId::get)
-                .filter(java.util.Objects::nonNull)
-                .toList();
+        return results;
     }
 
     private Long toLong(Object value) {
