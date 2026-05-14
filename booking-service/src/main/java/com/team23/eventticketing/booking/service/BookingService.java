@@ -14,6 +14,9 @@ import com.team23.eventticketing.contracts.events.BookingPlacedEvent;
 import com.team23.eventticketing.contracts.feign.EventServiceClient;
 import com.team23.eventticketing.contracts.feign.UserServiceClient;
 import feign.FeignException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -51,6 +54,8 @@ import com.team23.eventticketing.booking.model.BookingStatus;
 
 @Service
 public class BookingService {
+
+    private static final Logger log = LoggerFactory.getLogger(BookingService.class);
 
     private final BookingRepository bookingRepository;
     private final BookingItemRepository bookingItemRepository;
@@ -190,12 +195,16 @@ public class BookingService {
         // M3 (§5 S3-F3): replace native SQL avg(capacity) with Feign → event-service.
         // Per spec, an event with no sessions returns avgCapacity=0.0 (not 404).
         double avgCapacity;
+        log.info("Calling event-service.getEventAvgCapacity with eventId={}", eventId);
         try {
             Double value = eventClient.getEventAvgCapacity(eventId).getAvgCapacity();
             avgCapacity = value == null ? 0.0 : value;
+            log.info("event-service.getEventAvgCapacity returned successfully");
         } catch (FeignException.NotFound e) {
+            log.warn("Feign call to event-service failed: event {} not found", eventId);
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found with id: " + eventId);
         } catch (FeignException e) {
+            log.warn("Feign call to event-service failed: {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Event service temporarily unavailable");
         }
@@ -249,11 +258,15 @@ public class BookingService {
 
         // M3: replace native SQL event check with Feign → event-service (§5 S3-F2)
         EventDTO event;
+        log.info("Calling event-service.getEvent with eventId={}", eventId);
         try {
             event = eventClient.getEvent(eventId);
+            log.info("event-service.getEvent returned successfully");
         } catch (FeignException.NotFound e) {
+            log.warn("Feign call to event-service failed: event {} not found", eventId);
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found with id: " + eventId);
         } catch (FeignException e) {
+            log.warn("Feign call to event-service failed: {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Event service temporarily unavailable");
         }
@@ -553,26 +566,37 @@ public class BookingService {
         }
 
         // (f) M3 (§5 S3-F11): replace shared-DB native SQL with Feign reads.
+        MDC.put("bookingId", String.valueOf(bookingId));
+        MDC.put("eventId", String.valueOf(eventId));
         UserDTO user;
+        log.info("Calling user-service.getUser with userId={}", booking.getUserId());
         try {
             user = userClient.getUser(booking.getUserId());
+            log.info("user-service.getUser returned successfully");
         } catch (FeignException.NotFound e) {
+            log.warn("Feign call to user-service failed: user {} not found", booking.getUserId());
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "User not found with id: " + booking.getUserId());
         } catch (FeignException e) {
+            log.warn("Feign call to user-service failed: {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "User service temporarily unavailable");
         }
         EventDTO event;
+        log.info("Calling event-service.getEvent with eventId={}", eventId);
         try {
             event = eventClient.getEvent(eventId);
+            log.info("event-service.getEvent returned successfully");
         } catch (FeignException.NotFound e) {
+            log.warn("Feign call to event-service failed: event {} not found", eventId);
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "Event not found with id: " + eventId);
         } catch (FeignException e) {
+            log.warn("Feign call to event-service failed: {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Event service temporarily unavailable");
         }
+        MDC.put("userId", String.valueOf(user.getId()));
         Long userId = user.getId();
         String userName = user.getName();
         String eventName = event.getName();
@@ -596,13 +620,17 @@ public class BookingService {
         cacheUtils.evictByPattern("booking-service::S3-F12::*");
         cacheUtils.evictByPattern("booking-service::S3-F10::*");
 
-        return Map.of(
+        Map<String, Object> result = Map.of(
                 "bookingId", bookingId,
                 "userId", userId,
                 "eventId", eventId,
                 "status", "RECORDED",
                 "message", "attendance recorded successfully"
         );
+        MDC.remove("bookingId");
+        MDC.remove("eventId");
+        MDC.remove("userId");
+        return result;
     }
 
     @Cacheable(cacheNames = "booking-10min", key = "'booking-service::S3-F12::recommendations::' + #userId + '::' + #limit")
