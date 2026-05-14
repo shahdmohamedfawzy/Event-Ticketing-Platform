@@ -296,12 +296,14 @@ public class BookingService {
         if (attendanceGraphClient == null) {
             return;
         }
+        // F2 enrichment is best-effort. F11 (recordAttendance) is the primary
+        // attendance write and correctly throws 503 on graph failure; here we
+        // must not roll back the confirm save just because Neo4j is unreachable.
         try {
             UserDTO user;
             try {
                 user = userClient.getUser(booking.getUserId());
             } catch (FeignException e) {
-                // user lookup is best-effort for the graph node label
                 user = null;
             }
             String userName = user == null || user.getName() == null ? "" : user.getName();
@@ -316,8 +318,8 @@ public class BookingService {
                     booking.getId(),
                     LocalDateTime.now());
         } catch (RuntimeException e) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Recommendation graph unavailable: " + e.getMessage());
+            log.warn("Attendance graph upsert failed on confirm for booking={} (soft): {}",
+                    booking.getId(), e.getMessage());
         }
     }
 
