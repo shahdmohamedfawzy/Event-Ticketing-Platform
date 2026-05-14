@@ -357,10 +357,27 @@ public class BookingService {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
 
-        if (booking.getStatus() == BookingStatus.COMPLETED ||
-                booking.getStatus() == BookingStatus.CANCELLED) {
+        if (booking.getStatus() != BookingStatus.PENDING &&
+                booking.getStatus() != BookingStatus.CONFIRMED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Cannot add items to this booking");
+                    "Cannot add items to this booking (status=" + booking.getStatus() + ")");
+        }
+
+        // M3 (§5 S3-F8): optional defensive Feign check — skip if no event attached.
+        // Failures are best-effort and do not block the local add.
+        if (booking.getEventId() != null) {
+            try {
+                EventDTO event = eventClient.getEvent(booking.getEventId());
+                if (!"UPCOMING".equals(event.getStatus())) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Cannot add items: event is not UPCOMING");
+                }
+            } catch (FeignException.NotFound e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Cannot add items: event no longer exists");
+            } catch (FeignException e) {
+                // event-service unreachable — proceed (defensive only)
+            }
         }
 
         for (BookingItemRequest req : requests) {
