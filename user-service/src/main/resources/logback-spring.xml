@@ -1,26 +1,23 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <configuration>
-
     <springProperty scope="context" name="appName" source="spring.application.name"/>
 
-    <!-- Console appender for local development -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
             <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} [%X{correlationId}] - %msg%n</pattern>
         </encoder>
     </appender>
 
-    <!-- Loki appender for K8s/Docker log shipping -->
     <appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
         <http>
             <url>http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push</url>
         </http>
         <format>
             <label>
-                <pattern>app=${appName},host=${HOSTNAME},level=%level</pattern>
+                <pattern>app=eventticketing,service=,level=%level,env=k8s</pattern>
             </label>
             <message>
-                <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} [%X{correlationId}] - %msg%n</pattern>
+                <pattern>{ "timestamp": "%d{ISO8601}", "level": "%level", "service": "", "thread": "%thread", "logger": "%logger{36}", "correlationId": "%X{correlationId:-}", "userId": "%X{userId:-}", "routingKey": "%X{routingKey:-}", "message": "%msg" }</pattern>
             </message>
             <sortByTime>true</sortByTime>
         </format>
@@ -30,5 +27,4 @@
         <appender-ref ref="CONSOLE"/>
         <appender-ref ref="LOKI"/>
     </root>
-
 </configuration>

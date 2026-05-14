@@ -210,7 +210,6 @@ public class UserService {
         try {
             log.info("Feign call -> booking-service:getActiveBookingCount userId={}", id);
             activeCount = bookingServiceClient.getActiveBookingCount(id);
-            activeCount = bookingServiceClient.getActiveBookingCount(id);
         } catch (Exception e) {
             log.error("booking-service unavailable while checking active bookings for userId={}", id, e);
             throw new ResponseStatusException(

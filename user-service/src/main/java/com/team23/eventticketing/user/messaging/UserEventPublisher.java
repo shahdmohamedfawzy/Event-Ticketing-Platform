@@ -25,11 +25,7 @@ public class UserEventPublisher {
                 RabbitMQConfig.USER_REGISTERED_KEY,
                 event
         );
-
-        log.info(
-                "Published user.registered event for userId={}",
-                event.userId()
-        );
+        log.info("Published {} for {}={}", RabbitMQConfig.USER_REGISTERED_KEY, "userId", event.userId());
     }
 
     public void publishUserDeactivated(UserDeactivatedEvent event) {
@@ -38,10 +34,6 @@ public class UserEventPublisher {
                 RabbitMQConfig.USER_DEACTIVATED_KEY,
                 event
         );
-
-        log.info(
-                "Published user.deactivated event for userId={}",
-                event.userId()
-        );
+        log.info("Published {} for {}={}", RabbitMQConfig.USER_DEACTIVATED_KEY, "userId", event.userId());
     }
 }

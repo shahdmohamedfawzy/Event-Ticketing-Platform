@@ -10,10 +10,13 @@ import com.team23.eventticketing.user.repository.ProcessedEventRepository;
 import com.team23.eventticketing.user.repository.UserStatsRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
 
 @Component
 public class BookingEventConsumer {
@@ -38,14 +41,25 @@ public class BookingEventConsumer {
     @Transactional
     public void handleBookingEvent(Message message) {
         String routingKey = message.getMessageProperties().getReceivedRoutingKey();
-        log.info("Consumed RabbitMQ event routingKey={}", routingKey);
+
+        // Extract correlationId from RabbitMQ message header for MDC
+        String correlationId = message.getMessageProperties()
+                .getHeader("X-Correlation-ID") != null
+                ? message.getMessageProperties().<String>getHeader("X-Correlation-ID")
+                : "none";
+
+        MDC.put("correlationId", correlationId);
+        MDC.put("routingKey", routingKey);
 
         try {
+            log.info("Consuming {} for {}={}", routingKey, "queue", RabbitMQConfig.BOOKING_SAGA_QUEUE);
+
             if (RabbitMQConfig.BOOKING_COMPLETED_KEY.equals(routingKey)) {
                 BookingCompletedEvent event = objectMapper.readValue(
                         message.getBody(),
                         BookingCompletedEvent.class
                 );
+                MDC.put("userId", String.valueOf(event.userId()));
                 handleBookingCompleted(event);
                 return;
             }
@@ -55,6 +69,7 @@ public class BookingEventConsumer {
                         message.getBody(),
                         BookingCancelledEvent.class
                 );
+                MDC.put("userId", String.valueOf(event.userId()));
                 handleBookingCancelled(event);
                 return;
             }
@@ -62,8 +77,12 @@ public class BookingEventConsumer {
             log.warn("Ignoring unsupported booking event routingKey={}", routingKey);
 
         } catch (Exception e) {
-            log.error("Failed to consume booking event routingKey={}", routingKey, e);
+            log.error("Failed to process {}: {}", routingKey, e.getMessage());
             throw new RuntimeException(e);
+        } finally {
+            MDC.remove("correlationId");
+            MDC.remove("routingKey");
+            MDC.remove("userId");
         }
     }
 
@@ -79,9 +98,9 @@ public class BookingEventConsumer {
                 .findById(event.userId())
                 .orElse(new UserStats(event.userId()));
 
-        java.math.BigDecimal amount = event.totalAmount() == null
-                ? java.math.BigDecimal.ZERO
-                : java.math.BigDecimal.valueOf(event.totalAmount());
+        BigDecimal amount = event.totalAmount() == null || event.totalAmount().compareTo(BigDecimal.ZERO) < 0
+                ? BigDecimal.ZERO
+                : event.totalAmount();
 
         stats.setCompletedBookings(stats.getCompletedBookings() + 1);
         stats.setTotalSpent(stats.getTotalSpent().add(amount));
@@ -89,12 +108,7 @@ public class BookingEventConsumer {
         userStatsRepository.save(stats);
         processedEventRepository.save(new ProcessedEvent(eventId));
 
-        log.info(
-                "Processed booking.completed bookingId={} userId={} totalAmount={}",
-                event.bookingId(),
-                event.userId(),
-                amount
-        );
+        log.info("Processed {} for {}={}", RabbitMQConfig.BOOKING_COMPLETED_KEY, "bookingId", event.bookingId());
     }
 
     private void handleBookingCancelled(BookingCancelledEvent event) {
@@ -111,16 +125,16 @@ public class BookingEventConsumer {
 
         stats.setCancelledBookings(stats.getCancelledBookings() + 1);
 
+        // Reverse totalSpent if amount is available
+        if (event.totalAmount() != null && event.totalAmount().compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal newSpent = stats.getTotalSpent().subtract(event.totalAmount());
+            // Floor at zero — totalSpent cannot be negative
+            stats.setTotalSpent(newSpent.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : newSpent);
+        }
+
         userStatsRepository.save(stats);
         processedEventRepository.save(new ProcessedEvent(eventId));
 
-        log.info(
-                "Processed booking.cancelled bookingId={} userId={} reason={}",
-                event.bookingId(),
-                event.userId(),
-                event.reason()
-        );
+        log.info("Processed {} for {}={}", RabbitMQConfig.BOOKING_CANCELLED_KEY, "bookingId", event.bookingId());
     }
-
-
 }
