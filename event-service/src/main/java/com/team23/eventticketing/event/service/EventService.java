@@ -5,6 +5,9 @@ import co.elastic.clients.elasticsearch._types.query_dsl.NumberRangeQuery;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.UntypedRangeQuery;
 import co.elastic.clients.json.JsonData;
+import com.team23.eventticketing.contracts.events.BookingPlacedEvent;
+import com.team23.eventticketing.contracts.events.BookingCompletedEvent;
+import com.team23.eventticketing.contracts.events.BookingCancelledEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,19 +15,9 @@ import com.team23.eventticketing.event.adapter.ElasticsearchHitAdapter;
 import com.team23.eventticketing.event.adapter.ObjectArrayDtoAdapter;
 import com.team23.eventticketing.event.config.CacheUtils;
 import com.team23.eventticketing.event.dto.*;
-import com.team23.eventticketing.event.model.BookingRef;
-import com.team23.eventticketing.event.model.Event;
-import com.team23.eventticketing.event.model.EventSearchDocument;
-import com.team23.eventticketing.event.model.EventCategory;
-import com.team23.eventticketing.event.model.EventSession;
-import com.team23.eventticketing.event.model.EventStatus;
-import com.team23.eventticketing.event.model.UserRef;
+import com.team23.eventticketing.event.model.*;
 import com.team23.eventticketing.event.observer.EntityObserver;
-import com.team23.eventticketing.event.repository.BookingRepository;
-import com.team23.eventticketing.event.repository.EventRepository;
-import com.team23.eventticketing.event.repository.EventSessionRepository;
-import com.team23.eventticketing.event.repository.UserRefRepository;
-import com.team23.eventticketing.event.repository.EventSearchRepository;
+import com.team23.eventticketing.event.repository.*;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +53,9 @@ public class EventService {
 
     @Autowired
     private BookingRepository bookingRepository;
+
+    @Autowired
+    private ProcessedMessageRepository processedMessageRepository;
 
     @Autowired
     private EventSessionRepository eventSessionRepository;
@@ -635,5 +631,116 @@ public class EventService {
         } catch (Exception e) {
             return List.of();
         }
+    }
+
+
+    @Transactional
+    public void handleBookingPlaced(BookingPlacedEvent event) {
+        // Create a unique ID for this specific action and booking
+        String idempotencyKey = "PLACED_" + event.bookingId();
+        if (isMessageProcessed(idempotencyKey)) return;
+
+        Event targetEvent = eventRepository.findById(event.eventId())
+                .orElseThrow(() -> new RuntimeException("Event not found with id: " + event.eventId()));
+
+        //  Business Logic: Increment active bookings
+        Map<String, Object> details = targetEvent.getDetails();
+        if (details == null) details = new HashMap<>();
+
+        int activeBookings = (int) details.getOrDefault("activeBookings", 0);
+        details.put("activeBookings", activeBookings + 1);
+        targetEvent.setDetails(details);
+
+        eventRepository.save(targetEvent);
+
+        //  Mark as processed & invalidate cache
+        markMessageAsProcessed(idempotencyKey);
+        invalidateEventCaches(event.eventId());
+
+        //  Domain Audit
+        Map<String, Object> audit = new HashMap<>();
+        audit.put("bookingId", event.bookingId());
+        audit.put("eventId", event.eventId());
+        notifyObservers("BOOKING_PLACED_SAGA_STEP", audit);
+    }
+
+    @Transactional
+    public void handleBookingCompleted(BookingCompletedEvent event) {
+        String idempotencyKey = "COMPLETED_" + event.bookingId();
+        if (isMessageProcessed(idempotencyKey)) return;
+
+        Event targetEvent = eventRepository.findById(event.eventId())
+                .orElseThrow(() -> new RuntimeException("Event not found with id: " + event.eventId()));
+
+        // 1. Business Logic: Increment completed bookings and revenue
+        Map<String, Object> details = targetEvent.getDetails();
+        if (details == null) details = new HashMap<>();
+
+        int completedBookings = (int) details.getOrDefault("completedBookings", 0);
+        double currentRevenue = 0.0;
+        if (details.get("revenue") != null) {
+            currentRevenue = ((Number) details.get("revenue")).doubleValue();
+        }
+
+        details.put("completedBookings", completedBookings + 1);
+        // Using event.totalAmount() from your BookingCompletedEvent record
+        details.put("revenue", currentRevenue + event.totalAmount());
+
+        targetEvent.setDetails(details);
+        eventRepository.save(targetEvent);
+
+        // 2. Mark as processed & invalidate cache
+        markMessageAsProcessed(idempotencyKey);
+        invalidateEventCaches(event.eventId());
+
+        // 3. Domain Audit
+        Map<String, Object> audit = new HashMap<>();
+        audit.put("bookingId", event.bookingId());
+        audit.put("eventId", event.eventId());
+        audit.put("revenueAdded", event.totalAmount());
+        notifyObservers("BOOKING_COMPLETED_SAGA_STEP", audit);
+    }
+
+    @Transactional
+    public void handleBookingCancelled(BookingCancelledEvent event) {
+        String idempotencyKey = "CANCELLED_" + event.bookingId();
+        if (isMessageProcessed(idempotencyKey)) return;
+
+        Event targetEvent = eventRepository.findById(event.eventId())
+                .orElseThrow(() -> new RuntimeException("Event not found with id: " + event.eventId()));
+
+        // 1. Business Logic: Decrement active bookings
+        Map<String, Object> details = targetEvent.getDetails();
+        if (details == null) details = new HashMap<>();
+
+        int activeBookings = (int) details.getOrDefault("activeBookings", 0);
+        details.put("activeBookings", Math.max(0, activeBookings - 1)); // Prevent negative counts
+
+        targetEvent.setDetails(details);
+        eventRepository.save(targetEvent);
+
+        // 2. Mark as processed & invalidate cache
+        markMessageAsProcessed(idempotencyKey);
+        invalidateEventCaches(event.eventId());
+
+        // 3. Domain Audit
+        Map<String, Object> audit = new HashMap<>();
+        audit.put("bookingId", event.bookingId());
+        audit.put("eventId", event.eventId());
+        audit.put("reason", event.reason()); // Capturing the cancellation reason
+        notifyObservers("BOOKING_CANCELLED_SAGA_STEP", audit);
+    }
+
+    // --- Idempotency Helper Methods ---
+
+    private boolean isMessageProcessed(String messageId) {
+        if (processedMessageRepository.existsById(messageId)) {
+            return true;
+        }
+        return false;
+    }
+
+    private void markMessageAsProcessed(String messageId) {
+        processedMessageRepository.save(new ProcessedMessage(messageId));
     }
 }
