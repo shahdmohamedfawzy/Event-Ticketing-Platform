@@ -63,7 +63,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
   @Transactional
   @Query(value = "UPDATE events SET status = cast(:status as varchar) WHERE id = :id", nativeQuery = true)
   void updateStatusOnly(@Param("id") Long id, @Param("status") String status);
-
+  /*
   @Query(value = "SELECT COUNT(b.id), COALESCE(SUM(b.total_amount), 0), COALESCE(AVG(b.total_amount), 0) " +
           "FROM bookings b " +
           "WHERE b.event_id = :eventId " +
@@ -72,7 +72,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
           "AND b.booking_date <= :endDate",
           nativeQuery = true)
   Object[] getRevenueSummary(@Param("eventId") Long eventId, @Param("startDate") LocalDateTime startDate, @Param("endDate") LocalDateTime endDate);
-
+*/
   @Query("SELECT DISTINCT e FROM Event e JOIN e.eventSessions s WHERE s.verified = false")
   List<Event> findEventsWithUnverifiedSessions();
 
