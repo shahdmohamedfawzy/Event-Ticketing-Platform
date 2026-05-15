@@ -28,6 +28,19 @@ spring:
     authentication:
       username: ${SPRING_NEO4J_AUTHENTICATION_USERNAME:neo4j}
       password: ${SPRING_NEO4J_AUTHENTICATION_PASSWORD:neo4jpass}
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: 5672
+    username: guest
+    password: guest
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          initial-interval: 1000
+          max-attempts: 3
   cache:
     type: redis
     redis:
@@ -39,3 +52,23 @@ server:
 jwt:
   secret: ${JWT_SECRET:bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY=}
   expiration: ${JWT_EXPIRATION_MS:86400000}
+
+feign:
+  user-service:
+    url: ${FEIGN_USER_SERVICE_URL:http://localhost:8081}
+  event-service:
+    url: ${FEIGN_EVENT_SERVICE_URL:http://localhost:8082}
+  ticket-service:
+    url: ${FEIGN_TICKET_SERVICE_URL:http://localhost:8084}
+  sales-service:
+    url: ${FEIGN_SALES_SERVICE_URL:http://localhost:8085}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: prometheus,health,info
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
