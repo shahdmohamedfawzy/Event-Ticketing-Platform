@@ -46,49 +46,63 @@ import java.util.stream.Collectors;
 public class EventService {
 
     @Autowired
-    private ObjectArrayDtoAdapter objectArrayDtoAdapter;
-
-    @Autowired
-    private EventRepository eventRepository;
-
-    @Autowired
     private BookingRepository bookingRepository;
-
-    @Autowired
-    private com.team23.eventticketing.contracts.feign.BookingServiceClient bookingServiceClient;
-
-    @Autowired
-    private com.team23.eventticketing.contracts.feign.UserServiceClient userServiceClient;
-
-    @Autowired
-    private com.team23.eventticketing.contracts.feign.SalesServiceClient salesServiceClient;
-
-    @Autowired
-    private com.team23.eventticketing.contracts.feign.TicketServiceClient ticketServiceClient;
-
-    @Autowired
-    private ProcessedMessageRepository processedMessageRepository;
-
-    @Autowired
-    private EventSessionRepository eventSessionRepository;
-
     @Autowired
     private UserRefRepository userRefRepository;
 
-    @Autowired
-    private EventSearchRepository eventSearchRepository;
+    private final ObjectArrayDtoAdapter objectArrayDtoAdapter;
+    private final EventRepository eventRepository;
+    private final EventSessionRepository eventSessionRepository;
+    private final ProcessedMessageRepository processedMessageRepository;
+    private final EventSearchRepository eventSearchRepository;
+    private final com.team23.eventticketing.contracts.feign.BookingServiceClient bookingServiceClient;
+    private final com.team23.eventticketing.contracts.feign.UserServiceClient userServiceClient;
+    private final com.team23.eventticketing.contracts.feign.SalesServiceClient salesServiceClient;
+    private final com.team23.eventticketing.contracts.feign.TicketServiceClient ticketServiceClient;
+    private final CacheUtils cacheUtils;
+    private final ObjectMapper objectMapper;
+    private final ElasticsearchOperations elasticsearchOperations;
+    private final ElasticsearchHitAdapter elasticsearchHitAdapter;
+    private final com.team23.eventticketing.event.observer.MongoEventLogger mongoEventLogger;
 
-    // CACHE: Inject CacheUtils and Spring's pre-configured ObjectMapper (handles Dates safely)
-    @Autowired
-    private CacheUtils cacheUtils;
-
-    @Autowired
-    private ObjectMapper objectMapper;
+    @PersistenceContext
+    private EntityManager entityManager;
 
     private final List<EntityObserver> observers = new ArrayList<>();
 
-    @Autowired
-    private com.team23.eventticketing.event.observer.MongoEventLogger mongoEventLogger;
+    public EventService(
+            ObjectArrayDtoAdapter objectArrayDtoAdapter,
+            EventRepository eventRepository,
+            EventSessionRepository eventSessionRepository,
+            ProcessedMessageRepository processedMessageRepository,
+            EventSearchRepository eventSearchRepository,
+            com.team23.eventticketing.contracts.feign.BookingServiceClient bookingServiceClient,
+            com.team23.eventticketing.contracts.feign.UserServiceClient userServiceClient,
+            com.team23.eventticketing.contracts.feign.SalesServiceClient salesServiceClient,
+            com.team23.eventticketing.contracts.feign.TicketServiceClient ticketServiceClient,
+            CacheUtils cacheUtils,
+            ObjectMapper objectMapper,
+            ElasticsearchOperations elasticsearchOperations,
+            ElasticsearchHitAdapter elasticsearchHitAdapter,
+            com.team23.eventticketing.event.observer.MongoEventLogger mongoEventLogger) {
+
+        this.objectArrayDtoAdapter = objectArrayDtoAdapter;
+        this.eventRepository = eventRepository;
+        this.eventSessionRepository = eventSessionRepository;
+        this.processedMessageRepository = processedMessageRepository;
+        this.eventSearchRepository = eventSearchRepository;
+        this.bookingServiceClient = bookingServiceClient;
+        this.userServiceClient = userServiceClient;
+        this.salesServiceClient = salesServiceClient;
+        this.ticketServiceClient = ticketServiceClient;
+        this.cacheUtils = cacheUtils;
+        this.objectMapper = objectMapper;
+        this.elasticsearchOperations = elasticsearchOperations;
+        this.elasticsearchHitAdapter = elasticsearchHitAdapter;
+        this.mongoEventLogger = mongoEventLogger;
+    }
+
+
 
     @jakarta.annotation.PostConstruct
     public void init() {
@@ -111,14 +125,6 @@ public class EventService {
         }
     }
 
-    @Autowired
-    private ElasticsearchOperations elasticsearchOperations;
-
-    @Autowired
-    private ElasticsearchHitAdapter elasticsearchHitAdapter;
-
-    @PersistenceContext
-    private EntityManager entityManager;
 
     // CACHE: Invalidates specific event and does the required Wildcard deletion
     private void invalidateEventCaches(Long eventId) {
@@ -270,15 +276,38 @@ public class EventService {
         EventRevenueDTO cached = getFromCacheClass(key, EventRevenueDTO.class);
         if (cached != null) return cached;
 
+        // 1. Verify Event exists locally (Throws 404 if not found)
         Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + id));
 
-        LocalDateTime start = startDate.atStartOfDay();
-        LocalDateTime end = endDate.atTime(LocalTime.MAX);
+        // 2. Call Booking Service via Feign (passing dates as strings)
+        var bookingStats = bookingServiceClient.getEventRevenue(
+                id,
+                startDate.toString(),
+                endDate.toString()
+        );
 
-        Object[] result = eventRepository.getRevenueSummary(id, start, end);
-        EventRevenueDTO dtoResult = objectArrayDtoAdapter.adaptRevenue(result, event);
+        // 3. Handle Type Conversions Safely
+        // Convert Long to Integer
+        Integer totalBookings = bookingStats.getTotalBookings() != null
+                ? bookingStats.getTotalBookings().intValue() : 0;
 
+        // Convert BigDecimal to Double
+        Double totalRevenue = bookingStats.getTotalRevenue() != null
+                ? bookingStats.getTotalRevenue().doubleValue() : 0.0;
+        Double avgBookingAmount = bookingStats.getAverageBookingAmount() != null
+                ? bookingStats.getAverageBookingAmount().doubleValue() : 0.0;
+
+        // 4. Merge using your Builder pattern
+        EventRevenueDTO dtoResult = EventRevenueDTO.builder()
+                .eventId(event.getId())
+                .name(event.getName())
+                .totalBookings(totalBookings)
+                .totalRevenue(totalRevenue)
+                .averageBookingAmount(avgBookingAmount)
+                .build();
+
+        // 5. Cache the merged result
         putInCache(key, dtoResult, 600);
         return dtoResult;
     }
