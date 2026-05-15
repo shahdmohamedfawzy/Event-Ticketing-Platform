@@ -9,7 +9,6 @@ import com.team23.eventticketing.sales.observer.MongoEventLogger;
 import com.team23.eventticketing.sales.observer.TicketSaleSubject;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.data.domain.Sort;
 import com.team23.eventticketing.sales.strategy.RefundRequest;
 import com.team23.eventticketing.sales.strategy.RefundResult;
 import com.team23.eventticketing.sales.strategy.RefundStrategy;
@@ -20,6 +19,18 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+import com.team23.eventticketing.contracts.dto.BookingDTO;
+import com.team23.eventticketing.contracts.dto.EventDTO;
+import com.team23.eventticketing.contracts.dto.UserDTO;
+import com.team23.eventticketing.contracts.events.PaymentCompletedEvent;
+import com.team23.eventticketing.contracts.events.PaymentFailedEvent;
+import com.team23.eventticketing.contracts.feign.BookingServiceClient;
+import com.team23.eventticketing.contracts.feign.EventServiceClient;
+import com.team23.eventticketing.contracts.feign.UserServiceClient;
+import com.team23.eventticketing.sales.messaging.publishers.PaymentEventPublisher;
+import feign.FeignException;
+import java.math.BigDecimal;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -36,13 +47,27 @@ public class TicketSaleService implements TicketSaleSubject {
     private final TicketSaleRepository ticketSaleRepository;
     private final MongoEventLogger mongoEventLogger;
     private final CacheUtils cacheUtils;
+    private final BookingServiceClient bookingServiceClient;
+    private final EventServiceClient eventServiceClient;
+    private final UserServiceClient userServiceClient;
+    private final PaymentEventPublisher paymentEventPublisher;
 
     public TicketSaleService(TicketSaleRepository ticketSaleRepository,
                              MongoEventLogger mongoEventLogger,
-                             CacheUtils cacheUtils) {
+                             CacheUtils cacheUtils,
+                             BookingServiceClient bookingServiceClient,
+                             EventServiceClient eventServiceClient,
+                             UserServiceClient userServiceClient,
+                             PaymentEventPublisher paymentEventPublisher) {
+
         this.ticketSaleRepository = ticketSaleRepository;
-        this.mongoEventLogger     = mongoEventLogger;
-        this.cacheUtils           = cacheUtils;
+        this.mongoEventLogger = mongoEventLogger;
+        this.cacheUtils = cacheUtils;
+        this.bookingServiceClient = bookingServiceClient;
+        this.eventServiceClient = eventServiceClient;
+        this.userServiceClient = userServiceClient;
+        this.paymentEventPublisher = paymentEventPublisher;
+
         registerObserver(mongoEventLogger);
     }
 
@@ -116,7 +141,9 @@ public class TicketSaleService implements TicketSaleSubject {
         notifyObservers("SALE_UPDATED", payload);
 
         cacheUtils.evict("sales-service::ticket-sale::" + id);
-        cacheUtils.evictByPattern("sales-service::S5-F*");
+        cacheUtils.evictByPattern("sales-service::S5-F10::*");
+            cacheUtils.evictByPattern("sales-service::S5-F11::*");
+            cacheUtils.evictByPattern("sales-service::ticket-sale::*");
         cacheUtils.evictByPattern("event-service::S2-F12::*");
 
         return saved;
@@ -134,7 +161,9 @@ public class TicketSaleService implements TicketSaleSubject {
         notifyObservers("SALE_DELETED", payload);
 
         cacheUtils.evict("sales-service::ticket-sale::" + id);
-        cacheUtils.evictByPattern("sales-service::S5-F*");
+        cacheUtils.evictByPattern("sales-service::S5-F10::*");
+            cacheUtils.evictByPattern("sales-service::S5-F11::*");
+            cacheUtils.evictByPattern("sales-service::ticket-sale::*");
         cacheUtils.evictByPattern("event-service::S2-F12::*");
     }
 
@@ -180,7 +209,10 @@ public class TicketSaleService implements TicketSaleSubject {
     }
 
     @Transactional
-    public TicketSale processPayment(Long bookingId, ProcessPaymentRequest request, boolean simulateFailure) {
+    public TicketSale processPayment(Long bookingId,
+                                     ProcessPaymentRequest request,
+                                     boolean simulateFailure) {
+
         if (bookingId == null || bookingId <= 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
         }
@@ -189,81 +221,100 @@ public class TicketSaleService implements TicketSaleSubject {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment method required");
         }
 
-        if (!ticketSaleRepository.existsBookingById(bookingId)) {
+        BookingDTO booking;
+
+        try {
+            booking = bookingServiceClient.getBooking(bookingId);
+        } catch (FeignException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "booking-service unavailable");
         }
 
-        String bookingStatus = ticketSaleRepository.findBookingStatusByBookingId(bookingId);
-        if (bookingStatus == null || !bookingStatus.trim().equalsIgnoreCase("COMPLETED")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Booking must be completed before payment");
+        if (booking.getStatus() == null ||
+                !booking.getStatus().equalsIgnoreCase("PAYMENT_PENDING")) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Booking must be PAYMENT_PENDING before payment"
+            );
         }
 
-        TicketSale ticketSale = ticketSaleRepository.findByBookingId(bookingId)
+        TicketSale ticketSale = ticketSaleRepository
+                .findByBookingIdAndStatus(bookingId, SaleStatus.PENDING)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "TicketSale not found"));
-
-        if (ticketSale.getStatus() == SaleStatus.COMPLETED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
-        }
+                        HttpStatus.NOT_FOUND,
+                        "Pending TicketSale not found"));
 
         ticketSale.setMethod(request.getMethod());
-        ticketSale.setCreatedAt(LocalDateTime.now());
 
-        Map<String, Object> details = new HashMap<>();
-        if (request.getCardLastFour() != null && !request.getCardLastFour().isBlank()) {
+        Map<String, Object> details = ticketSale.getTransactionDetails() != null
+                ? new HashMap<>(ticketSale.getTransactionDetails())
+                : new HashMap<>();
+
+        if (request.getCardLastFour() != null &&
+                !request.getCardLastFour().isBlank()) {
+
             details.put("cardLastFour", request.getCardLastFour());
         }
+
         details.put("method", request.getMethod().name());
         details.put("paymentTime", LocalDateTime.now().toString());
+
         ticketSale.setTransactionDetails(details);
 
-        Map<String, Object> createdPayload = new HashMap<>();
-        createdPayload.put("saleId",    ticketSale.getId());
-        createdPayload.put("userId",    ticketSale.getUserId());
-        createdPayload.put("bookingId", ticketSale.getBookingId());
-        createdPayload.put("method",    request.getMethod().name());
-        createdPayload.put("amount",    ticketSale.getAmount());
-        notifyObservers("CREATED", createdPayload);
-
         if (simulateFailure) {
+
             ticketSale.setStatus(SaleStatus.FAILED);
+
             TicketSale failed = ticketSaleRepository.save(ticketSale);
 
+            paymentEventPublisher.publishPaymentFailed(
+                    new PaymentFailedEvent(
+                            failed.getId(),
+                            bookingId,
+                            "Simulated payment failure"
+                    )
+            );
+
             Map<String, Object> failedPayload = new HashMap<>();
-            failedPayload.put("saleId",    failed.getId());
-            failedPayload.put("userId",    failed.getUserId());
+            failedPayload.put("saleId", failed.getId());
             failedPayload.put("bookingId", failed.getBookingId());
-            failedPayload.put("method",    failed.getMethod().name());
-            failedPayload.put("amount",    failed.getAmount());
-            failedPayload.put("reason",    "Simulated payment failure");
+            failedPayload.put("amount", failed.getAmount());
+            failedPayload.put("reason", "Simulated payment failure");
+
             notifyObservers("FAILED", failedPayload);
 
-            cacheUtils.evictByPattern("ticketSales::*");
-            cacheUtils.evictByPattern("ticketSalesByEvent::*");
-            cacheUtils.evictByPattern("booking-service::S3-F10::*");
-            cacheUtils.evictByPattern("booking-service::S3-F6::*");
-            cacheUtils.evictByPattern("event-service::eventAvailability::*");
+            cacheUtils.evictByPattern("sales-service::S5-F10::*");
+            cacheUtils.evictByPattern("sales-service::S5-F11::*");
+            cacheUtils.evictByPattern("sales-service::ticket-sale::*");
 
             return failed;
         }
 
         ticketSale.setStatus(SaleStatus.COMPLETED);
+
         TicketSale saved = ticketSaleRepository.save(ticketSale);
 
+        paymentEventPublisher.publishPaymentCompleted(
+                new PaymentCompletedEvent(
+                        saved.getId(),
+                        bookingId,
+                        BigDecimal.valueOf(saved.getAmount())
+                )
+        );
+
         Map<String, Object> completedPayload = new HashMap<>();
-        completedPayload.put("saleId",    saved.getId());
-        completedPayload.put("userId",    saved.getUserId());
+        completedPayload.put("saleId", saved.getId());
         completedPayload.put("bookingId", saved.getBookingId());
-        completedPayload.put("method",    saved.getMethod().name());
-        completedPayload.put("amount",    saved.getAmount());
+        completedPayload.put("amount", saved.getAmount());
+
         notifyObservers("COMPLETED", completedPayload);
 
-        cacheUtils.evictByPattern("ticketSales::*");
-        cacheUtils.evictByPattern("ticketSalesByEvent::*");
-        cacheUtils.evictByPattern("booking-service::S3-F10::*");
-        cacheUtils.evictByPattern("booking-service::S3-F6::*");
-        cacheUtils.evictByPattern("event-service::eventAvailability::*");
+        cacheUtils.evictByPattern("sales-service::S5-F10::*");
+            cacheUtils.evictByPattern("sales-service::S5-F11::*");
+            cacheUtils.evictByPattern("sales-service::ticket-sale::*");
 
         return saved;
     }
@@ -297,7 +348,9 @@ public class TicketSaleService implements TicketSaleSubject {
         notifyObservers("RETRY_ATTEMPTED", payload);
 
         cacheUtils.evict("sales-service::ticket-sale::" + id);
-        cacheUtils.evictByPattern("sales-service::S5-F*");
+        cacheUtils.evictByPattern("sales-service::S5-F10::*");
+            cacheUtils.evictByPattern("sales-service::S5-F11::*");
+            cacheUtils.evictByPattern("sales-service::ticket-sale::*");
         cacheUtils.evictByPattern("event-service::S2-F12::*");
 
         return saved;
@@ -332,9 +385,21 @@ public class TicketSaleService implements TicketSaleSubject {
     }
 
     public UserSaleSummaryDTO getUserSaleSummary(Long userId) {
-        boolean userExists = ticketSaleRepository.existsUserById(userId);
-        if (!userExists) {
+        try {
+            UserDTO user = userServiceClient.getUser(userId);
+
+            if (user == null || user.getId() == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+            }
+
+        } catch (FeignException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+
+        } catch (FeignException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "user-service unavailable"
+            );
         }
 
         List<Object[]> rows = ticketSaleRepository.getCompletedSalesSummaryGroupedByMethod(userId);
@@ -391,16 +456,62 @@ public class TicketSaleService implements TicketSaleSubject {
                     "Only COMPLETED sales can be refunded. Current status: " + sale.getStatus());
         }
 
-        Long eventId = ticketSaleRepository.findEventIdBySaleId(saleId);
-        if (eventId == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "booking has no associated event");
+        BookingDTO booking;
+
+        try {
+            booking = bookingServiceClient.getBooking(sale.getBookingId());
+
+        } catch (FeignException.NotFound e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Booking not found"
+            );
+
+        } catch (FeignException e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "booking-service unavailable"
+            );
         }
 
-        LocalDateTime eventDate = ticketSaleRepository.findEventDateBySaleId(saleId);
+        if (booking.getEventId() == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "booking has no associated event"
+            );
+        }
+
+        EventDTO event;
+
+        try {
+            event = eventServiceClient.getEvent(booking.getEventId());
+
+        } catch (FeignException.NotFound e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Event not found"
+            );
+
+        } catch (FeignException e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "event-service unavailable"
+            );
+        }
+
+        LocalDateTime eventDate = event.getEventDate();
+
         if (eventDate == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "booking has no associated event");
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "event has no eventDate"
+            );
         }
 
         long hoursUntilEvent = Duration.between(LocalDateTime.now(), eventDate).toHours();

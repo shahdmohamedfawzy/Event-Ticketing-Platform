@@ -1,5 +1,5 @@
 {
-  "title": "Sales Service",
+  "title": "Sales Service Dashboard",
   "uid": "sales-service",
   "tags": ["sales-service"],
   "timezone": "browser",
@@ -18,18 +18,18 @@
     },
     {
       "id": 2,
-      "title": "HTTP Latency P95",
+      "title": "P95 Latency - Tier Analytics",
       "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
       "targets": [{
-        "expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"sales-service\"}[5m]))",
-        "legendFormat": "p95",
+        "expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"sales-service\", uri=\"/api/sales/analytics/tier\"}[5m]))",
+        "legendFormat": "p95 tier analytics",
         "datasource": "Prometheus"
       }]
     },
     {
       "id": 3,
-      "title": "HikariCP DB Pool",
+      "title": "HikariCP Active DB Connections",
       "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
       "targets": [{
@@ -40,31 +40,31 @@
     },
     {
       "id": 4,
-      "title": "Error Logs",
-      "type": "logs",
+      "title": "Error Rate per Minute",
+      "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
       "targets": [{
-        "expr": "{app=\"sales-service\"} |= \"ERROR\"",
+        "expr": "sum(rate({app=\"eventticketing\", service=\"sales-service\", level=\"ERROR\"}[1m]))",
         "datasource": "Loki"
       }]
     },
     {
       "id": 5,
-      "title": "Payment Event Audit",
+      "title": "Feign Call Outcomes",
       "type": "logs",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
       "targets": [{
-        "expr": "{app=\"sales-service\"} |= \"payment.\"",
+        "expr": "{service=\"sales-service\"} | json | message=~\"Feign call|FeignException\"",
         "datasource": "Loki"
       }]
     },
     {
       "id": 6,
-      "title": "Feign Call Outcomes",
+      "title": "RabbitMQ Payment Event Audit",
       "type": "logs",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
       "targets": [{
-        "expr": "{app=\"sales-service\"} |= \"FeignException\"",
+        "expr": "{service=\"sales-service\"} | json | routingKey=~\"payment.*\"",
         "datasource": "Loki"
       }]
     }
