@@ -55,6 +55,12 @@ public class EventService {
     private BookingRepository bookingRepository;
 
     @Autowired
+    private com.team23.eventticketing.contracts.feign.BookingServiceClient bookingServiceClient;
+
+    @Autowired
+    private com.team23.eventticketing.contracts.feign.UserServiceClient userServiceClient;
+
+    @Autowired
     private ProcessedMessageRepository processedMessageRepository;
 
     @Autowired
