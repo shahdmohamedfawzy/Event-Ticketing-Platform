@@ -535,10 +535,13 @@ public class BookingService {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                             "Booking not found with id: " + bookingId));
 
-            // (c) 400 if booking not COMPLETED
-            if (booking.getStatus() != BookingStatus.COMPLETED) {
+            // (c) 400 if booking not in a saga-terminal state.
+            // M2 path leaves the booking at COMPLETED; M3 saga path terminates at PAID
+            // (spec §1 enum note + §8 happy-path diagram). Accept either.
+            if (booking.getStatus() != BookingStatus.COMPLETED &&
+                    booking.getStatus() != BookingStatus.PAID) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Can only record attendance for a COMPLETED booking");
+                        "Can only record attendance for a COMPLETED or PAID booking");
             }
 
             // (d) idempotency check — Neo4j marker, not PG
