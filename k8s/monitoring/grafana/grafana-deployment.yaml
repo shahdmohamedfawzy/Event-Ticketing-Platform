@@ -28,6 +28,8 @@ spec:
               mountPath: /etc/grafana/provisioning/datasources
             - name: dashboards-provider
               mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboards-files
+              mountPath: /var/lib/grafana/dashboards
             - name: storage
               mountPath: /var/lib/grafana
           readinessProbe:
@@ -43,6 +45,9 @@ spec:
         - name: dashboards-provider
           configMap:
             name: grafana-dashboards-provider
+        - name: dashboards-files
+          configMap:
+            name: grafana-dashboards-files
         - name: storage
           persistentVolumeClaim:
             claimName: grafana-pvc
