@@ -33,19 +33,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
 
 
-    @Query(value = "SELECT id, status FROM events WHERE id = :eventId", nativeQuery = true)
-    List<Map<String, Object>> findEventByIdNative(@Param("eventId") Long eventId);
-
-    @Query(value = "SELECT id, name, category FROM events WHERE id = :eventId", nativeQuery = true)
-    List<Map<String, Object>> findEventForGraphById(@Param("eventId") Long eventId);
-
-    @Query(value = "SELECT id, name FROM users WHERE id = :userId", nativeQuery = true)
-    List<Map<String, Object>> findUserByIdNative(@Param("userId") Long userId);
-
-    @Query(value = "SELECT AVG(capacity) FROM event_sessions WHERE event_id = :eventId", nativeQuery = true)
-    Double findAverageSessionCapacityByEventId(@Param("eventId") Long eventId);
-
-    @Query(value = "SELECT COUNT(*) FROM bookings WHERE event_id = :eventId AND status::text IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')", nativeQuery = true)
+    @Query(value = "SELECT COUNT(*) FROM bookings WHERE event_id = :eventId AND status::text IN ('PENDING', 'CONFIRMED', 'CHECKED_IN', 'COMPLETING', 'PAYMENT_PENDING')", nativeQuery = true)
     Long countActiveBookingsByEventId(@Param("eventId") Long eventId);
 
     @Query(value = "SELECT * FROM bookings WHERE " +
@@ -61,26 +49,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = "SELECT * FROM bookings WHERE metadata ->> :key = :value", nativeQuery = true)
     List<Booking> findByMetadataKeyValue(@Param("key") String key, @Param("value") String value);
 
-    @Query(value = "SELECT COUNT(*) FROM users WHERE id = :userId", nativeQuery = true)
-    Integer countUserById(@Param("userId") Long userId);
-
-    @Query(value = """
-    SELECT id, name, category::text, event_date
-    FROM events
-    WHERE id IN (:eventIds)
-    """, nativeQuery = true)
-    List<Object[]> findRecommendationEventDetails(@Param("eventIds") List<Long> eventIds);
-
-    @Modifying
-    @Transactional
-    @Query(value = "UPDATE tickets SET status = 'CANCELLED' WHERE booking_id = :bookingId AND status = 'VALID'", nativeQuery = true)
-    void cancelValidTickets(@Param("bookingId") Long bookingId);
-
-    @Modifying
-    @Transactional
-    @Query(value = "INSERT INTO ticket_sales (booking_id, user_id, amount, method, status, created_at) " +
-            "VALUES (:bookingId, :userId, :amount, 'CREDIT_CARD', 'PENDING', NOW())", nativeQuery = true)
-    void createPendingTicketSale(@Param("bookingId") Long bookingId, @Param("userId") Long userId, @Param("amount") Double amount);
     @Query(value = """
     SELECT
         COUNT(*) as total_bookings,

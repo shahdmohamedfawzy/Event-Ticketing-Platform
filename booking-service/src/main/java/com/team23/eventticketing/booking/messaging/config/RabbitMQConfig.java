@@ -3,6 +3,7 @@ package com.team23.eventticketing.booking.messaging.config;
 import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.support.converter.DefaultJacksonJavaTypeMapper;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -88,7 +89,18 @@ public class RabbitMQConfig {
 
     @Bean
     public JacksonJsonMessageConverter messageConverter() {
-        return new JacksonJsonMessageConverter();
+        // Spring AMQP 3.x rejects unknown classes by default; the inbound
+        // payment.* / ticket.issued payloads carry the contracts FQN in __TypeId__
+        // and need to be in the trusted-packages set, otherwise the listener throws
+        // and every delivery DLQs after retry.
+        JacksonJsonMessageConverter converter = new JacksonJsonMessageConverter();
+        DefaultJacksonJavaTypeMapper typeMapper = new DefaultJacksonJavaTypeMapper();
+        typeMapper.setTrustedPackages(
+                "com.team23.eventticketing.contracts.events",
+                "java.util",
+                "java.lang");
+        converter.setJavaTypeMapper(typeMapper);
+        return converter;
     }
 
     @Bean

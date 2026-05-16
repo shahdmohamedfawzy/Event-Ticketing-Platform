@@ -44,7 +44,7 @@
       "type": "logs",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
       "targets": [{
-        "expr": "{app=\"booking-service\"} |= \"ERROR\"",
+        "expr": "{app=\"eventticketing\", service=\"booking-service\", level=\"ERROR\"} | json",
         "datasource": "Loki"
       }]
     },
@@ -54,7 +54,7 @@
       "type": "logs",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
       "targets": [{
-        "expr": "{app=\"booking-service\"} |= \"BookingStatus\"",
+        "expr": "{app=\"eventticketing\", service=\"booking-service\"} | json | message =~ \".*transitioning.*\"",
         "datasource": "Loki"
       }]
     },
@@ -64,8 +64,30 @@
       "type": "logs",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
       "targets": [{
-        "expr": "{app=\"booking-service\"} |= \"booking.placed\" or {app=\"booking-service\"} |= \"booking.completed\"",
+        "expr": "{app=\"eventticketing\", service=\"booking-service\"} | json | routingKey != \"\"",
         "datasource": "Loki"
+      }]
+    },
+    {
+      "id": 7,
+      "title": "JVM Heap Used",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
+      "targets": [{
+        "expr": "sum by (area) (jvm_memory_used_bytes{job=\"booking-service\", area=\"heap\"})",
+        "legendFormat": "heap used",
+        "datasource": "Prometheus"
+      }]
+    },
+    {
+      "id": 8,
+      "title": "RabbitMQ Consumer Throughput (per routing key)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24},
+      "targets": [{
+        "expr": "sum by (queue) (rate(spring_rabbitmq_listener_seconds_count{job=\"booking-service\"}[5m]))",
+        "legendFormat": "{{queue}}",
+        "datasource": "Prometheus"
       }]
     }
   ]
