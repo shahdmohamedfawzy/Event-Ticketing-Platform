@@ -21,6 +21,7 @@ import com.team23.eventticketing.event.repository.*;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.elasticsearch.client.elc.NativeQuery;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.SearchHits;
@@ -832,6 +833,9 @@ public class EventService {
     }
 
     private void markMessageAsProcessed(String messageId) {
-        processedMessageRepository.save(new ProcessedMessage(messageId));
+        try {
+            processedMessageRepository.saveAndFlush(new ProcessedMessage(messageId));
+        } catch (DataIntegrityViolationException e) {
+            throw new IllegalStateException("Message already processed: " + messageId);        }
     }
 }
