@@ -45,11 +45,6 @@ import java.util.stream.Collectors;
 @Service
 public class EventService {
 
-    @Autowired
-    private BookingRepository bookingRepository;
-    @Autowired
-    private UserRefRepository userRefRepository;
-
     private final ObjectArrayDtoAdapter objectArrayDtoAdapter;
     private final EventRepository eventRepository;
     private final EventSessionRepository eventSessionRepository;
@@ -64,6 +59,7 @@ public class EventService {
     private final ElasticsearchOperations elasticsearchOperations;
     private final ElasticsearchHitAdapter elasticsearchHitAdapter;
     private final com.team23.eventticketing.event.observer.MongoEventLogger mongoEventLogger;
+    private final com.team23.eventticketing.event.messaging.publishers.EventEventPublisher eventEventPublisher;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -84,8 +80,8 @@ public class EventService {
             ObjectMapper objectMapper,
             ElasticsearchOperations elasticsearchOperations,
             ElasticsearchHitAdapter elasticsearchHitAdapter,
-            com.team23.eventticketing.event.observer.MongoEventLogger mongoEventLogger) {
-
+            com.team23.eventticketing.event.observer.MongoEventLogger mongoEventLogger,
+            com.team23.eventticketing.event.messaging.publishers.EventEventPublisher eventEventPublisher) {
         this.objectArrayDtoAdapter = objectArrayDtoAdapter;
         this.eventRepository = eventRepository;
         this.eventSessionRepository = eventSessionRepository;
@@ -100,6 +96,7 @@ public class EventService {
         this.elasticsearchOperations = elasticsearchOperations;
         this.elasticsearchHitAdapter = elasticsearchHitAdapter;
         this.mongoEventLogger = mongoEventLogger;
+        this.eventEventPublisher = eventEventPublisher;
     }
 
 
@@ -315,7 +312,7 @@ public class EventService {
     // ── [S2-F4] Update Event Status ───────────────────────────────────────────
     @Transactional
     public void updateEventStatus(Long id, String status) {
-        eventRepository.findById(id)
+        Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
         EventStatus newStatus;
@@ -324,20 +321,30 @@ public class EventService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status.");
         }
 
+        String oldStatusStr = event.getStatus() != null ? event.getStatus().toString() : "UNKNOWN";
+        String newStatusStr = newStatus.toString();
+
+        // Feign Read: Check active bookings before cancelling
         if (newStatus == EventStatus.CANCELLED) {
-            long activeBookingsCount = eventRepository.countActiveBookingsByEventId(id);
+            int activeBookingsCount = bookingServiceClient.getEventActiveBookingCount(id);
             if (activeBookingsCount > 0) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot cancel event");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot cancel event with active bookings.");
             }
         }
 
-        eventRepository.updateStatusOnly(id, newStatus.toString());
+        eventRepository.updateStatusOnly(id, newStatusStr);
         invalidateEventCaches(id);
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("eventId", id);
-        payload.put("newStatus", newStatus.toString());
+        payload.put("oldStatus", oldStatusStr);
+        payload.put("newStatus", newStatusStr);
         notifyObservers("EVENT_STATUS_UPDATED", payload);
+
+
+        eventEventPublisher.publishStatusChanged(
+                new com.team23.eventticketing.contracts.events.EventStatusChangedEvent(id, oldStatusStr, newStatusStr)
+        );
     }
 
     // ── [S2-F5] Filter Events by Detail Attribute (JSONB) ────────────────────
@@ -383,16 +390,30 @@ public class EventService {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
-        if (request.getRating() < 1 || request.getRating() > 5) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        // 1. Validate Rating Range (Must be 1-5)
+        if (request.getRating() < 1 || request.getRating() > 5) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rating must be between 1 and 5");
+        }
 
-        BookingRef booking = bookingRepository.findById(request.getBookingId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+        com.team23.eventticketing.contracts.dto.BookingDTO booking;
+        try {
+            booking = bookingServiceClient.getBooking(request.getBookingId());
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
+        }
 
-        if (!eventId.equals(booking.getEventId())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        if (!"COMPLETED".equals(booking.getStatus())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (!eventId.equals(booking.getEventId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking does not belong to this event");
+        }
+        if (!"COMPLETED".equalsIgnoreCase(booking.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot rate an incomplete booking");
+        }
 
-        int newTotalRatings = event.getTotalRatings() + 1;
-        double newRating = ((event.getRating() * event.getTotalRatings()) + request.getRating()) / newTotalRatings;
+        int currentTotalRatings = event.getTotalRatings() != null ? event.getTotalRatings() : 0;
+        double currentRating = event.getRating() != null ? event.getRating() : 0.0;
+
+        int newTotalRatings = currentTotalRatings + 1;
+        double newRating = ((currentRating * currentTotalRatings) + request.getRating()) / newTotalRatings;
 
         eventRepository.updateRating(eventId, newRating, newTotalRatings);
         invalidateEventCaches(eventId);
@@ -403,24 +424,45 @@ public class EventService {
         payload.put("ratingGiven", request.getRating());
         payload.put("newAverageRating", newRating);
         notifyObservers("EVENT_RATED", payload);
+
+        eventEventPublisher.publishEventRated(
+                new com.team23.eventticketing.contracts.events.EventRatedEvent(
+                        eventId,
+                        request.getBookingId(),
+                        (double) request.getRating(),
+                        booking.getUserId()
+                )
+        );
     }
 
     // ── [S2-F8] Verify Event Session ──────────────────────────────────────────
     @Transactional
     public Event verifySession(Long eventId, Long sessionId, Long verifiedBy) {
-        eventRepository.findById(eventId)
+        Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
         EventSession session = eventSessionRepository.findById(sessionId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
 
-        if (!session.getEvent().getId().equals(eventId)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        if (session.getStartTime().isBefore(LocalDateTime.now())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (!session.getEvent().getId().equals(eventId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Session does not belong to this event");
+        }
+        if (session.getStartTime().isBefore(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot verify a session that has already started");
+        }
 
-        UserRef verifier = userRefRepository.findById(verifiedBy)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Verifier not found"));
+        // Feign Read: Fetch user to verify ADMIN role
+        com.team23.eventticketing.contracts.dto.UserDTO verifier;
+        try {
+            verifier = userServiceClient.getUser(verifiedBy);
+        } catch (Exception e) {
+            // If Feign throws 404 (or fails), treat as not-admin (403)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verifier not found");
+        }
 
-        if (!"ADMIN".equals(verifier.getRole())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!"ADMIN".equalsIgnoreCase(verifier.getRole())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admins can verify sessions");
+        }
 
         Map<String, Object> metadata = session.getMetadata();
         if (metadata == null) metadata = new HashMap<>();
@@ -428,8 +470,11 @@ public class EventService {
         metadata.put("verifiedBy", verifiedBy);
 
         String metadataJson;
-        try { metadataJson = objectMapper.writeValueAsString(metadata); }
-        catch (Exception e) { throw new RuntimeException("Failed to serialize metadata", e); }
+        try {
+            metadataJson = objectMapper.writeValueAsString(metadata);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to serialize metadata", e);
+        }
 
         entityManager.clear();
         eventSessionRepository.updateVerification(sessionId, true, metadataJson);
@@ -469,49 +514,54 @@ public class EventService {
         return result;
     }
 
-    // [S2-F12] Get Event Performance Dashboard ─────────────────────────────
+    // ── [S2-F12] Get Event Performance Dashboard ──────────────────────────────
     public EventDashboardDTO getEventDashboard(Long eventId) {
-
         // We check the cache FIRST
         String cacheKey = "event-service::S2-F12::" + eventId;
         EventDashboardDTO dashboard = getFromCacheClass(cacheKey, EventDashboardDTO.class);
 
-        // If it is NOT in the cache
-        if (dashboard == null) {
-
-            Event event = eventRepository.findById(eventId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + eventId));
-
-            List<Object[]> bookingResults = eventRepository.getDashboardBookingStats(eventId);
-            Object[] bookingStats = bookingResults.isEmpty() ? new Object[]{0, 0.0} : bookingResults.get(0);
-            Long totalBookings = ((Number) bookingStats[0]).longValue();
-            Double totalRevenue = ((Number) bookingStats[1]).doubleValue();
-
-            List<Object[]> ticketResults = eventRepository.getDashboardTicketStats(eventId);
-            Object[] ticketStats = ticketResults.isEmpty() ? new Object[]{0, 0} : ticketResults.get(0);
-            Long totalTicketsSold = ((Number) ticketStats[0]).longValue();
-            Long usedTickets = ((Number) ticketStats[1]).longValue();
-
-            Double averageAttendanceRate = totalTicketsSold == 0 ? 0.0 : (double) usedTickets / totalTicketsSold;
-
-            dashboard = EventDashboardDTO.builder()
-                    .eventId(event.getId())
-                    .name(event.getName())
-                    .totalBookings(totalBookings)
-                    .totalRevenue(totalRevenue)
-                    .totalTicketsSold(totalTicketsSold)
-                    .averageAttendanceRate(averageAttendanceRate)
-                    .averageRating(event.getRating() != null ? event.getRating() : 0.0)
-                    .build();
-
-            putInCache(cacheKey, dashboard, 600);
+        if (dashboard != null) {
+            // Log DASHBOARD_VIEWED even on cache hit
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("eventId", eventId);
+            payload.put("dashboardData", dashboard);
+            notifyObservers("DASHBOARD_VIEWED", payload);
+            return dashboard;
         }
 
-        // Log DASHBOARD_VIEWED independently of cache hit!
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+
+        // Feign Read: Booking Stats
+        // Passing a wide date range to get ALL-TIME revenue using the S2-F3 endpoint
+        var bookingStats = bookingServiceClient.getEventRevenue(eventId, "1970-01-01", "2099-12-31");
+
+        long totalBookings = bookingStats.getTotalBookings() != null ? bookingStats.getTotalBookings() : 0L;
+        double totalRevenue = bookingStats.getTotalRevenue() != null ? bookingStats.getTotalRevenue().doubleValue() : 0.0;
+
+        // Feign Read: Ticket Stats
+        var ticketStats = ticketServiceClient.getEventTicketSummary(eventId);
+        long totalTicketsSold = ticketStats.getTotalTicketsSold() != null ? ticketStats.getTotalTicketsSold() : 0L;
+        long usedTickets = ticketStats.getUsedCount() != null ? ticketStats.getUsedCount() : 0L;
+
+        // Calculate Attendance Rate
+        double averageAttendanceRate = totalTicketsSold == 0 ? 0.0 : (double) usedTickets / totalTicketsSold;
+
+        dashboard = EventDashboardDTO.builder()
+                .eventId(event.getId())
+                .name(event.getName())
+                .totalBookings(totalBookings)
+                .totalRevenue(totalRevenue)
+                .totalTicketsSold(totalTicketsSold)
+                .averageAttendanceRate(averageAttendanceRate)
+                .averageRating(event.getRating() != null ? event.getRating() : 0.0)
+                .build();
+
+        putInCache(cacheKey, dashboard, 600);
+
         Map<String, Object> payload = new HashMap<>();
         payload.put("eventId", eventId);
         payload.put("dashboardData", dashboard);
-
         notifyObservers("DASHBOARD_VIEWED", payload);
 
         return dashboard;

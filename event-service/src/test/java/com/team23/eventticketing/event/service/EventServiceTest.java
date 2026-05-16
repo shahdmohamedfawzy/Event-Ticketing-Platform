@@ -1,73 +1,450 @@
 package com.team23.eventticketing.event.service;
 
 import com.team23.eventticketing.contracts.dto.EventBookingRevenueDTO;
-import com.team23.eventticketing.contracts.feign.BookingServiceClient;
-import com.team23.eventticketing.event.dto.EventRevenueDTO;
-import com.team23.eventticketing.event.model.Event;
-import com.team23.eventticketing.event.repository.EventRepository;
+import com.team23.eventticketing.contracts.events.EventRatedEvent;
+import com.team23.eventticketing.contracts.events.EventStatusChangedEvent;
+import com.team23.eventticketing.contracts.feign.*;
 import com.team23.eventticketing.event.config.CacheUtils;
+import com.team23.eventticketing.event.dto.EventDashboardDTO;
+import com.team23.eventticketing.event.dto.EventRevenueDTO;
+import com.team23.eventticketing.event.dto.RateEventRequest;
+import com.team23.eventticketing.event.model.Event;
+import com.team23.eventticketing.event.model.EventStatus;
+import com.team23.eventticketing.event.messaging.publishers.EventEventPublisher;
+import com.team23.eventticketing.event.repository.*;
 import org.junit.jupiter.api.Test;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.junit.jupiter.api.BeforeEach;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import org.mockito.Spy;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
-@ExtendWith(MockitoExtension.class) // Enables Mockito
+@ExtendWith(MockitoExtension.class)
 class EventServiceTest {
 
     @Mock
     private EventRepository eventRepository;
 
     @Mock
+    private EventSessionRepository eventSessionRepository;
+
+    @Mock
     private BookingServiceClient bookingServiceClient;
+
+    @Mock
+    private TicketServiceClient ticketServiceClient;
+
+    @Mock
+    private UserServiceClient userServiceClient;
+
+    @Mock
+    private EventEventPublisher eventEventPublisher;
+
+    @Mock
+    private EntityManager entityManager;
+
+    @BeforeEach
+    void setUp() {
+        // This forces Mockito to inject the EntityManager mock into the field,
+        // bypassing the constructor!
+        ReflectionTestUtils.setField(eventService, "entityManager", entityManager);
+    }
+
+    @Spy
+    private ObjectMapper objectMapper = new ObjectMapper();
 
     @Mock
     private CacheUtils cacheUtils;
 
     @InjectMocks
-    private EventService eventService; // Automatically injects the mocks above into the constructor
+    private EventService eventService;
+
+    // =========================================================================
+    // [S2-F3] Get Event Booking Revenue Summary Tests
+    // =========================================================================
 
     @Test
     void getEventRevenue_ShouldMergeLocalEventWithRemoteFeignData() {
-        // --- 1. SETUP (The Mocks) ---
+        // --- SETUP ---
         Long eventId = 1L;
         LocalDate startDate = LocalDate.of(2026, 3, 1);
         LocalDate endDate = LocalDate.of(2026, 3, 31);
 
-        // Fake local Event
         Event mockEvent = new Event();
         mockEvent.setId(eventId);
         mockEvent.setName("Cairo Jazz Festival");
 
-        // Fake Feign Client Response
         EventBookingRevenueDTO mockFeignResponse = new EventBookingRevenueDTO();
         mockFeignResponse.setTotalBookings(5L);
         mockFeignResponse.setTotalRevenue(new BigDecimal("3500.00"));
         mockFeignResponse.setAverageBookingAmount(new BigDecimal("700.00"));
 
-        // Tell the mocks what to do when they are called
-        when(cacheUtils.get(anyString())).thenReturn(null); // Bypass cache
+        when(cacheUtils.get(anyString())).thenReturn(null);
         when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
         when(bookingServiceClient.getEventRevenue(eventId, startDate.toString(), endDate.toString()))
                 .thenReturn(mockFeignResponse);
 
-        // --- 2. ACTION ---
+        // --- ACTION ---
         EventRevenueDTO result = eventService.getEventRevenue(eventId, startDate, endDate);
 
-        // --- 3. VERIFY ---
+        // --- VERIFY ---
         assertEquals(eventId, result.getEventId());
         assertEquals("Cairo Jazz Festival", result.getName());
         assertEquals(5, result.getTotalBookings());
         assertEquals(3500.0, result.getTotalRevenue());
         assertEquals(700.0, result.getAverageBookingAmount());
+    }
+
+    // =========================================================================
+    // [S2-F4] Update Event Status Tests
+    // =========================================================================
+
+    @Test
+    void updateEventStatus_ShouldCancelAndPublish_WhenNoActiveBookings() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+        mockEvent.setStatus(EventStatus.UPCOMING);
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(bookingServiceClient.getEventActiveBookingCount(eventId)).thenReturn(0);
+
+        // --- ACTION ---
+        eventService.updateEventStatus(eventId, "CANCELLED");
+
+        // --- VERIFY ---
+        verify(eventRepository, times(1)).updateStatusOnly(eventId, "CANCELLED");
+        verify(cacheUtils, times(1)).evict("event-service::event::" + eventId);
+
+        ArgumentCaptor<EventStatusChangedEvent> eventCaptor = ArgumentCaptor.forClass(EventStatusChangedEvent.class);
+        verify(eventEventPublisher, times(1)).publishStatusChanged(eventCaptor.capture());
+
+        EventStatusChangedEvent publishedMessage = eventCaptor.getValue();
+        assertEquals(eventId, publishedMessage.eventId());
+        assertEquals("UPCOMING", publishedMessage.oldStatus());
+        assertEquals("CANCELLED", publishedMessage.newStatus());
+    }
+
+    @Test
+    void updateEventStatus_ShouldThrow400_WhenActiveBookingsExist() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+        mockEvent.setStatus(EventStatus.UPCOMING);
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(bookingServiceClient.getEventActiveBookingCount(eventId)).thenReturn(1);
+
+        // --- ACTION & VERIFY ---
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
+            eventService.updateEventStatus(eventId, "CANCELLED");
+        });
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verify(eventRepository, never()).updateStatusOnly(any(), any());
+        verify(eventEventPublisher, never()).publishStatusChanged(any());
+    }
+
+    // =========================================================================
+    // [S2-F7] Rate an Event After Attendance Tests
+    // =========================================================================
+
+    @Test
+    void rateEvent_ShouldCalculateNewRatingAndPublish_WhenValid() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Long bookingId = 10L;
+        Long userId = 55L;
+
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+        mockEvent.setRating(0.0);
+        mockEvent.setTotalRatings(0);
+
+        RateEventRequest request = new RateEventRequest();
+        request.setBookingId(bookingId);
+        // Using int or double here depends on your RateEventRequest definition.
+        // We will pass an integer 5 assuming Java will autobox or cast it.
+        request.setRating(5);
+
+        com.team23.eventticketing.contracts.dto.BookingDTO mockBooking = new com.team23.eventticketing.contracts.dto.BookingDTO();
+        mockBooking.setId(bookingId);
+        mockBooking.setEventId(eventId);
+        mockBooking.setUserId(userId);
+        mockBooking.setStatus("COMPLETED");
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(bookingServiceClient.getBooking(bookingId)).thenReturn(mockBooking);
+
+        // --- ACTION ---
+        eventService.rateEvent(eventId, request);
+
+        // --- VERIFY ---
+        verify(eventRepository, times(1)).updateRating(eventId, 5.0, 1);
+
+        ArgumentCaptor<EventRatedEvent> eventCaptor = ArgumentCaptor.forClass(EventRatedEvent.class);
+        verify(eventEventPublisher, times(1)).publishEventRated(eventCaptor.capture());
+
+        EventRatedEvent publishedMessage = eventCaptor.getValue();
+        assertEquals(eventId, publishedMessage.eventId());
+        assertEquals(bookingId, publishedMessage.bookingId());
+        assertEquals(5.0, publishedMessage.rating());
+        assertEquals(userId, publishedMessage.userId());
+    }
+
+    @Test
+    void rateEvent_ShouldThrow400_WhenRatingIsOutOfRange() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+
+        RateEventRequest request = new RateEventRequest();
+        request.setBookingId(10L);
+        request.setRating(6); // Invalid rating!
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+
+        // --- ACTION & VERIFY ---
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
+            eventService.rateEvent(eventId, request);
+        });
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verify(bookingServiceClient, never()).getBooking(any());
+    }
+
+    @Test
+    void rateEvent_ShouldThrow400_WhenBookingIsNotCompleted() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Long bookingId = 10L;
+
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+
+        RateEventRequest request = new RateEventRequest();
+        request.setBookingId(bookingId);
+        request.setRating(4);
+
+        com.team23.eventticketing.contracts.dto.BookingDTO mockBooking = new com.team23.eventticketing.contracts.dto.BookingDTO();
+        mockBooking.setEventId(eventId);
+        mockBooking.setStatus("PENDING"); // Invalid status!
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(bookingServiceClient.getBooking(bookingId)).thenReturn(mockBooking);
+
+        // --- ACTION & VERIFY ---
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
+            eventService.rateEvent(eventId, request);
+        });
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verify(eventRepository, never()).updateRating(anyLong(), anyDouble(), anyInt());
+    }
+
+    // =========================================================================
+    // [S2-F8] Verify Event Session Tests
+    // =========================================================================
+
+    @Test
+    void verifySession_ShouldVerify_WhenUserIsAdmin() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Long sessionId = 10L;
+        Long adminUserId = 3L;
+
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+
+        com.team23.eventticketing.event.model.EventSession mockSession = new com.team23.eventticketing.event.model.EventSession();
+        mockSession.setId(sessionId);
+        mockSession.setEvent(mockEvent);
+        mockSession.setStartTime(java.time.LocalDateTime.now().plusDays(1)); // Future start time
+
+        com.team23.eventticketing.contracts.dto.UserDTO mockAdminUser = new com.team23.eventticketing.contracts.dto.UserDTO();
+        mockAdminUser.setId(adminUserId);
+        mockAdminUser.setRole("ADMIN");
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(eventSessionRepository.findById(sessionId)).thenReturn(Optional.of(mockSession));
+        when(userServiceClient.getUser(adminUserId)).thenReturn(mockAdminUser);
+
+        // --- ACTION ---
+        eventService.verifySession(eventId, sessionId, adminUserId);
+
+        // --- VERIFY ---
+        verify(eventSessionRepository, times(1)).updateVerification(eq(sessionId), eq(true), anyString());
+        verify(cacheUtils, times(1)).evict("event-service::event::" + eventId);
+    }
+
+    @Test
+    void verifySession_ShouldThrow403_WhenUserIsAttendee() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Long sessionId = 10L;
+        Long attendeeUserId = 2L;
+
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+
+        com.team23.eventticketing.event.model.EventSession mockSession = new com.team23.eventticketing.event.model.EventSession();
+        mockSession.setId(sessionId);
+        mockSession.setEvent(mockEvent);
+        mockSession.setStartTime(java.time.LocalDateTime.now().plusDays(1));
+
+        com.team23.eventticketing.contracts.dto.UserDTO mockAttendeeUser = new com.team23.eventticketing.contracts.dto.UserDTO();
+        mockAttendeeUser.setId(attendeeUserId);
+        mockAttendeeUser.setRole("ATTENDEE");
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(eventSessionRepository.findById(sessionId)).thenReturn(Optional.of(mockSession));
+        when(userServiceClient.getUser(attendeeUserId)).thenReturn(mockAttendeeUser);
+
+        // --- ACTION & VERIFY ---
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
+            eventService.verifySession(eventId, sessionId, attendeeUserId);
+        });
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(eventSessionRepository, never()).updateVerification(anyLong(), anyBoolean(), anyString());
+    }
+
+    @Test
+    void verifySession_ShouldThrow403_WhenUserIsNotFound() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Long sessionId = 10L;
+        Long unknownUserId = 999L;
+
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+
+        com.team23.eventticketing.event.model.EventSession mockSession = new com.team23.eventticketing.event.model.EventSession();
+        mockSession.setId(sessionId);
+        mockSession.setEvent(mockEvent);
+        mockSession.setStartTime(java.time.LocalDateTime.now().plusDays(1));
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(eventSessionRepository.findById(sessionId)).thenReturn(Optional.of(mockSession));
+
+        // Simulate Feign throwing an exception (e.g., 404 from User Service)
+        when(userServiceClient.getUser(unknownUserId)).thenThrow(new RuntimeException("User not found"));
+
+        // --- ACTION & VERIFY ---
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
+            eventService.verifySession(eventId, sessionId, unknownUserId);
+        });
+
+        // The try/catch in the service should swallow the 404 and spit out a 403
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(eventSessionRepository, never()).updateVerification(anyLong(), anyBoolean(), anyString());
+    }
+
+    // =========================================================================
+    // [S2-F12] Get Event Performance Dashboard Tests
+    // =========================================================================
+
+    @Test
+    void getEventDashboard_ShouldAggregateFeignData_WhenEventExists() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+        mockEvent.setName("Tech Conference 2026");
+        mockEvent.setRating(4.5);
+
+        // Mock Booking Service Response
+        EventBookingRevenueDTO mockBookingStats = new EventBookingRevenueDTO();
+        mockBookingStats.setTotalBookings(4L);
+        mockBookingStats.setTotalRevenue(new BigDecimal("1400.00"));
+
+        // Mock Ticket Service Response
+        com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO mockTicketStats =
+                new com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO();
+        mockTicketStats.setTotalTicketsSold(10L);
+        mockTicketStats.setUsedCount(7L);
+
+        when(cacheUtils.get(anyString())).thenReturn(null);
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(bookingServiceClient.getEventRevenue(eq(eventId), anyString(), anyString())).thenReturn(mockBookingStats);
+        when(ticketServiceClient.getEventTicketSummary(eventId)).thenReturn(mockTicketStats);
+
+        // --- ACTION ---
+        EventDashboardDTO dashboard = eventService.getEventDashboard(eventId);
+
+        // --- VERIFY ---
+        assertEquals(eventId, dashboard.getEventId());
+        assertEquals("Tech Conference 2026", dashboard.getName());
+        assertEquals(4L, dashboard.getTotalBookings());
+        assertEquals(1400.0, dashboard.getTotalRevenue());
+        assertEquals(10L, dashboard.getTotalTicketsSold());
+        assertEquals(0.7, dashboard.getAverageAttendanceRate(), 0.001); // 7 / 10
+        assertEquals(4.5, dashboard.getAverageRating());
+    }
+
+    @Test
+    void getEventDashboard_ShouldReturnZeros_WhenNoBookingsOrTickets() {
+        // --- SETUP ---
+        Long eventId = 2L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+        mockEvent.setName("Empty Event");
+        mockEvent.setRating(4.5); // Rating is local
+
+        // Empty Responses
+        EventBookingRevenueDTO emptyBookingStats = new EventBookingRevenueDTO(); // Null values by default
+        com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO emptyTicketStats =
+                new com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO(); // Null values by default
+
+        when(cacheUtils.get(anyString())).thenReturn(null);
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(bookingServiceClient.getEventRevenue(eq(eventId), anyString(), anyString())).thenReturn(emptyBookingStats);
+        when(ticketServiceClient.getEventTicketSummary(eventId)).thenReturn(emptyTicketStats);
+
+        // --- ACTION ---
+        EventDashboardDTO dashboard = eventService.getEventDashboard(eventId);
+
+        // --- VERIFY ---
+        assertEquals(0L, dashboard.getTotalBookings());
+        assertEquals(0.0, dashboard.getTotalRevenue());
+        assertEquals(0L, dashboard.getTotalTicketsSold());
+        assertEquals(0.0, dashboard.getAverageAttendanceRate()); // Handled division by zero!
+        assertEquals(4.5, dashboard.getAverageRating());
+    }
+
+    @Test
+    void getEventDashboard_ShouldThrow404_WhenEventNotFound() {
+        Long invalidEventId = 999L;
+
+        when(cacheUtils.get(anyString())).thenReturn(null);
+        when(eventRepository.findById(invalidEventId)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
+            eventService.getEventDashboard(invalidEventId);
+        });
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        // Verify Feign clients were NEVER called to save network traffic
+        verify(bookingServiceClient, never()).getEventRevenue(anyLong(), anyString(), anyString());
+        verify(ticketServiceClient, never()).getEventTicketSummary(anyLong());
     }
 }
