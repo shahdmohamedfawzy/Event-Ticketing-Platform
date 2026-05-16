@@ -25,33 +25,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     List<Ticket> findByTicketCodeIn(List<String> ticketCodes);
 
-    @Query(value = """
-            SELECT
-                t.id                                                          AS ticketId,
-                t.attendee_name                                               AS attendeeName,
-                t.booking_id                                                  AS bookingId,
-                e.name                                                        AS eventName,
-                CAST(e.details->>'venueLat' AS DOUBLE PRECISION)             AS eventLat,
-                CAST(e.details->>'venueLon' AS DOUBLE PRECISION)             AS eventLon,
-                SQRT(
-                    POWER(CAST(e.details->>'venueLat' AS DOUBLE PRECISION) - :lat, 2) +
-                    POWER(CAST(e.details->>'venueLon' AS DOUBLE PRECISION) - :lon, 2)
-                ) * 111                                                       AS distanceKm
-            FROM tickets t
-            JOIN bookings b ON t.booking_id = b.id
-            JOIN events e   ON b.event_id   = e.id
-            WHERE t.status = 'VALID'
-              AND e.details->>'venueLat' IS NOT NULL
-              AND e.details->>'venueLon' IS NOT NULL
-              AND SQRT(
-                    POWER(CAST(e.details->>'venueLat' AS DOUBLE PRECISION) - :lat, 2) +
-                    POWER(CAST(e.details->>'venueLon' AS DOUBLE PRECISION) - :lon, 2)
-                  ) * 111 <= :radiusKm
-            ORDER BY distanceKm ASC
-            """, nativeQuery = true)
-    List<Object[]> findNearbyTickets(@Param("lat") Double lat,
-                                     @Param("lon") Double lon,
-                                     @Param("radiusKm") Double radiusKm);
+    
     @Query(value = "SELECT COUNT(*) FROM tickets WHERE status IN ('EXPIRED', 'CANCELLED') AND issued_at < :cutoff", nativeQuery = true)
     long countExpiredOrCancelledBefore(@Param("cutoff") LocalDateTime cutoff);
 
