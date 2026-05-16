@@ -10,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -31,7 +30,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/users")
-@Service
 public class UserController {
 
     private static final Logger log = LoggerFactory.getLogger(UserController.class);
@@ -234,12 +232,13 @@ public class UserController {
 
         return ResponseEntity.ok(response);
     }
-        @PutMapping("/{id}/role")
-        public ResponseEntity<User> updateUserRole (
-                @PathVariable Long id,
-                @RequestBody RoleUpdateRequest request){
 
-            User updated = userService.updateUserRole(id, request.getRole());
-            return ResponseEntity.ok(updated);
-        }
+    @PutMapping("/{id}/role")
+    public ResponseEntity<User> updateUserRole(
+            @PathVariable Long id,
+            @RequestBody RoleUpdateRequest request) {
+
+        User updated = userService.updateUserRole(id, request.getRole());
+        return ResponseEntity.ok(updated);
     }
+}
