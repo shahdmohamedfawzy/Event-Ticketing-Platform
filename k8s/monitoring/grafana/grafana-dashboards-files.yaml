@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards-files
+  namespace: monitoring
+data:
+  ticket-service-dashboard.json: |
+    {
+      "title": "Ticket Service",
+      "uid": "ticket-service",
+      "tags": ["ticket-service"],
+      "timezone": "browser",
+      "schemaVersion": 36,
+      "panels": [
+        {"id": 1, "title": "HTTP Request Rate", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}, "targets": [{"expr": "rate(http_server_requests_seconds_count{job=\"ticket-service\"}[5m])", "legendFormat": "{{method}} {{uri}}", "datasource": "Prometheus"}]},
+        {"id": 2, "title": "HTTP Latency P95", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}, "targets": [{"expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"ticket-service\"}[5m]))", "legendFormat": "p95", "datasource": "Prometheus"}]},
+        {"id": 3, "title": "HikariCP DB Pool", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "targets": [{"expr": "hikaricp_connections_active{job=\"ticket-service\"}", "legendFormat": "active connections", "datasource": "Prometheus"}]},
+        {"id": 4, "title": "Error Logs", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "targets": [{"expr": "{app=\"ticket-service\"} |= \"ERROR\"", "datasource": "Loki"}]},
+        {"id": 5, "title": "Ticket Issued Events", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}, "targets": [{"expr": "{app=\"ticket-service\"} |= \"ticket.issued\"", "datasource": "Loki"}]},
+        {"id": 6, "title": "Saga State Transitions", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}, "targets": [{"expr": "{app=\"ticket-service\"} |= \"booking.placed\" or {app=\"ticket-service\"} |= \"booking.cancelled\"", "datasource": "Loki"}]}
+      ]
+    }
+  booking-service-dashboard.json: |
+    {
+      "title": "Booking Service",
+      "uid": "booking-service",
+      "tags": ["booking-service"],
+      "timezone": "browser",
+      "schemaVersion": 36,
+      "panels": [
+        {"id": 1, "title": "HTTP Request Rate", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}, "targets": [{"expr": "rate(http_server_requests_seconds_count{job=\"booking-service\"}[5m])", "legendFormat": "{{method}} {{uri}}", "datasource": "Prometheus"}]},
+        {"id": 2, "title": "HTTP Latency P95", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}, "targets": [{"expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"booking-service\"}[5m]))", "legendFormat": "p95", "datasource": "Prometheus"}]},
+        {"id": 3, "title": "HikariCP DB Pool", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "targets": [{"expr": "hikaricp_connections_active{job=\"booking-service\"}", "legendFormat": "active connections", "datasource": "Prometheus"}]},
+        {"id": 4, "title": "Error Logs", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "targets": [{"expr": "{app=\"booking-service\"} |= \"ERROR\"", "datasource": "Loki"}]},
+        {"id": 5, "title": "Saga State Transitions", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}, "targets": [{"expr": "{app=\"booking-service\"} |= \"BookingStatus\"", "datasource": "Loki"}]},
+        {"id": 6, "title": "RabbitMQ Event Audit", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}, "targets": [{"expr": "{app=\"booking-service\"} |= \"booking.placed\" or {app=\"booking-service\"} |= \"booking.completed\"", "datasource": "Loki"}]}
+      ]
+    }
+  event-service-dashboard.json: |
+    {
+      "title": "Event Service",
+      "uid": "event-service",
+      "tags": ["event-service"],
+      "timezone": "browser",
+      "schemaVersion": 36,
+      "panels": [
+        {"id": 1, "title": "HTTP Request Rate", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}, "targets": [{"expr": "rate(http_server_requests_seconds_count{job=\"event-service\"}[5m])", "legendFormat": "{{method}} {{uri}}", "datasource": "Prometheus"}]},
+        {"id": 2, "title": "HTTP Latency P95", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}, "targets": [{"expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"event-service\"}[5m]))", "legendFormat": "p95", "datasource": "Prometheus"}]},
+        {"id": 3, "title": "JVM Heap Usage", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "targets": [{"expr": "jvm_memory_used_bytes{job=\"event-service\", area=\"heap\"}", "legendFormat": "heap used", "datasource": "Prometheus"}]},
+        {"id": 4, "title": "Error Logs", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "targets": [{"expr": "{app=\"event-service\"} |= \"ERROR\"", "datasource": "Loki"}]},
+        {"id": 5, "title": "Correlation ID Trace", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}, "targets": [{"expr": "{app=\"event-service\"} | pattern `<_> [<_>] <_> <_> [<correlationId>] - <_>`", "datasource": "Loki"}]},
+        {"id": 6, "title": "RabbitMQ Event Audit", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}, "targets": [{"expr": "{app=\"event-service\"} |= \"booking.\"", "datasource": "Loki"}]}
+      ]
+    }
+  user-service-dashboard.json: |
+    {
+      "title": "User Service",
+      "uid": "user-service",
+      "tags": ["user-service"],
+      "timezone": "browser",
+      "schemaVersion": 36,
+      "panels": [
+        {"id": 1, "title": "HTTP Request Rate", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}, "targets": [{"expr": "rate(http_server_requests_seconds_count{job=\"user-service\"}[5m])", "legendFormat": "{{method}} {{uri}}", "datasource": "Prometheus"}]},
+        {"id": 2, "title": "HTTP Latency P95", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}, "targets": [{"expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"user-service\"}[5m]))", "legendFormat": "p95", "datasource": "Prometheus"}]},
+        {"id": 3, "title": "JVM Heap Usage", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "targets": [{"expr": "jvm_memory_used_bytes{job=\"user-service\", area=\"heap\"}", "legendFormat": "heap used", "datasource": "Prometheus"}]},
+        {"id": 4, "title": "Error Logs", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "targets": [{"expr": "{app=\"user-service\"} |= \"ERROR\"", "datasource": "Loki"}]},
+        {"id": 5, "title": "Correlation ID Trace", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}, "targets": [{"expr": "{app=\"user-service\"} | pattern `<_> [<_>] <_> <_> [<correlationId>] - <_>`", "datasource": "Loki"}]},
+        {"id": 6, "title": "Feign Call Outcomes", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}, "targets": [{"expr": "{app=\"user-service\"} |= \"FeignException\"", "datasource": "Loki"}]}
+      ]
+    }
+  sales-service-dashboard.json: |
+    {
+      "title": "Sales Service",
+      "uid": "sales-service",
+      "tags": ["sales-service"],
+      "timezone": "browser",
+      "schemaVersion": 36,
+      "panels": [
+        {"id": 1, "title": "HTTP Request Rate", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}, "targets": [{"expr": "rate(http_server_requests_seconds_count{job=\"sales-service\"}[5m])", "legendFormat": "{{method}} {{uri}}", "datasource": "Prometheus"}]},
+        {"id": 2, "title": "HTTP Latency P95", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}, "targets": [{"expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"sales-service\"}[5m]))", "legendFormat": "p95", "datasource": "Prometheus"}]},
+        {"id": 3, "title": "HikariCP DB Pool", "type": "timeseries", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}, "targets": [{"expr": "hikaricp_connections_active{job=\"sales-service\"}", "legendFormat": "active connections", "datasource": "Prometheus"}]},
+        {"id": 4, "title": "Error Logs", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}, "targets": [{"expr": "{app=\"sales-service\"} |= \"ERROR\"", "datasource": "Loki"}]},
+        {"id": 5, "title": "Payment Event Audit", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}, "targets": [{"expr": "{app=\"sales-service\"} |= \"payment.\"", "datasource": "Loki"}]},
+        {"id": 6, "title": "Feign Call Outcomes", "type": "logs", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}, "targets": [{"expr": "{app=\"sales-service\"} |= \"FeignException\"", "datasource": "Loki"}]}
+      ]
+    }
