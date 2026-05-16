@@ -64,6 +64,7 @@ public class EventService {
     private final ElasticsearchOperations elasticsearchOperations;
     private final ElasticsearchHitAdapter elasticsearchHitAdapter;
     private final com.team23.eventticketing.event.observer.MongoEventLogger mongoEventLogger;
+    private final com.team23.eventticketing.event.messaging.publishers.EventEventPublisher eventEventPublisher;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -84,8 +85,8 @@ public class EventService {
             ObjectMapper objectMapper,
             ElasticsearchOperations elasticsearchOperations,
             ElasticsearchHitAdapter elasticsearchHitAdapter,
-            com.team23.eventticketing.event.observer.MongoEventLogger mongoEventLogger) {
-
+            com.team23.eventticketing.event.observer.MongoEventLogger mongoEventLogger,
+            com.team23.eventticketing.event.messaging.publishers.EventEventPublisher eventEventPublisher) {
         this.objectArrayDtoAdapter = objectArrayDtoAdapter;
         this.eventRepository = eventRepository;
         this.eventSessionRepository = eventSessionRepository;
@@ -100,6 +101,7 @@ public class EventService {
         this.elasticsearchOperations = elasticsearchOperations;
         this.elasticsearchHitAdapter = elasticsearchHitAdapter;
         this.mongoEventLogger = mongoEventLogger;
+        this.eventEventPublisher = eventEventPublisher;
     }
 
 
@@ -315,7 +317,7 @@ public class EventService {
     // ── [S2-F4] Update Event Status ───────────────────────────────────────────
     @Transactional
     public void updateEventStatus(Long id, String status) {
-        eventRepository.findById(id)
+        Event event = eventRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
         EventStatus newStatus;
@@ -324,20 +326,30 @@ public class EventService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status.");
         }
 
+        String oldStatusStr = event.getStatus() != null ? event.getStatus().toString() : "UNKNOWN";
+        String newStatusStr = newStatus.toString();
+
+        // Feign Read: Check active bookings before cancelling
         if (newStatus == EventStatus.CANCELLED) {
-            long activeBookingsCount = eventRepository.countActiveBookingsByEventId(id);
+            int activeBookingsCount = bookingServiceClient.getEventActiveBookingCount(id);
             if (activeBookingsCount > 0) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot cancel event");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot cancel event with active bookings.");
             }
         }
 
-        eventRepository.updateStatusOnly(id, newStatus.toString());
+        eventRepository.updateStatusOnly(id, newStatusStr);
         invalidateEventCaches(id);
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("eventId", id);
-        payload.put("newStatus", newStatus.toString());
+        payload.put("oldStatus", oldStatusStr);
+        payload.put("newStatus", newStatusStr);
         notifyObservers("EVENT_STATUS_UPDATED", payload);
+
+
+        eventEventPublisher.publishStatusChanged(
+                new com.team23.eventticketing.contracts.events.EventStatusChangedEvent(id, oldStatusStr, newStatusStr)
+        );
     }
 
     // ── [S2-F5] Filter Events by Detail Attribute (JSONB) ────────────────────

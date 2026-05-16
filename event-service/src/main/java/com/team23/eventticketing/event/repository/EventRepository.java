@@ -55,10 +55,10 @@ public interface EventRepository extends JpaRepository<Event, Long> {
           "(:status IS NULL OR e.status::text = :status)",
           nativeQuery = true)
   List<Event> searchByDetailsKeyValueAndStatus(@Param("key") String key, @Param("value") String value, @Param("status") String status);
-
+/*
   @Query(value = "SELECT COUNT(*) FROM bookings b WHERE b.event_id = :eventId AND b.status IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')", nativeQuery = true)
   long countActiveBookingsByEventId(@Param("eventId") Long eventId);
-
+*/
   @Modifying
   @Transactional
   @Query(value = "UPDATE events SET status = cast(:status as varchar) WHERE id = :id", nativeQuery = true)
