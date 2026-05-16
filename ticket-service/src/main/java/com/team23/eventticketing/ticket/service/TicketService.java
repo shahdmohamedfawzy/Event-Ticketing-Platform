@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
@@ -20,7 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.team23.eventticketing.contracts.feign.BookingServiceClient;
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.messaging.config.RabbitMQConfig;
 import com.team23.eventticketing.ticket.dto.ScanTicketRequest;
 import com.team23.eventticketing.ticket.dto.TicketAnalyticsDTO;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
@@ -45,12 +48,18 @@ public class TicketService {
     private final TicketRepository ticketRepository;
     private final MongoEventLogger mongoEventLogger;
     private final CassandraTicketScanRepository cassandraTicketScanRepository;
+    private final BookingServiceClient bookingServiceClient;
+    private final RabbitTemplate rabbitTemplate;
 
     public TicketService(TicketRepository ticketRepository, MongoEventLogger mongoEventLogger,
-                         CassandraTicketScanRepository cassandraTicketScanRepository) {
+                         CassandraTicketScanRepository cassandraTicketScanRepository,
+                         BookingServiceClient bookingServiceClient,
+                         RabbitTemplate rabbitTemplate) {
         this.ticketRepository = ticketRepository;
         this.mongoEventLogger = mongoEventLogger;
         this.cassandraTicketScanRepository = cassandraTicketScanRepository;
+        this.bookingServiceClient = bookingServiceClient;
+        this.rabbitTemplate = rabbitTemplate;
     }
 
     @Transactional
@@ -200,8 +209,13 @@ public class TicketService {
     })
     @Transactional
     public int batchIssueTickets(Long bookingId, List<CreateTicketRequest> ticketRequests) {
-        if (ticketRepository.existsBookingById(bookingId) == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        try {
+            bookingServiceClient.getBooking(bookingId);
+        } catch (feign.FeignException e) {
+            if (e.status() == 404) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+            }
+            throw e;
         }
 
         List<String> codes = ticketRequests.stream()
@@ -226,6 +240,14 @@ public class TicketService {
         }).collect(Collectors.toList());
 
         ticketRepository.saveAll(tickets);
+
+        tickets.forEach(t -> rabbitTemplate.convertAndSend(
+                RabbitMQConfig.TICKET_EXCHANGE,
+                RabbitMQConfig.TICKET_ISSUED_KEY,
+                Map.of("ticketId", t.getId(), "bookingId", bookingId,
+                        "attendeeName", t.getAttendeeName(), "ticketCode", t.getTicketCode())
+        ));
+
         mongoEventLogger.onEvent("BATCH_ISSUED", Map.of("bookingId", bookingId, "count", tickets.size()));
         return tickets.size();
     }
