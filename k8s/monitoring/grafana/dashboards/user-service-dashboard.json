@@ -1,72 +1,98 @@
 {
-  "title": "User Service",
-  "uid": "user-service",
-  "tags": ["user-service"],
-  "timezone": "browser",
+  "uid": "user-service-dashboard",
+  "title": "User Service Dashboard",
+  "tags": ["eventticketing", "user-service"],
   "schemaVersion": 36,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "correlationId",
+        "type": "textbox",
+        "label": "Correlation ID",
+        "description": "Paste a correlation ID to trace a specific request",
+        "current": {
+          "value": ""
+        },
+        "options": [],
+        "query": ""
+      }
+    ]
+  },
   "panels": [
     {
       "id": 1,
-      "title": "HTTP Request Rate",
+      "title": "Error Rate per Minute",
+      "description": "Errors per second from user-service. Spikes indicate booking-service failures being caught by try-catch blocks.",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
-      "targets": [{
-        "expr": "rate(http_server_requests_seconds_count{job=\"user-service\"}[5m])",
-        "legendFormat": "{{method}} {{uri}}",
-        "datasource": "Prometheus"
-      }]
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate({app=\"eventticketing\", service=\"user-service\", level=\"ERROR\"}[1m]))",
+          "legendFormat": "errors/sec"
+        }
+      ]
     },
     {
       "id": 2,
-      "title": "HTTP Latency P95",
-      "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
-      "targets": [{
-        "expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"user-service\"}[5m]))",
-        "legendFormat": "p95",
-        "datasource": "Prometheus"
-      }]
+      "title": "Feign Calls to booking-service",
+      "description": "Total number of outbound Feign calls from user-service to booking-service in the last 5 minutes.",
+      "type": "stat",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count_over_time({app=\"eventticketing\", service=\"user-service\"} |= \"bookingServiceClient\" [5m])",
+          "legendFormat": "feign calls"
+        }
+      ]
     },
     {
       "id": 3,
-      "title": "JVM Heap Usage",
-      "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
-      "targets": [{
-        "expr": "jvm_memory_used_bytes{job=\"user-service\", area=\"heap\"}",
-        "legendFormat": "heap used",
-        "datasource": "Prometheus"
-      }]
-    },
-    {
-      "id": 4,
-      "title": "Error Logs",
+      "title": "Request Trace by Correlation ID",
+      "description": "Shows all log lines for one specific request. Type a correlation ID in the variable box above.",
       "type": "logs",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
-      "targets": [{
-        "expr": "{app=\"user-service\"} |= \"ERROR\"",
-        "datasource": "Loki"
-      }]
-    },
-    {
-      "id": 5,
-      "title": "Correlation ID Trace",
-      "type": "logs",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
-      "targets": [{
-        "expr": "{app=\"user-service\"} | pattern `<_> [<_>] <_> <_> [<correlationId>] - <_>`",
-        "datasource": "Loki"
-      }]
-    },
-    {
-      "id": 6,
-      "title": "Feign Call Outcomes",
-      "type": "logs",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
-      "targets": [{
-        "expr": "{app=\"user-service\"} |= \"FeignException\"",
-        "datasource": "Loki"
-      }]
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | correlationId=~\"$correlationId\"",
+          "legendFormat": ""
+        }
+      ]
     }
   ]
 }

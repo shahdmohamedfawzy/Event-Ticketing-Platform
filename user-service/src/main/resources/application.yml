@@ -11,7 +11,7 @@ spring:
 
 
   datasource:
-    url: "${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/etdb-users}"
+    url: "${SPRING_DATASOURCE_URL:jdbc:postgresql://user-postgres:5432/etdb-users}"
     username: "${SPRING_DATASOURCE_USERNAME:postgres}"
     password: "${SPRING_DATASOURCE_PASSWORD:postgres}"
     driver-class-name: org.postgresql.Driver
@@ -29,14 +29,14 @@ spring:
       host: "${SPRING_DATA_REDIS_HOST:localhost}"
       port: "${SPRING_DATA_REDIS_PORT:6379}"
       password: "${SPRING_DATA_REDIS_PASSWORD:redispass}"
-    #mongodb:
-      #uri: "${SPRING_DATA_MONGODB_URI:mongodb://root:rootpass@localhost:27017/eventticketingmongo?authSource=admin}"
+    mongodb:
+      uri: "${SPRING_DATA_MONGODB_URI:mongodb://root:rootpass@localhost:27017/eventticketingmongo?authSource=admin}"
 
   cache:
     type: redis
 
   rabbitmq:
-    host: "${SPRING_RABBITMQ_HOST:localhost}"
+    host: "${SPRING_RABBITMQ_HOST:rabbitmq}"
     port: "${SPRING_RABBITMQ_PORT:5672}"
     username: "${SPRING_RABBITMQ_USERNAME:guest}"
     password: "${SPRING_RABBITMQ_PASSWORD:guest}"
@@ -59,7 +59,7 @@ jwt:
 
 feign:
   booking-service:
-    url: "${FEIGN_BOOKING_SERVICE_URL:http://localhost:8083}"
+    url: "${FEIGN_BOOKING_SERVICE_URL:http://booking-service:8080}"
 
 
 management:

@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.team23.eventticketing.user.adapter.ObjectArrayDtoAdapter;
 import com.team23.eventticketing.user.config.CacheUtils;
 import com.team23.eventticketing.user.dto.*;
+import com.team23.eventticketing.user.exception.BadRequestException;
 import com.team23.eventticketing.user.exception.ServiceUnavailableException;
 import com.team23.eventticketing.user.model.FavoriteVenue;
 import com.team23.eventticketing.user.model.User;
@@ -222,15 +223,14 @@ public class UserService {
         } catch (FeignException.NotFound e) {
             activeCount = 0;
         } catch (FeignException e) {
-            log.warn("booking-service unavailable for user {}: {}", id, e.getMessage());
+            log.warn("Feign call to booking-service failed for userId={}: {}", id, e.getMessage());
             throw new ServiceUnavailableException("Booking service temporarily unavailable");
         } finally {
             MDC.remove("userId");
         }
 
         if (activeCount > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Cannot deactivate: User has pending or confirmed bookings");
+            throw new BadRequestException("User has active bookings");
         }
         if (user.getStatus() == UserStatus.DEACTIVATED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User is already deactivated");
@@ -304,7 +304,7 @@ public class UserService {
             log.warn("No bookings found for userId={}, returning empty summary", userId);
             summary = BookingSummaryDTO.empty();
         } catch (FeignException e) {
-            log.warn("booking-service unavailable for user {}: {}", userId, e.getMessage());
+            log.warn("Feign call to booking-service failed for userId={}: {}", userId, e.getMessage());
             throw new ServiceUnavailableException("Booking service temporarily unavailable");
         } finally {
             MDC.remove("userId");
@@ -401,7 +401,7 @@ public class UserService {
     // S1-F9
     public List<User> getUsersByCategoryAndMinBookings(String category, int minBookings) {
         if (category == null || category.trim().isEmpty()) {
-            throw new IllegalArgumentException("Category must not be blank");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Category must not be blank");
         }
         List<User> categoryMatchingUsers = userRepository.findUsersByPreference("favoriteCategory", category);
         List<User> filtered = new ArrayList<>();
@@ -426,6 +426,10 @@ public class UserService {
             }
         }
         return filtered;
+    }
+
+    public List<User> findUsersByFavoriteCategory(String category, int minBookings) {
+        return getUsersByCategoryAndMinBookings(category, minBookings);
     }
 
     // Add Favorite Venue

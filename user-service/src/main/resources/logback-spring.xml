@@ -15,15 +15,15 @@
         <http>
             <url>http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push</url>
         </http>
-        <format>
-            <label>
-                <pattern>app=eventticketing,service=user-service,level=%level,env=k8s</pattern>
-            </label>
-            <message>
-                <pattern>{"correlationId": "%X{correlationId:-}", "userId": "%X{userId:-}", "message": "%msg"}</pattern>
-            </message>
-            <sortByTime>true</sortByTime>
-        </format>
+        <labels>
+            app=eventticketing
+            service=user-service
+            level=%level
+            env=k8s
+        </labels>
+        <message class="ch.qos.logback.classic.PatternLayout">
+            <pattern>{"timestamp": "%d{ISO8601}", "correlationId": "%X{correlationId:-}", "userId": "%X{userId:-}", "message": "%msg"}</pattern>
+        </message>
     </appender>
 
     <root level="INFO">
