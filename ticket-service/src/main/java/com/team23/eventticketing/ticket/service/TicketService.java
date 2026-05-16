@@ -62,7 +62,7 @@ public class TicketService {
     public TicketService(TicketRepository ticketRepository, MongoEventLogger mongoEventLogger,
                          CassandraTicketScanRepository cassandraTicketScanRepository,
                          BookingServiceClient bookingServiceClient,
-                         RabbitTemplate rabbitTemplate) {
+                         RabbitTemplate rabbitTemplate,
                          EventServiceClient eventServiceClient) {
         this.ticketRepository = ticketRepository;
         this.mongoEventLogger = mongoEventLogger;
