@@ -82,7 +82,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
           nativeQuery = true)
   void updateRating(@Param("id") Long id, @Param("rating") Double rating, @Param("totalRatings") Integer totalRatings);
 
-
+/*
   @Query(value = "SELECT COUNT(id) as total_bookings, " +
           "COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN total_amount ELSE 0 END), 0) as total_revenue " +
           "FROM bookings WHERE event_id = :eventId",
@@ -97,4 +97,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
           "WHERE b.event_id = :eventId",
           nativeQuery = true)
   List<Object[]> getDashboardTicketStats(@Param("eventId") Long eventId);
+
+ */
 }
