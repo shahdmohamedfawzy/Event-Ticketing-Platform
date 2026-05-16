@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Service
@@ -108,8 +109,11 @@ public class SagaTriggerService {
             log.info("Booking {} transitioning {} → {}", id, previous, BookingStatus.COMPLETING);
 
             // 6. Publish booking.completed (fan-out to S1/S2/S4/S5)
+            BigDecimal totalAmount = saved.getTotalAmount() == null
+                    ? BigDecimal.ZERO
+                    : BigDecimal.valueOf(saved.getTotalAmount());
             publisher.publishBookingCompleted(new BookingCompletedEvent(
-                    saved.getId(), saved.getUserId(), saved.getEventId(), saved.getTotalAmount()));
+                    saved.getId(), saved.getUserId(), saved.getEventId(), totalAmount));
 
             return saved;
         } finally {
