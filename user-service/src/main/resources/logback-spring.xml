@@ -17,10 +17,10 @@
         </http>
         <format>
             <label>
-                <pattern>app=${appName},host=${HOSTNAME},level=%level</pattern>
+                <pattern>app=eventticketing,service=user-service,level=%level,env=k8s</pattern>
             </label>
             <message>
-                <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} [%X{correlationId}] - %msg%n</pattern>
+                <pattern>{"correlationId": "%X{correlationId:-}", "userId": "%X{userId:-}", "message": "%msg"}</pattern>
             </message>
             <sortByTime>true</sortByTime>
         </format>
