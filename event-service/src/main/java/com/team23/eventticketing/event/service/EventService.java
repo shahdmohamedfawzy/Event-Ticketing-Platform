@@ -395,16 +395,30 @@ public class EventService {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
-        if (request.getRating() < 1 || request.getRating() > 5) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        // 1. Validate Rating Range (Must be 1-5)
+        if (request.getRating() < 1 || request.getRating() > 5) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rating must be between 1 and 5");
+        }
 
-        BookingRef booking = bookingRepository.findById(request.getBookingId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+        com.team23.eventticketing.contracts.dto.BookingDTO booking;
+        try {
+            booking = bookingServiceClient.getBooking(request.getBookingId());
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
+        }
 
-        if (!eventId.equals(booking.getEventId())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        if (!"COMPLETED".equals(booking.getStatus())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (!eventId.equals(booking.getEventId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking does not belong to this event");
+        }
+        if (!"COMPLETED".equalsIgnoreCase(booking.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot rate an incomplete booking");
+        }
 
-        int newTotalRatings = event.getTotalRatings() + 1;
-        double newRating = ((event.getRating() * event.getTotalRatings()) + request.getRating()) / newTotalRatings;
+        int currentTotalRatings = event.getTotalRatings() != null ? event.getTotalRatings() : 0;
+        double currentRating = event.getRating() != null ? event.getRating() : 0.0;
+
+        int newTotalRatings = currentTotalRatings + 1;
+        double newRating = ((currentRating * currentTotalRatings) + request.getRating()) / newTotalRatings;
 
         eventRepository.updateRating(eventId, newRating, newTotalRatings);
         invalidateEventCaches(eventId);
@@ -415,6 +429,15 @@ public class EventService {
         payload.put("ratingGiven", request.getRating());
         payload.put("newAverageRating", newRating);
         notifyObservers("EVENT_RATED", payload);
+
+        eventEventPublisher.publishEventRated(
+                new com.team23.eventticketing.contracts.events.EventRatedEvent(
+                        eventId,
+                        request.getBookingId(),
+                        (double) request.getRating(),
+                        booking.getUserId()
+                )
+        );
     }
 
     // ── [S2-F8] Verify Event Session ──────────────────────────────────────────
