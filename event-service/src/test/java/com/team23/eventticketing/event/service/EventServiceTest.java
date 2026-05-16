@@ -5,6 +5,7 @@ import com.team23.eventticketing.contracts.events.EventRatedEvent;
 import com.team23.eventticketing.contracts.events.EventStatusChangedEvent;
 import com.team23.eventticketing.contracts.feign.*;
 import com.team23.eventticketing.event.config.CacheUtils;
+import com.team23.eventticketing.event.dto.EventDashboardDTO;
 import com.team23.eventticketing.event.dto.EventRevenueDTO;
 import com.team23.eventticketing.event.dto.RateEventRequest;
 import com.team23.eventticketing.event.model.Event;
@@ -45,6 +46,9 @@ class EventServiceTest {
 
     @Mock
     private BookingServiceClient bookingServiceClient;
+
+    @Mock
+    private TicketServiceClient ticketServiceClient;
 
     @Mock
     private UserServiceClient userServiceClient;
@@ -353,5 +357,94 @@ class EventServiceTest {
         // The try/catch in the service should swallow the 404 and spit out a 403
         assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
         verify(eventSessionRepository, never()).updateVerification(anyLong(), anyBoolean(), anyString());
+    }
+
+    // =========================================================================
+    // [S2-F12] Get Event Performance Dashboard Tests
+    // =========================================================================
+
+    @Test
+    void getEventDashboard_ShouldAggregateFeignData_WhenEventExists() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+        mockEvent.setName("Tech Conference 2026");
+        mockEvent.setRating(4.5);
+
+        // Mock Booking Service Response
+        EventBookingRevenueDTO mockBookingStats = new EventBookingRevenueDTO();
+        mockBookingStats.setTotalBookings(4L);
+        mockBookingStats.setTotalRevenue(new BigDecimal("1400.00"));
+
+        // Mock Ticket Service Response
+        com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO mockTicketStats =
+                new com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO();
+        mockTicketStats.setTotalTicketsSold(10L);
+        mockTicketStats.setUsedCount(7L);
+
+        when(cacheUtils.get(anyString())).thenReturn(null);
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(bookingServiceClient.getEventRevenue(eq(eventId), anyString(), anyString())).thenReturn(mockBookingStats);
+        when(ticketServiceClient.getEventTicketSummary(eventId)).thenReturn(mockTicketStats);
+
+        // --- ACTION ---
+        EventDashboardDTO dashboard = eventService.getEventDashboard(eventId);
+
+        // --- VERIFY ---
+        assertEquals(eventId, dashboard.getEventId());
+        assertEquals("Tech Conference 2026", dashboard.getName());
+        assertEquals(4L, dashboard.getTotalBookings());
+        assertEquals(1400.0, dashboard.getTotalRevenue());
+        assertEquals(10L, dashboard.getTotalTicketsSold());
+        assertEquals(0.7, dashboard.getAverageAttendanceRate(), 0.001); // 7 / 10
+        assertEquals(4.5, dashboard.getAverageRating());
+    }
+
+    @Test
+    void getEventDashboard_ShouldReturnZeros_WhenNoBookingsOrTickets() {
+        // --- SETUP ---
+        Long eventId = 2L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+        mockEvent.setName("Empty Event");
+        mockEvent.setRating(4.5); // Rating is local
+
+        // Empty Responses
+        EventBookingRevenueDTO emptyBookingStats = new EventBookingRevenueDTO(); // Null values by default
+        com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO emptyTicketStats =
+                new com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO(); // Null values by default
+
+        when(cacheUtils.get(anyString())).thenReturn(null);
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(bookingServiceClient.getEventRevenue(eq(eventId), anyString(), anyString())).thenReturn(emptyBookingStats);
+        when(ticketServiceClient.getEventTicketSummary(eventId)).thenReturn(emptyTicketStats);
+
+        // --- ACTION ---
+        EventDashboardDTO dashboard = eventService.getEventDashboard(eventId);
+
+        // --- VERIFY ---
+        assertEquals(0L, dashboard.getTotalBookings());
+        assertEquals(0.0, dashboard.getTotalRevenue());
+        assertEquals(0L, dashboard.getTotalTicketsSold());
+        assertEquals(0.0, dashboard.getAverageAttendanceRate()); // Handled division by zero!
+        assertEquals(4.5, dashboard.getAverageRating());
+    }
+
+    @Test
+    void getEventDashboard_ShouldThrow404_WhenEventNotFound() {
+        Long invalidEventId = 999L;
+
+        when(cacheUtils.get(anyString())).thenReturn(null);
+        when(eventRepository.findById(invalidEventId)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
+            eventService.getEventDashboard(invalidEventId);
+        });
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        // Verify Feign clients were NEVER called to save network traffic
+        verify(bookingServiceClient, never()).getEventRevenue(anyLong(), anyString(), anyString());
+        verify(ticketServiceClient, never()).getEventTicketSummary(anyLong());
     }
 }

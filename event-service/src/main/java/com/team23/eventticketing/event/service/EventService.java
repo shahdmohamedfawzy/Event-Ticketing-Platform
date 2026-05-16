@@ -45,9 +45,6 @@ import java.util.stream.Collectors;
 @Service
 public class EventService {
 
-    @Autowired
-    private BookingRepository bookingRepository;
-
     private final ObjectArrayDtoAdapter objectArrayDtoAdapter;
     private final EventRepository eventRepository;
     private final EventSessionRepository eventSessionRepository;
@@ -517,49 +514,54 @@ public class EventService {
         return result;
     }
 
-    // [S2-F12] Get Event Performance Dashboard ─────────────────────────────
+    // ── [S2-F12] Get Event Performance Dashboard ──────────────────────────────
     public EventDashboardDTO getEventDashboard(Long eventId) {
-
         // We check the cache FIRST
         String cacheKey = "event-service::S2-F12::" + eventId;
         EventDashboardDTO dashboard = getFromCacheClass(cacheKey, EventDashboardDTO.class);
 
-        // If it is NOT in the cache
-        if (dashboard == null) {
-
-            Event event = eventRepository.findById(eventId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + eventId));
-
-            List<Object[]> bookingResults = eventRepository.getDashboardBookingStats(eventId);
-            Object[] bookingStats = bookingResults.isEmpty() ? new Object[]{0, 0.0} : bookingResults.get(0);
-            Long totalBookings = ((Number) bookingStats[0]).longValue();
-            Double totalRevenue = ((Number) bookingStats[1]).doubleValue();
-
-            List<Object[]> ticketResults = eventRepository.getDashboardTicketStats(eventId);
-            Object[] ticketStats = ticketResults.isEmpty() ? new Object[]{0, 0} : ticketResults.get(0);
-            Long totalTicketsSold = ((Number) ticketStats[0]).longValue();
-            Long usedTickets = ((Number) ticketStats[1]).longValue();
-
-            Double averageAttendanceRate = totalTicketsSold == 0 ? 0.0 : (double) usedTickets / totalTicketsSold;
-
-            dashboard = EventDashboardDTO.builder()
-                    .eventId(event.getId())
-                    .name(event.getName())
-                    .totalBookings(totalBookings)
-                    .totalRevenue(totalRevenue)
-                    .totalTicketsSold(totalTicketsSold)
-                    .averageAttendanceRate(averageAttendanceRate)
-                    .averageRating(event.getRating() != null ? event.getRating() : 0.0)
-                    .build();
-
-            putInCache(cacheKey, dashboard, 600);
+        if (dashboard != null) {
+            // Log DASHBOARD_VIEWED even on cache hit
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("eventId", eventId);
+            payload.put("dashboardData", dashboard);
+            notifyObservers("DASHBOARD_VIEWED", payload);
+            return dashboard;
         }
 
-        // Log DASHBOARD_VIEWED independently of cache hit!
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+
+        // Feign Read: Booking Stats
+        // Passing a wide date range to get ALL-TIME revenue using the S2-F3 endpoint
+        var bookingStats = bookingServiceClient.getEventRevenue(eventId, "1970-01-01", "2099-12-31");
+
+        long totalBookings = bookingStats.getTotalBookings() != null ? bookingStats.getTotalBookings() : 0L;
+        double totalRevenue = bookingStats.getTotalRevenue() != null ? bookingStats.getTotalRevenue().doubleValue() : 0.0;
+
+        // Feign Read: Ticket Stats
+        var ticketStats = ticketServiceClient.getEventTicketSummary(eventId);
+        long totalTicketsSold = ticketStats.getTotalTicketsSold() != null ? ticketStats.getTotalTicketsSold() : 0L;
+        long usedTickets = ticketStats.getUsedCount() != null ? ticketStats.getUsedCount() : 0L;
+
+        // Calculate Attendance Rate
+        double averageAttendanceRate = totalTicketsSold == 0 ? 0.0 : (double) usedTickets / totalTicketsSold;
+
+        dashboard = EventDashboardDTO.builder()
+                .eventId(event.getId())
+                .name(event.getName())
+                .totalBookings(totalBookings)
+                .totalRevenue(totalRevenue)
+                .totalTicketsSold(totalTicketsSold)
+                .averageAttendanceRate(averageAttendanceRate)
+                .averageRating(event.getRating() != null ? event.getRating() : 0.0)
+                .build();
+
+        putInCache(cacheKey, dashboard, 600);
+
         Map<String, Object> payload = new HashMap<>();
         payload.put("eventId", eventId);
         payload.put("dashboardData", dashboard);
-
         notifyObservers("DASHBOARD_VIEWED", payload);
 
         return dashboard;
