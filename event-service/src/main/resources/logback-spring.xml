@@ -15,10 +15,23 @@
         </http>
         <format>
             <label>
-                <pattern>app=${appName},host=${HOSTNAME},level=%level</pattern>
+                <pattern>app=eventticketing,service=${appName},level=%level,env=k8s</pattern>
             </label>
             <message>
-                <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} [%X{correlationId}] - %msg%n</pattern>
+                <pattern>
+                    {
+                    "timestamp": "%d{ISO8601}",
+                    "level": "%level",
+                    "service": "${appName}",
+                    "thread": "%thread",
+                    "logger": "%logger{36}",
+                    "correlationId": "%X{correlationId:-}",
+                    "eventId": "%X{eventId:-}",
+                    "bookingId": "%X{bookingId:-}",
+                    "routingKey": "%X{routingKey:-}",
+                    "message": "%msg"
+                    }
+                </pattern>
             </message>
             <sortByTime>true</sortByTime>
         </format>
