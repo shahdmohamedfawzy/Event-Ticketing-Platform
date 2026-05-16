@@ -85,8 +85,9 @@ public class PaymentEventConsumer {
             }
             BookingStatus previous = booking.getStatus();
             booking.setStatus(BookingStatus.PAYMENT_FAILED);
-            bookingRepository.save(booking);
-            log.info("Booking {} transitioning {} → {}", booking.getId(), previous, BookingStatus.PAYMENT_FAILED);
+            Booking saved = bookingRepository.save(booking);
+            log.info("Booking {} transitioning {} → {}", saved.getId(), previous, BookingStatus.PAYMENT_FAILED);
+            log.info("Booking {} saved with status={}", saved.getId(), saved.getStatus());
 
             publisher.publishBookingCancelled(new BookingCancelledEvent(
                     booking.getId(), booking.getUserId(), booking.getEventId(),
@@ -113,8 +114,9 @@ public class PaymentEventConsumer {
             }
             BookingStatus previous = booking.getStatus();
             booking.setStatus(BookingStatus.REFUNDED);
-            bookingRepository.save(booking);
-            log.info("Booking {} transitioning {} → {}", booking.getId(), previous, BookingStatus.REFUNDED);
+            Booking saved = bookingRepository.save(booking);
+            log.info("Booking {} transitioning {} → {}", saved.getId(), previous, BookingStatus.REFUNDED);
+            log.info("Booking {} saved with status={}", saved.getId(), saved.getStatus());
             log.info("Processed {} for booking={}", routingKey, booking.getId());
         });
     }
@@ -141,8 +143,9 @@ public class PaymentEventConsumer {
         }
         BookingStatus previous = booking.getStatus();
         booking.setStatus(target);
-        bookingRepository.save(booking);
+        Booking saved = bookingRepository.save(booking);
         log.info("Booking {} transitioning {} → {}", bookingId, previous, target);
+        log.info("Booking {} saved with status={}", saved.getId(), saved.getStatus());
         log.info("Processed {} for booking={}", routingKey, bookingId);
     }
 

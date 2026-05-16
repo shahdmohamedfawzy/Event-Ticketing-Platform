@@ -115,6 +115,7 @@ public class BookingService {
             booking.setBookingDate(LocalDateTime.now());
         }
         Booking saved = bookingRepository.save(booking);
+        log.info("Booking {} saved with status={}", saved.getId(), saved.getStatus());
         Map<String, Object> payload = new java.util.HashMap<>();
         payload.put("bookingId", saved.getId());
         payload.put("userId", saved.getUserId());
@@ -153,6 +154,7 @@ public class BookingService {
         if (booking.getConfirmedAt() != null) existing.setConfirmedAt(booking.getConfirmedAt());
 
         Booking saved = bookingRepository.save(existing);
+        log.info("Booking {} saved with status={}", saved.getId(), saved.getStatus());
         Map<String, Object> payload = new java.util.HashMap<>();
         payload.put("bookingId", saved.getId());
         payload.put("status", saved.getStatus() != null ? saved.getStatus().name() : null);
@@ -279,6 +281,7 @@ public class BookingService {
         booking.setConfirmedAt(LocalDateTime.now());
 
         Booking saved = bookingRepository.save(booking);
+        log.info("Booking {} saved with status={}", saved.getId(), saved.getStatus());
         recordConfirmedAttendance(saved, event);
 
         bookingEventPublisher.publishBookingPlaced(
@@ -357,6 +360,7 @@ public class BookingService {
 
         booking.setStatus(BookingStatus.CANCELLED);
         Booking saved = bookingRepository.save(booking);
+        log.info("Booking {} saved with status={}", saved.getId(), saved.getStatus());
 
         bookingEventPublisher.publishBookingCancelled(new BookingCancelledEvent(
                 saved.getId(), saved.getUserId(), saved.getEventId(), "user_requested"));
@@ -419,6 +423,7 @@ public class BookingService {
         }
 
         Booking saved = bookingRepository.save(booking);
+        log.info("Booking {} saved with status={}", saved.getId(), saved.getStatus());
         Map<String, Object> payload = new java.util.HashMap<>();
         payload.put("bookingId", saved.getId());
         payload.put("itemCount", requests.size());
@@ -670,6 +675,7 @@ public class BookingService {
                         LinkedHashMap::new));
 
         // Per-candidate Feign event enrichment (N calls — future optimization: batch endpoint).
+        long enrichmentStart = System.currentTimeMillis();
         List<EventRecommendationDTO> results = new ArrayList<>();
         for (Map.Entry<Long, Long> entry : scoreByEventId.entrySet()) {
             Long eventId = entry.getKey();
@@ -684,6 +690,10 @@ public class BookingService {
             } catch (FeignException e) {
                 // skip missing/unreachable events — recommendation list is best-effort
             }
+        }
+        long elapsedMs = System.currentTimeMillis() - enrichmentStart;
+        if (elapsedMs > 1000) {
+            log.warn("Slow {} took {}ms", "S3-F12-enrichment", elapsedMs);
         }
         return results;
     }

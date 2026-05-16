@@ -107,6 +107,7 @@ public class SagaTriggerService {
             booking.setStatus(BookingStatus.COMPLETING);
             Booking saved = bookingRepository.save(booking);
             log.info("Booking {} transitioning {} → {}", id, previous, BookingStatus.COMPLETING);
+            log.info("Booking {} saved with status={}", saved.getId(), saved.getStatus());
 
             // 6. Publish booking.completed (fan-out to S1/S2/S4/S5)
             BigDecimal totalAmount = saved.getTotalAmount() == null
