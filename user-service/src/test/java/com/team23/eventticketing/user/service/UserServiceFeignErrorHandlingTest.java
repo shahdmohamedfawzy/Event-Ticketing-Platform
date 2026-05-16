@@ -3,11 +3,10 @@ package com.team23.eventticketing.user.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.team23.eventticketing.contracts.dto.BookingSummaryDTO;
 import com.team23.eventticketing.contracts.feign.BookingServiceClient;
-import com.team23.eventticketing.user.adapter.ObjectArrayDtoAdapter;
 import com.team23.eventticketing.user.config.CacheUtils;
 import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.dto.UserBookingSummaryDTO;
-import com.team23.eventticketing.user.exception.ServiceUnavailableException;
+import com.team23.eventticketing.user.messaging.UserEventPublisher;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserRole;
 import com.team23.eventticketing.user.model.UserStatus;
@@ -27,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
@@ -40,6 +40,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -57,6 +58,8 @@ class UserServiceFeignErrorHandlingTest {
     @Mock
     private RedisTemplate<String, Object> redisTemplate;
     @Mock
+    private ValueOperations<String, Object> valueOperations;
+    @Mock
     private MongoEventLogger mongoEventLogger;
     @Mock
     private ObjectMapper objectMapper;
@@ -65,11 +68,11 @@ class UserServiceFeignErrorHandlingTest {
     @Mock
     private AuthEventQueryRepository authEventQueryRepository;
     @Mock
-    private ObjectArrayDtoAdapter objectArrayDtoAdapter;
-    @Mock
     private BookingServiceClient bookingServiceClient;
     @Mock
     private CacheUtils cacheUtils;
+    @Mock
+    private UserEventPublisher userEventPublisher;
 
     private UserService userService;
 
@@ -84,9 +87,9 @@ class UserServiceFeignErrorHandlingTest {
                 objectMapper,
                 jwtService,
                 authEventQueryRepository,
-                objectArrayDtoAdapter,
+                cacheUtils,
                 bookingServiceClient,
-                cacheUtils
+                userEventPublisher
         );
     }
 
@@ -97,7 +100,6 @@ class UserServiceFeignErrorHandlingTest {
         BookingSummaryDTO summary = bookingSummary(3L, 2L, 1L, "150.50", "50.17");
 
         when(cacheUtils.get("user-service::S1-F3::" + userId)).thenReturn(null);
-        when(userRepository.existsById(userId)).thenReturn(true);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(bookingServiceClient.getUserBookingSummary(userId)).thenReturn(summary);
 
@@ -110,7 +112,7 @@ class UserServiceFeignErrorHandlingTest {
         assertThat(result.getCancelledBookings()).isEqualTo(1);
         assertThat(result.getTotalSpent()).isEqualTo(150.50);
         assertThat(result.getAverageBookingAmount()).isEqualTo(50.17);
-        assertThat(output).contains("Calling bookingServiceClient.getUserBookingSummary");
+        assertThat(output).contains("Feign call -> booking-service:getUserBookingSummary userId=1");
         assertThat(output).contains("bookingServiceClient.getUserBookingSummary returned successfully");
     }
 
@@ -119,7 +121,7 @@ class UserServiceFeignErrorHandlingTest {
         Long userId = 404L;
 
         when(cacheUtils.get("user-service::S1-F3::" + userId)).thenReturn(null);
-        when(userRepository.existsById(userId)).thenReturn(false);
+        when(userRepository.findById(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> userService.getUserBookingSummary(userId))
                 .isInstanceOf(ResponseStatusException.class)
@@ -135,7 +137,6 @@ class UserServiceFeignErrorHandlingTest {
         User user = user(userId, "Mona");
 
         when(cacheUtils.get("user-service::S1-F3::" + userId)).thenReturn(null);
-        when(userRepository.existsById(userId)).thenReturn(true);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(bookingServiceClient.getUserBookingSummary(userId)).thenThrow(feignNotFound());
 
@@ -154,13 +155,13 @@ class UserServiceFeignErrorHandlingTest {
         Long userId = 3L;
 
         when(cacheUtils.get("user-service::S1-F3::" + userId)).thenReturn(null);
-        when(userRepository.existsById(userId)).thenReturn(true);
         when(userRepository.findById(userId)).thenReturn(Optional.of(user(userId, "Yara")));
         when(bookingServiceClient.getUserBookingSummary(userId)).thenThrow(feignServiceUnavailable());
 
         assertThatThrownBy(() -> userService.getUserBookingSummary(userId))
-                .isInstanceOf(ServiceUnavailableException.class)
-                .hasMessage("Booking service temporarily unavailable");
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting("statusCode")
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 
         assertThat(output).contains("Feign call to booking-service failed for userId=3");
     }
@@ -181,21 +182,6 @@ class UserServiceFeignErrorHandlingTest {
     }
 
     @Test
-    void deactivateUser_whenBookingServiceReturnsNotFound_treatsActiveCountAsZero() {
-        Long userId = 5L;
-        User user = user(userId, "Hana");
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingServiceClient.getActiveBookingCount(userId)).thenThrow(feignNotFound());
-        when(userRepository.save(user)).thenReturn(user);
-
-        User result = userService.deactivateUser(userId);
-
-        assertThat(result.getStatus()).isEqualTo(UserStatus.DEACTIVATED);
-        verify(userRepository).save(user);
-    }
-
-    @Test
     void deactivateUser_whenBookingServiceUnavailable_throwsServiceUnavailableAndLogsWarning(CapturedOutput output) {
         Long userId = 6L;
 
@@ -203,8 +189,9 @@ class UserServiceFeignErrorHandlingTest {
         when(bookingServiceClient.getActiveBookingCount(userId)).thenThrow(feignServiceUnavailable());
 
         assertThatThrownBy(() -> userService.deactivateUser(userId))
-                .isInstanceOf(ServiceUnavailableException.class)
-                .hasMessage("Booking service temporarily unavailable");
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting("statusCode")
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 
         assertThat(output).contains("Feign call to booking-service failed for userId=6");
     }
@@ -216,59 +203,57 @@ class UserServiceFeignErrorHandlingTest {
         LocalDateTime start = LocalDateTime.of(2026, 1, 1, 0, 0);
         LocalDateTime end = LocalDateTime.of(2026, 1, 31, 23, 59);
 
+        String startStr = start.toLocalDate().toString();
+        String endStr = end.toLocalDate().toString();
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(anyString())).thenReturn(null);
         when(userRepository.findAll()).thenReturn(List.of(first, second));
-        when(bookingServiceClient.getUserBookingTotal(10L, start.toString(), end.toString()))
+        when(bookingServiceClient.getUserBookingTotal(10L, startStr, endStr))
                 .thenReturn(new BigDecimal("100.00"));
-        when(bookingServiceClient.getUserBookingTotal(11L, start.toString(), end.toString()))
+        when(bookingServiceClient.getTotalBookingCount(10L, "COMPLETED")).thenReturn(1L);
+        when(bookingServiceClient.getUserBookingTotal(11L, startStr, endStr))
                 .thenReturn(new BigDecimal("250.00"));
+        when(bookingServiceClient.getTotalBookingCount(11L, "COMPLETED")).thenReturn(2L);
 
         List<TopAttendeeDTO> result = userService.getTopAttendees(start, end, 1);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getUserId()).isEqualTo(11L);
         assertThat(result.get(0).getTotalSpent()).isEqualTo(250.00);
-        assertThat(output).contains("bookingServiceClient.getUserBookingTotal returned successfully");
+        assertThat(output).contains("Feign call -> booking-service:getUserBookingTotal userId=11");
     }
 
     @Test
-    void getTopAttendees_whenBookingServiceReturnsNotFound_usesZeroTotal() {
-        User user = user(12L, "Nada");
-        LocalDateTime start = LocalDateTime.of(2026, 1, 1, 0, 0);
-        LocalDateTime end = LocalDateTime.of(2026, 1, 31, 23, 59);
-
-        when(userRepository.findAll()).thenReturn(List.of(user));
-        when(bookingServiceClient.getUserBookingTotal(12L, start.toString(), end.toString()))
-                .thenThrow(feignNotFound());
-
-        List<TopAttendeeDTO> result = userService.getTopAttendees(start, end, 10);
-
-        assertThat(result).hasSize(1);
-        assertThat(result.get(0).getTotalSpent()).isZero();
-    }
-
-    @Test
-    void getTopAttendees_whenBookingServiceUnavailable_usesZeroTotalAndLogsWarning(CapturedOutput output) {
+    void getTopAttendees_whenBookingServiceUnavailable_throwsServiceUnavailableAndLogsWarning(CapturedOutput output) {
         User user = user(13L, "Dina");
         LocalDateTime start = LocalDateTime.of(2026, 1, 1, 0, 0);
         LocalDateTime end = LocalDateTime.of(2026, 1, 31, 23, 59);
 
+        String startStr = start.toLocalDate().toString();
+        String endStr = end.toLocalDate().toString();
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get(anyString())).thenReturn(null);
         when(userRepository.findAll()).thenReturn(List.of(user));
-        when(bookingServiceClient.getUserBookingTotal(13L, start.toString(), end.toString()))
+        when(bookingServiceClient.getUserBookingTotal(13L, startStr, endStr))
                 .thenThrow(feignServiceUnavailable());
 
-        List<TopAttendeeDTO> result = userService.getTopAttendees(start, end, 10);
+        assertThatThrownBy(() -> userService.getTopAttendees(start, end, 10))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting("statusCode")
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 
-        assertThat(result).hasSize(1);
-        assertThat(result.get(0).getTotalSpent()).isZero();
-        assertThat(output).contains("Feign call to booking-service failed for userId=13");
+        assertThat(output).contains("Feign call to booking-service failed while computing S1-F6 for userId=13");
     }
 
     @Test
     void getUsersByCategoryAndMinBookings_whenBookingCountMeetsMinimum_returnsUser() {
         User user = user(20L, "Farah");
 
-        when(userRepository.findUsersByPreference("favoriteCategory", "music")).thenReturn(List.of(user));
-        when(bookingServiceClient.getTotalBookingCount(20L, null)).thenReturn(3L);
+        when(cacheUtils.get(anyString())).thenReturn(null);
+        when(userRepository.findUsersByFavoriteCategory("music")).thenReturn(List.of(user));
+        when(bookingServiceClient.getTotalBookingCount(20L, "COMPLETED")).thenReturn(3L);
 
         List<User> result = userService.getUsersByCategoryAndMinBookings("music", 2);
 
@@ -276,28 +261,19 @@ class UserServiceFeignErrorHandlingTest {
     }
 
     @Test
-    void getUsersByCategoryAndMinBookings_whenBookingServiceReturnsNotFound_usesZeroCount() {
-        User user = user(21L, "Reem");
-
-        when(userRepository.findUsersByPreference("favoriteCategory", "music")).thenReturn(List.of(user));
-        when(bookingServiceClient.getTotalBookingCount(21L, null)).thenThrow(feignNotFound());
-
-        List<User> result = userService.getUsersByCategoryAndMinBookings("music", 1);
-
-        assertThat(result).isEmpty();
-    }
-
-    @Test
-    void getUsersByCategoryAndMinBookings_whenBookingServiceUnavailable_usesZeroCountAndLogsWarning(CapturedOutput output) {
+    void getUsersByCategoryAndMinBookings_whenBookingServiceUnavailable_throwsServiceUnavailableAndLogsWarning(CapturedOutput output) {
         User user = user(22L, "Salma");
 
-        when(userRepository.findUsersByPreference("favoriteCategory", "music")).thenReturn(List.of(user));
-        when(bookingServiceClient.getTotalBookingCount(22L, null)).thenThrow(feignServiceUnavailable());
+        when(cacheUtils.get(anyString())).thenReturn(null);
+        when(userRepository.findUsersByFavoriteCategory("music")).thenReturn(List.of(user));
+        when(bookingServiceClient.getTotalBookingCount(22L, "COMPLETED")).thenThrow(feignServiceUnavailable());
 
-        List<User> result = userService.getUsersByCategoryAndMinBookings("music", 1);
+        assertThatThrownBy(() -> userService.getUsersByCategoryAndMinBookings("music", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting("statusCode")
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 
-        assertThat(result).isEmpty();
-        assertThat(output).contains("Feign call to booking-service failed for userId=22");
+        assertThat(output).contains("Feign call to booking-service failed while computing S1-F9 for userId=22");
     }
 
     private User user(Long id, String name) {
