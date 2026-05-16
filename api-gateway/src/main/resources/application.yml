@@ -1,6 +1,11 @@
+server:
+  port: 8080
+
 spring:
   application:
     name: api-gateway
+  main:
+    web-application-type: reactive
   cloud:
     gateway:
       server:
@@ -27,15 +32,20 @@ spring:
               predicates:
                 - Path=/api/sales/**
 
-server:
-  port: 8080
-
 jwt:
   secret: ${JWT_SECRET:bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY=}
-  expiration: ${JWT_EXPIRATION_MS:86400000}
+  expiration: 86400000
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: "prometheus,health,info,loggers,gateway"
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG

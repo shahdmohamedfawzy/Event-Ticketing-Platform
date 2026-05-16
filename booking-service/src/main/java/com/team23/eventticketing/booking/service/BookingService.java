@@ -35,6 +35,11 @@ import com.team23.eventticketing.booking.repository.UserNodeRepository;
 import java.util.ArrayList;
 import org.springframework.cache.annotation.Cacheable;
 import java.util.HashMap;
+import com.team23.eventticketing.contracts.dto.BookingSummaryDTO;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import com.team23.eventticketing.booking.model.BookingStatus;
 
 @Service
 public class BookingService {
@@ -616,5 +621,119 @@ public class BookingService {
             return timestamp.toLocalDateTime();
         }
         return LocalDateTime.parse(value.toString());
+    }
+
+    public BookingSummaryDTO getUserBookingSummaryInternal(Long userId) {
+
+        Long totalBookings =
+                bookingRepository.countByUserIdInternal(userId);
+
+        Long completedBookings =
+                bookingRepository.countByUserIdAndStatus(
+                        userId,
+                        BookingStatus.COMPLETED
+                );
+
+        Long cancelledBookings =
+                bookingRepository.countByUserIdAndStatus(
+                        userId,
+                        BookingStatus.CANCELLED
+                );
+
+        Double totalSpentValue =
+                bookingRepository.sumCompletedAmountByUserIdInternal(userId);
+
+        Double averageValue =
+                bookingRepository.avgCompletedAmountByUserIdInternal(userId);
+
+        BigDecimal totalSpent =
+                BigDecimal.valueOf(totalSpentValue == null ? 0.0 : totalSpentValue);
+
+        BigDecimal averageBookingAmount =
+                BigDecimal.valueOf(averageValue == null ? 0.0 : averageValue);
+
+        BookingSummaryDTO dto = new BookingSummaryDTO();
+
+        dto.setTotalBookings(
+                totalBookings == null ? 0L : totalBookings
+        );
+
+        dto.setCompletedBookings(
+                completedBookings == null ? 0L : completedBookings
+        );
+
+        dto.setCancelledBookings(
+                cancelledBookings == null ? 0L : cancelledBookings
+        );
+
+        dto.setTotalSpent(totalSpent);
+
+        dto.setAverageBookingAmount(averageBookingAmount);
+
+        return dto;
+    }
+
+    public int getActiveBookingCountForUserInternal(Long userId) {
+
+        Integer count =
+                bookingRepository.countActiveBookingsByUserIdInternal(userId);
+
+        return count == null ? 0 : count;
+    }
+
+    public long getTotalBookingCountForUserInternal(
+            Long userId,
+            String status
+    ) {
+
+        if (status == null || status.trim().isEmpty()) {
+
+            Long count =
+                    bookingRepository.countByUserIdInternal(userId);
+
+            return count == null ? 0L : count;
+        }
+
+        BookingStatus bookingStatus;
+
+        try {
+            bookingStatus = BookingStatus.valueOf(status.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return 0L;
+        }
+
+        Long count =
+                bookingRepository.countByUserIdAndStatus(
+                        userId,
+                        bookingStatus
+                );
+
+        return count == null ? 0L : count;
+    }
+
+    public BigDecimal getUserBookingTotalInternal(
+            Long userId,
+            String startDate,
+            String endDate
+    ) {
+
+        LocalDate start = LocalDate.parse(startDate);
+        LocalDate end = LocalDate.parse(endDate);
+
+        LocalDateTime startDateTime = start.atStartOfDay();
+
+        LocalDateTime endDateTime =
+                end.atTime(23, 59, 59);
+
+        Double total =
+                bookingRepository.sumCompletedAmountByUserIdAndDateRangeInternal(
+                        userId,
+                        startDateTime,
+                        endDateTime
+                );
+
+        return BigDecimal.valueOf(
+                total == null ? 0.0 : total
+        );
     }
 }

@@ -10,7 +10,8 @@ data:
   SPRING_DATA_REDIS_PORT: "6379"
   SPRING_DATA_MONGODB_URI: mongodb://root:rootpass@mongo:27017/eventticketingmongo?authSource=admin
   SPRING_NEO4J_URI: bolt://neo4j:7687
-  FEIGN_USER_SERVICE_URL: http://user-service:8080
+  SPRING_NEO4J_AUTHENTICATION_USERNAME: neo4j
   FEIGN_EVENT_SERVICE_URL: http://event-service:8080
+  FEIGN_USER_SERVICE_URL: http://user-service:8080
   FEIGN_TICKET_SERVICE_URL: http://ticket-service:8080
   FEIGN_SALES_SERVICE_URL: http://sales-service:8080

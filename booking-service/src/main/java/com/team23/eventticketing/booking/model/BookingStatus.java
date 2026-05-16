@@ -5,5 +5,10 @@ public enum BookingStatus {
     CONFIRMED,
     CHECKED_IN,
     COMPLETED,
-    CANCELLED
+    CANCELLED,
+    COMPLETING,
+    PAYMENT_PENDING,
+    PAID,
+    PAYMENT_FAILED,
+    REFUNDED
 }

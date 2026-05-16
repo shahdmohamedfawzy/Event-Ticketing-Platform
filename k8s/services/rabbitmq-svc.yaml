@@ -4,7 +4,7 @@ metadata:
   name: rabbitmq
   namespace: eventticketing
 spec:
-  clusterIP: None
+  type: ClusterIP
   selector:
     app: rabbitmq
   ports:

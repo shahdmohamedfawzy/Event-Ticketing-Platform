@@ -4,6 +4,7 @@ metadata:
   name: booking-postgres
   namespace: eventticketing
 spec:
+  type: ClusterIP
   clusterIP: None
   selector:
     app: booking-postgres

@@ -4,8 +4,7 @@ metadata:
   name: rabbitmq-pvc
   namespace: eventticketing
 spec:
-  accessModes:
-    - ReadWriteOnce
+  accessModes: ["ReadWriteOnce"]
   resources:
     requests:
-      storage: 1Gi
+      storage: 2Gi

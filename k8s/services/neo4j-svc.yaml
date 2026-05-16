@@ -4,7 +4,7 @@ metadata:
   name: neo4j
   namespace: eventticketing
 spec:
-  clusterIP: None
+  type: ClusterIP
   selector:
     app: neo4j
   ports:

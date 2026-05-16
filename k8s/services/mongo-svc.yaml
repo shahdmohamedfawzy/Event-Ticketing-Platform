@@ -4,7 +4,7 @@ metadata:
   name: mongo
   namespace: eventticketing
 spec:
-  clusterIP: None
+  type: ClusterIP
   selector:
     app: mongo
   ports:

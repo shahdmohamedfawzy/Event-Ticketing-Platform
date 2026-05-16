@@ -24,14 +24,11 @@ spec:
               value: root
             - name: MONGO_INITDB_ROOT_PASSWORD
               value: rootpass
+            - name: MONGO_INITDB_DATABASE
+              value: eventticketingmongo
           volumeMounts:
             - name: data
               mountPath: /data/db
-          readinessProbe:
-            exec:
-              command: ["mongosh", "--eval", "db.adminCommand('ping')"]
-            initialDelaySeconds: 20
-            periodSeconds: 10
   volumeClaimTemplates:
     - metadata:
         name: data
