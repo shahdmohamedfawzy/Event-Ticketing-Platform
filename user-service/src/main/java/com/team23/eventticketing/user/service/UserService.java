@@ -21,6 +21,7 @@ import com.team23.eventticketing.user.repository.UserRepository;
 import com.team23.eventticketing.user.security.JwtService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -207,15 +209,18 @@ public class UserService {
 
         int activeCount;
 
+        MDC.put("userId", id.toString());
         try {
             log.info("Feign call -> booking-service:getActiveBookingCount userId={}", id);
             activeCount = bookingServiceClient.getActiveBookingCount(id);
-        } catch (Exception e) {
-            log.error("booking-service unavailable while checking active bookings for userId={}", id, e);
+        } catch (feign.FeignException e) {
+            log.warn("Feign call to booking-service failed for userId={}: {}", id, e.getMessage());
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "Booking service temporarily unavailable"
             );
+        } finally {
+            MDC.remove("userId");
         }
 
         if (activeCount > 0) {
@@ -286,19 +291,23 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
+        MDC.put("userId", userId.toString());
         BookingSummaryDTO summary;
-
         try {
             log.info("Feign call -> booking-service:getUserBookingSummary userId={}", userId);
             summary = bookingServiceClient.getUserBookingSummary(userId);
+            log.info("bookingServiceClient.getUserBookingSummary returned successfully");
         } catch (feign.FeignException.NotFound e) {
+            log.warn("No bookings found for userId={}, returning empty summary", userId);
             summary = BookingSummaryDTO.empty();
         } catch (feign.FeignException e) {
-            log.error("booking-service unavailable while fetching booking summary for userId={}", userId, e);
+            log.warn("Feign call to booking-service failed for userId={}: {}", userId, e.getMessage());
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "Booking service temporarily unavailable"
             );
+        } finally {
+            MDC.remove("userId");
         }
 
         UserBookingSummaryDTO dto = UserBookingSummaryDTO.builder()
@@ -357,16 +366,15 @@ public class UserService {
         String end = endDate.toLocalDate().toString();
 
         for (User user : users) {
+            MDC.put("userId", user.getId().toString());
             try {
                 log.info("Feign call -> booking-service:getUserBookingTotal userId={}", user.getId());
-                java.math.BigDecimal total =
-                        bookingServiceClient.getUserBookingTotal(user.getId(), start, end);
+                BigDecimal total = bookingServiceClient.getUserBookingTotal(user.getId(), start, end);
 
                 double totalSpent = total == null ? 0.0 : total.doubleValue();
 
                 log.info("Feign call -> booking-service:getTotalBookingCount userId={} status=COMPLETED", user.getId());
-                long bookingCount =
-                        bookingServiceClient.getTotalBookingCount(user.getId(), "COMPLETED");
+                long bookingCount = bookingServiceClient.getTotalBookingCount(user.getId(), "COMPLETED");
 
                 result.add(TopAttendeeDTO.builder()
                         .userId(user.getId())
@@ -381,11 +389,12 @@ public class UserService {
                         user.getId(),
                         e.getMessage()
                 );
-
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
                         "Booking service temporarily unavailable"
                 );
+            } finally {
+                MDC.remove("userId");
             }
         }
 
@@ -432,6 +441,7 @@ public class UserService {
         List<User> result = new ArrayList<>();
 
         for (User user : categoryUsers) {
+            MDC.put("userId", user.getId().toString());
             try {
                 log.info("Feign call -> booking-service:getTotalBookingCount userId={} status=COMPLETED", user.getId());
                 long completedBookings = bookingServiceClient.getTotalBookingCount(
@@ -449,11 +459,12 @@ public class UserService {
                         user.getId(),
                         e.getMessage()
                 );
-
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
                         "Booking service temporarily unavailable"
                 );
+            } finally {
+                MDC.remove("userId");
             }
         }
 
@@ -464,6 +475,10 @@ public class UserService {
         }
 
         return result;
+    }
+
+    public List<User> findUsersByFavoriteCategory(String category, int minBookings) {
+        return getUsersByCategoryAndMinBookings(category, minBookings);
     }
 
     public FavoriteVenueDTO addFavoriteVenue(Long userId, FavoriteVenueDTO dto) {
