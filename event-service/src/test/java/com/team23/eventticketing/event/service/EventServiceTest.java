@@ -3,22 +3,27 @@ package com.team23.eventticketing.event.service;
 import com.team23.eventticketing.contracts.dto.EventBookingRevenueDTO;
 import com.team23.eventticketing.contracts.events.EventRatedEvent;
 import com.team23.eventticketing.contracts.events.EventStatusChangedEvent;
-import com.team23.eventticketing.contracts.feign.BookingServiceClient;
+import com.team23.eventticketing.contracts.feign.*;
 import com.team23.eventticketing.event.config.CacheUtils;
 import com.team23.eventticketing.event.dto.EventRevenueDTO;
 import com.team23.eventticketing.event.dto.RateEventRequest;
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.model.EventStatus;
 import com.team23.eventticketing.event.messaging.publishers.EventEventPublisher;
-import com.team23.eventticketing.event.repository.EventRepository;
+import com.team23.eventticketing.event.repository.*;
 import org.junit.jupiter.api.Test;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.junit.jupiter.api.BeforeEach;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.mockito.Spy;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -36,10 +41,29 @@ class EventServiceTest {
     private EventRepository eventRepository;
 
     @Mock
+    private EventSessionRepository eventSessionRepository;
+
+    @Mock
     private BookingServiceClient bookingServiceClient;
 
     @Mock
+    private UserServiceClient userServiceClient;
+
+    @Mock
     private EventEventPublisher eventEventPublisher;
+
+    @Mock
+    private EntityManager entityManager;
+
+    @BeforeEach
+    void setUp() {
+        // This forces Mockito to inject the EntityManager mock into the field,
+        // bypassing the constructor!
+        ReflectionTestUtils.setField(eventService, "entityManager", entityManager);
+    }
+
+    @Spy
+    private ObjectMapper objectMapper = new ObjectMapper();
 
     @Mock
     private CacheUtils cacheUtils;
@@ -231,5 +255,103 @@ class EventServiceTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
         verify(eventRepository, never()).updateRating(anyLong(), anyDouble(), anyInt());
+    }
+
+    // =========================================================================
+    // [S2-F8] Verify Event Session Tests
+    // =========================================================================
+
+    @Test
+    void verifySession_ShouldVerify_WhenUserIsAdmin() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Long sessionId = 10L;
+        Long adminUserId = 3L;
+
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+
+        com.team23.eventticketing.event.model.EventSession mockSession = new com.team23.eventticketing.event.model.EventSession();
+        mockSession.setId(sessionId);
+        mockSession.setEvent(mockEvent);
+        mockSession.setStartTime(java.time.LocalDateTime.now().plusDays(1)); // Future start time
+
+        com.team23.eventticketing.contracts.dto.UserDTO mockAdminUser = new com.team23.eventticketing.contracts.dto.UserDTO();
+        mockAdminUser.setId(adminUserId);
+        mockAdminUser.setRole("ADMIN");
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(eventSessionRepository.findById(sessionId)).thenReturn(Optional.of(mockSession));
+        when(userServiceClient.getUser(adminUserId)).thenReturn(mockAdminUser);
+
+        // --- ACTION ---
+        eventService.verifySession(eventId, sessionId, adminUserId);
+
+        // --- VERIFY ---
+        verify(eventSessionRepository, times(1)).updateVerification(eq(sessionId), eq(true), anyString());
+        verify(cacheUtils, times(1)).evict("event-service::event::" + eventId);
+    }
+
+    @Test
+    void verifySession_ShouldThrow403_WhenUserIsAttendee() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Long sessionId = 10L;
+        Long attendeeUserId = 2L;
+
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+
+        com.team23.eventticketing.event.model.EventSession mockSession = new com.team23.eventticketing.event.model.EventSession();
+        mockSession.setId(sessionId);
+        mockSession.setEvent(mockEvent);
+        mockSession.setStartTime(java.time.LocalDateTime.now().plusDays(1));
+
+        com.team23.eventticketing.contracts.dto.UserDTO mockAttendeeUser = new com.team23.eventticketing.contracts.dto.UserDTO();
+        mockAttendeeUser.setId(attendeeUserId);
+        mockAttendeeUser.setRole("ATTENDEE");
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(eventSessionRepository.findById(sessionId)).thenReturn(Optional.of(mockSession));
+        when(userServiceClient.getUser(attendeeUserId)).thenReturn(mockAttendeeUser);
+
+        // --- ACTION & VERIFY ---
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
+            eventService.verifySession(eventId, sessionId, attendeeUserId);
+        });
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(eventSessionRepository, never()).updateVerification(anyLong(), anyBoolean(), anyString());
+    }
+
+    @Test
+    void verifySession_ShouldThrow403_WhenUserIsNotFound() {
+        // --- SETUP ---
+        Long eventId = 1L;
+        Long sessionId = 10L;
+        Long unknownUserId = 999L;
+
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+
+        com.team23.eventticketing.event.model.EventSession mockSession = new com.team23.eventticketing.event.model.EventSession();
+        mockSession.setId(sessionId);
+        mockSession.setEvent(mockEvent);
+        mockSession.setStartTime(java.time.LocalDateTime.now().plusDays(1));
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(eventSessionRepository.findById(sessionId)).thenReturn(Optional.of(mockSession));
+
+        // Simulate Feign throwing an exception (e.g., 404 from User Service)
+        when(userServiceClient.getUser(unknownUserId)).thenThrow(new RuntimeException("User not found"));
+
+        // --- ACTION & VERIFY ---
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
+            eventService.verifySession(eventId, sessionId, unknownUserId);
+        });
+
+        // The try/catch in the service should swallow the 404 and spit out a 403
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(eventSessionRepository, never()).updateVerification(anyLong(), anyBoolean(), anyString());
     }
 }

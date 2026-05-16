@@ -47,8 +47,6 @@ public class EventService {
 
     @Autowired
     private BookingRepository bookingRepository;
-    @Autowired
-    private UserRefRepository userRefRepository;
 
     private final ObjectArrayDtoAdapter objectArrayDtoAdapter;
     private final EventRepository eventRepository;
@@ -443,19 +441,31 @@ public class EventService {
     // ── [S2-F8] Verify Event Session ──────────────────────────────────────────
     @Transactional
     public Event verifySession(Long eventId, Long sessionId, Long verifiedBy) {
-        eventRepository.findById(eventId)
+        Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
         EventSession session = eventSessionRepository.findById(sessionId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
 
-        if (!session.getEvent().getId().equals(eventId)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        if (session.getStartTime().isBefore(LocalDateTime.now())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (!session.getEvent().getId().equals(eventId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Session does not belong to this event");
+        }
+        if (session.getStartTime().isBefore(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot verify a session that has already started");
+        }
 
-        UserRef verifier = userRefRepository.findById(verifiedBy)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Verifier not found"));
+        // Feign Read: Fetch user to verify ADMIN role
+        com.team23.eventticketing.contracts.dto.UserDTO verifier;
+        try {
+            verifier = userServiceClient.getUser(verifiedBy);
+        } catch (Exception e) {
+            // If Feign throws 404 (or fails), treat as not-admin (403)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verifier not found");
+        }
 
-        if (!"ADMIN".equals(verifier.getRole())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!"ADMIN".equalsIgnoreCase(verifier.getRole())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admins can verify sessions");
+        }
 
         Map<String, Object> metadata = session.getMetadata();
         if (metadata == null) metadata = new HashMap<>();
@@ -463,8 +473,11 @@ public class EventService {
         metadata.put("verifiedBy", verifiedBy);
 
         String metadataJson;
-        try { metadataJson = objectMapper.writeValueAsString(metadata); }
-        catch (Exception e) { throw new RuntimeException("Failed to serialize metadata", e); }
+        try {
+            metadataJson = objectMapper.writeValueAsString(metadata);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to serialize metadata", e);
+        }
 
         entityManager.clear();
         eventSessionRepository.updateVerification(sessionId, true, metadataJson);
