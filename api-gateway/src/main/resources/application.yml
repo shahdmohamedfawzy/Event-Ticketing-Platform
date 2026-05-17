@@ -33,7 +33,7 @@ spring:
                 - Path=/api/sales/**
 
 jwt:
-  secret: ${JWT_SECRET:bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY=}
+  secret: ${JWT_SECRET:0H0EHAvcIJHN+FDwvcW6iuJVKh4m7t7ECTu5xZgrBuE=}
   expiration: 86400000
 
 management:

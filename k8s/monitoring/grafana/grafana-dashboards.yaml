@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: grafana-dashboards-provider
+  name: grafana-dashboards
   namespace: monitoring
 data:
   dashboards.yaml: |
@@ -14,4 +14,294 @@ data:
         disableDeletion: false
         editable: true
         options:
-          path: /etc/grafana/provisioning/dashboards
+          path: /etc/grafana/provisioning/dashboards/json
+  user-service-dashboard.json: |
+    {
+      "title": "User Service Dashboard",
+      "uid": "user-service",
+      "tags": ["user-service", "eventticketing"],
+      "timezone": "browser",
+      "schemaVersion": 36,
+      "panels": [
+        {
+          "id": 1,
+          "title": "HTTP Request Rate",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(http_server_requests_seconds_count{job=\"user-service\"}[5m])", "legendFormat": "{{method}} {{uri}}"}]
+        },
+        {
+          "id": 2,
+          "title": "HTTP P99 Latency",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"user-service\"}[5m]))", "legendFormat": "p99"}]
+        },
+        {
+          "id": 3,
+          "title": "JVM Heap Used",
+          "type": "gauge",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "jvm_memory_used_bytes{job=\"user-service\", area=\"heap\"}", "legendFormat": "heap used"}]
+        },
+        {
+          "id": 4,
+          "title": "Error Rate (Logs)",
+          "type": "timeseries",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "count_over_time({app=\"eventticketing\", service=\"user-service\", level=\"ERROR\"}[1m])", "legendFormat": "errors/min"}]
+        },
+        {
+          "id": 5,
+          "title": "Correlation ID Trace",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | correlationId=~\".+\"", "legendFormat": ""}]
+        },
+        {
+          "id": 6,
+          "title": "Feign Call Outcomes",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | message=~\"(Calling|returned successfully|Feign call to).*\"", "legendFormat": ""}]
+        }
+      ]
+    }
+  event-service-dashboard.json: |
+    {
+      "title": "Event Service Dashboard",
+      "uid": "event-service",
+      "tags": ["event-service", "eventticketing"],
+      "timezone": "browser",
+      "schemaVersion": 36,
+      "panels": [
+        {
+          "id": 1,
+          "title": "HTTP Request Rate",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(http_server_requests_seconds_count{job=\"event-service\"}[5m])", "legendFormat": "{{method}} {{uri}}"}]
+        },
+        {
+          "id": 2,
+          "title": "HTTP P99 Latency",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"event-service\"}[5m]))", "legendFormat": "p99"}]
+        },
+        {
+          "id": 3,
+          "title": "JVM Heap Used",
+          "type": "gauge",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "jvm_memory_used_bytes{job=\"event-service\", area=\"heap\"}", "legendFormat": "heap used"}]
+        },
+        {
+          "id": 4,
+          "title": "Error Rate (Logs)",
+          "type": "timeseries",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "count_over_time({app=\"eventticketing\", service=\"event-service\", level=\"ERROR\"}[1m])", "legendFormat": "errors/min"}]
+        },
+        {
+          "id": 5,
+          "title": "Correlation ID Trace",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"event-service\"} | json | correlationId=~\".+\"", "legendFormat": ""}]
+        },
+        {
+          "id": 6,
+          "title": "Feign Call Outcomes",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"event-service\"} | json | message=~\"(Calling|returned successfully|Feign call to).*\"", "legendFormat": ""}]
+        }
+      ]
+    }
+  booking-service-dashboard.json: |
+    {
+      "title": "Booking Service Dashboard",
+      "uid": "booking-service",
+      "tags": ["booking-service", "eventticketing"],
+      "timezone": "browser",
+      "schemaVersion": 36,
+      "panels": [
+        {
+          "id": 1,
+          "title": "HTTP Request Rate",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(http_server_requests_seconds_count{job=\"booking-service\"}[5m])", "legendFormat": "{{method}} {{uri}}"}]
+        },
+        {
+          "id": 2,
+          "title": "HTTP P99 Latency",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"booking-service\"}[5m]))", "legendFormat": "p99"}]
+        },
+        {
+          "id": 3,
+          "title": "JVM Heap Used",
+          "type": "gauge",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "jvm_memory_used_bytes{job=\"booking-service\", area=\"heap\"}", "legendFormat": "heap used"}]
+        },
+        {
+          "id": 4,
+          "title": "Error Rate (Logs)",
+          "type": "timeseries",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "count_over_time({app=\"eventticketing\", service=\"booking-service\", level=\"ERROR\"}[1m])", "legendFormat": "errors/min"}]
+        },
+        {
+          "id": 5,
+          "title": "Saga State Transitions",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"booking-service\"} | json | message=~\"Booking .* transitioning.*\"", "legendFormat": ""}]
+        },
+        {
+          "id": 6,
+          "title": "Feign Call Outcomes",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"booking-service\"} | json | message=~\"(Calling|returned successfully|Feign call to).*\"", "legendFormat": ""}]
+        }
+      ]
+    }
+  ticket-service-dashboard.json: |
+    {
+      "title": "Ticket Service Dashboard",
+      "uid": "ticket-service",
+      "tags": ["ticket-service", "eventticketing"],
+      "timezone": "browser",
+      "schemaVersion": 36,
+      "panels": [
+        {
+          "id": 1,
+          "title": "HTTP Request Rate",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(http_server_requests_seconds_count{job=\"ticket-service\"}[5m])", "legendFormat": "{{method}} {{uri}}"}]
+        },
+        {
+          "id": 2,
+          "title": "HTTP P99 Latency",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"ticket-service\"}[5m]))", "legendFormat": "p99"}]
+        },
+        {
+          "id": 3,
+          "title": "JVM Heap Used",
+          "type": "gauge",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "jvm_memory_used_bytes{job=\"ticket-service\", area=\"heap\"}", "legendFormat": "heap used"}]
+        },
+        {
+          "id": 4,
+          "title": "Error Rate (Logs)",
+          "type": "timeseries",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "count_over_time({app=\"eventticketing\", service=\"ticket-service\", level=\"ERROR\"}[1m])", "legendFormat": "errors/min"}]
+        },
+        {
+          "id": 5,
+          "title": "Correlation ID Trace",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"ticket-service\"} | json | correlationId=~\".+\"", "legendFormat": ""}]
+        },
+        {
+          "id": 6,
+          "title": "Feign Call Outcomes",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"ticket-service\"} | json | message=~\"(Calling|returned successfully|Feign call to).*\"", "legendFormat": ""}]
+        }
+      ]
+    }
+  sales-service-dashboard.json: |
+    {
+      "title": "Sales Service Dashboard",
+      "uid": "sales-service",
+      "tags": ["sales-service", "eventticketing"],
+      "timezone": "browser",
+      "schemaVersion": 36,
+      "panels": [
+        {
+          "id": 1,
+          "title": "HTTP Request Rate",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(http_server_requests_seconds_count{job=\"sales-service\"}[5m])", "legendFormat": "{{method}} {{uri}}"}]
+        },
+        {
+          "id": 2,
+          "title": "HTTP P99 Latency",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"sales-service\"}[5m]))", "legendFormat": "p99"}]
+        },
+        {
+          "id": 3,
+          "title": "JVM Heap Used",
+          "type": "gauge",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "jvm_memory_used_bytes{job=\"sales-service\", area=\"heap\"}", "legendFormat": "heap used"}]
+        },
+        {
+          "id": 4,
+          "title": "Error Rate (Logs)",
+          "type": "timeseries",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "count_over_time({app=\"eventticketing\", service=\"sales-service\", level=\"ERROR\"}[1m])", "legendFormat": "errors/min"}]
+        },
+        {
+          "id": 5,
+          "title": "Correlation ID Trace",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"sales-service\"} | json | correlationId=~\".+\"", "legendFormat": ""}]
+        },
+        {
+          "id": 6,
+          "title": "Feign Call Outcomes",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"sales-service\"} | json | message=~\"(Calling|returned successfully|Feign call to).*\"", "legendFormat": ""}]
+        }
+      ]
+    }

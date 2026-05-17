@@ -5,3 +5,8 @@ metadata:
   namespace: eventticketing
 data:
   SPRING_APPLICATION_NAME: api-gateway
+  USER_SERVICE_URL: http://user-service:8080
+  EVENT_SERVICE_URL: http://event-service:8080
+  BOOKING_SERVICE_URL: http://booking-service:8080
+  TICKET_SERVICE_URL: http://ticket-service:8080
+  SALES_SERVICE_URL: http://sales-service:8080

@@ -1,9 +1,11 @@
 package com.team23.eventticketing.user.service;
 
+import com.team23.eventticketing.contracts.events.UserRegisteredEvent;
 import com.team23.eventticketing.user.dto.AuthResponse;
 import com.team23.eventticketing.user.dto.LoginRequest;
 import com.team23.eventticketing.user.dto.LoginResponse;
 import com.team23.eventticketing.user.dto.RegisterUserRequest;
+import com.team23.eventticketing.user.messaging.UserEventPublisher;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.model.UserRole;
 import com.team23.eventticketing.user.model.UserStatus;
@@ -26,16 +28,20 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final EntityObserver eventLogger;
+    private final UserEventPublisher userEventPublisher;
 
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            EntityObserver eventLogger) {
+            EntityObserver eventLogger,
+            UserEventPublisher userEventPublisher
+    ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.eventLogger = eventLogger;
+        this.userEventPublisher = userEventPublisher;
     }
 
     @Transactional
@@ -46,7 +52,10 @@ public class AuthService {
         String phone = request.getPhone().trim();
 
         if (userRepository.existsByEmail(email) || userRepository.existsByPhone(phone)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email or phone is already registered");
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Email or phone is already registered"
+            );
         }
 
         User user = new User();
@@ -58,10 +67,26 @@ public class AuthService {
         user.setStatus(UserStatus.ACTIVE);
 
         User savedUser = userRepository.save(user);
-        System.out.println("REGISTER EVENT BEFORE OBSERVER userId=" + savedUser.getId());
-        eventLogger.onEvent("REGISTERED", Map.of("userId", savedUser.getId()));
-        System.out.println("REGISTER EVENT AFTER OBSERVER");
 
+        /*
+         * M3 RabbitMQ event publication
+         * MUST happen AFTER successful DB save
+         */
+        userEventPublisher.publishUserRegistered(
+                new UserRegisteredEvent(
+                        savedUser.getId(),
+                        savedUser.getEmail(),
+                        savedUser.getRole().name()
+                )
+        );
+
+        /*
+         * Existing Mongo observer logging from M2
+         */
+        eventLogger.onEvent(
+                "REGISTERED",
+                Map.of("userId", savedUser.getId())
+        );
 
         String token = jwtService.generateToken(
                 savedUser.getEmail(),
@@ -73,23 +98,29 @@ public class AuthService {
     }
 
     public LoginResponse login(LoginRequest request) {
-        if (request == null || request.getEmail() == null || request.getPassword() == null) {
+        if (request == null
+                || request.getEmail() == null
+                || request.getPassword() == null) {
             throw invalidCredentials();
         }
 
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(this::invalidCredentials);
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        if (!passwordEncoder.matches(
+                request.getPassword(),
+                user.getPassword()
+        )) {
             throw invalidCredentials();
         }
 
-        System.out.println("LOGIN EVENT BEFORE OBSERVER userId=" + user.getId());
-        eventLogger.onEvent("LOGGED_IN", Map.of(
-                "userId", user.getId(),
-                "timestamp", LocalDateTime.now()
-        ));
-        System.out.println("LOGIN EVENT AFTER OBSERVER");
+        eventLogger.onEvent(
+                "LOGGED_IN",
+                Map.of(
+                        "userId", user.getId(),
+                        "timestamp", LocalDateTime.now()
+                )
+        );
 
         String token = jwtService.generateToken(
                 user.getEmail(),
@@ -106,6 +137,7 @@ public class AuthService {
                 || isBlank(request.getEmail())
                 || isBlank(request.getPassword())
                 || isBlank(request.getPhone())) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Name, email, password, and phone must not be blank"
@@ -118,6 +150,9 @@ public class AuthService {
     }
 
     private ResponseStatusException invalidCredentials() {
-        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+        return new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "Invalid credentials"
+        );
     }
 }
