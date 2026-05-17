@@ -41,6 +41,13 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
 
     List<TicketSale> findByCreatedAtBetweenOrderByCreatedAtDesc(LocalDateTime start, LocalDateTime end);
 
+    @Query(value = "SELECT * FROM ticket_sales WHERE status = CAST(:status AS varchar)::sale_status AND created_at BETWEEN :start AND :end ORDER BY created_at DESC", nativeQuery = true)
+    List<TicketSale> findByStatusNativeAndCreatedAtBetween(
+            @Param("status") String status,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end
+    );
+
     @SuppressWarnings("SqlNoDataSourceInspection")
     @Query(
             value = "SELECT " +

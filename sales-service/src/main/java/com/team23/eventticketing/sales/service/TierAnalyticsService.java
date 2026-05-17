@@ -43,7 +43,7 @@ public class TierAnalyticsService {
     }
 
     // g) Cache for 10 minutes — separated so audit log runs outside cache
-    @Cacheable(value = "tierRevenue", key = "#startDate + '-' + #endDate")
+    @Cacheable(value = "sales-service::S5-F10", key = "#startDate + '-' + #endDate")
     public List<TierRevenueDTO> getCachedTierRevenue(LocalDate startDate, LocalDate endDate) {
 
         // b) Expand to fully-closed datetime range

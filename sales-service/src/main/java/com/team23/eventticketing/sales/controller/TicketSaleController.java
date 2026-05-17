@@ -90,6 +90,10 @@ public class TicketSaleController {
             @RequestParam(required = false) SaleStatus status,
             @RequestParam LocalDate startDate,
             @RequestParam LocalDate endDate) {
+        if (startDate.isAfter(endDate)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
+        }
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.atTime(23, 59, 59);
         List<TicketSale> result = ticketSaleService.search(status, start, end);

@@ -305,10 +305,16 @@ public class TicketSaleService implements TicketSaleSubject {
     }
 
     public List<TicketSale> search(SaleStatus status, LocalDateTime start, LocalDateTime end) {
-        if (status != null && start != null && end != null) {
-            return ticketSaleRepository.findByStatusAndCreatedAtBetweenOrderByCreatedAtDesc(status, start, end);
+        if (start != null && end != null && start.isAfter(end)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
         }
-        return ticketSaleRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(start, end);
+        if (status != null && start != null && end != null) {
+            return ticketSaleRepository.findByStatusNativeAndCreatedAtBetween(status.name(), start, end);
+        }
+        if (start != null && end != null) {
+            return ticketSaleRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(start, end);
+        }
+        return ticketSaleRepository.findAll();
     }
 
     public RevenueReportDTO getRevenueReport(LocalDate startDate, LocalDate endDate) {
