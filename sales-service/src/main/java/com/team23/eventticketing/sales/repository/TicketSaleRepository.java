@@ -4,6 +4,8 @@ import com.team23.eventticketing.sales.model.TicketSale;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -110,4 +112,11 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate
     );
+
+    @Query(value = "SELECT COALESCE(SUM(amount), 0) FROM ticket_sales " +
+            "WHERE user_id = :userId AND status = 'COMPLETED' " +
+            "AND created_at BETWEEN :start AND :end", nativeQuery = true)
+    BigDecimal getUserSalesTotal(@Param("userId") Long userId,
+                                 @Param("start") LocalDateTime start,
+                                 @Param("end") LocalDateTime end);
 }

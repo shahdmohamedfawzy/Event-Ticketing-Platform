@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.team23.eventticketing.sales.service.SaleAuditTrailService;
+
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -140,5 +142,14 @@ public class TicketSaleController {
             return ResponseEntity.status(e.getStatusCode())
                     .body("{\"error\": \"" + e.getReason() + "\"}");
         }
+    }
+
+    @GetMapping("/user/{userId}/total")
+    public ResponseEntity<BigDecimal> getUserTotal(
+            @PathVariable Long userId,
+            @RequestParam String startDate,
+            @RequestParam String endDate) {
+        BigDecimal total = ticketSaleService.getUserSalesTotal(userId, startDate, endDate);
+        return ResponseEntity.ok(total);
     }
 }

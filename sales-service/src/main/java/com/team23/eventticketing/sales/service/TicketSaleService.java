@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -475,5 +476,12 @@ public class TicketSaleService implements TicketSaleSubject {
         RevenueReportDTO result = getRevenueReport(startDate, endDate);
         try { cacheUtils.put(key, "cached", 600); } catch (Exception ignored) {}
         return result;
+    }
+
+    public BigDecimal getUserSalesTotal(Long userId, String startDate, String endDate) {
+        LocalDateTime start = LocalDate.parse(startDate).atStartOfDay();
+        LocalDateTime end   = LocalDate.parse(endDate).atTime(23, 59, 59);
+        BigDecimal total = ticketSaleRepository.getUserSalesTotal(userId, start, end);
+        return total != null ? total : BigDecimal.ZERO;
     }
 }
