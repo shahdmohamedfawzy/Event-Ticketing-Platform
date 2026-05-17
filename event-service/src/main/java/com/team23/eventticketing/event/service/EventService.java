@@ -811,7 +811,7 @@ public class EventService {
 
         details.put("completedBookings", completedBookings + 1);
         // Using event.totalAmount() from your BookingCompletedEvent record
-        details.put("revenue", currentRevenue + event.totalAmount());
+        details.put("revenue", currentRevenue + event.totalAmount().doubleValue());
 
         targetEvent.setDetails(details);
         eventRepository.save(targetEvent);
