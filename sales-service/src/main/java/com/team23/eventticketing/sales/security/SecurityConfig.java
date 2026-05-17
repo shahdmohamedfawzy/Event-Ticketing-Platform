@@ -54,7 +54,6 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/**").permitAll()
                         .requestMatchers("/api/sales/health", "/health").permitAll()
                         .requestMatchers("/api/sales/user/*/total").permitAll()
-                        .requestMatchers("/api/sales/*/process").hasAnyRole("ADMIN", "ATTENDEE")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(
