@@ -125,12 +125,8 @@ public class BookingEventConsumer {
 
         stats.setCancelledBookings(stats.getCancelledBookings() + 1);
 
-        // Reverse totalSpent if amount is available
-        if (event.totalAmount() != null && event.totalAmount().compareTo(BigDecimal.ZERO) > 0) {
-            BigDecimal newSpent = stats.getTotalSpent().subtract(event.totalAmount());
-            // Floor at zero — totalSpent cannot be negative
-            stats.setTotalSpent(newSpent.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : newSpent);
-        }
+        // totalAmount not available in BookingCancelledEvent (spec §2.8)
+        // totalSpent reversal is handled via BookingCompletedEvent tracking only
 
         userStatsRepository.save(stats);
         processedEventRepository.save(new ProcessedEvent(eventId));
