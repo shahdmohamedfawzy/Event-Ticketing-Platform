@@ -67,6 +67,50 @@
         "expr": "{app=\"ticket-service\"} |= \"booking.placed\" or {app=\"ticket-service\"} |= \"booking.cancelled\"",
         "datasource": "Loki"
       }]
+    },
+    {
+      "id": 7,
+      "title": "Service Availability (up)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 24},
+      "targets": [{
+        "expr": "up{job=\"ticket-service\"}",
+        "legendFormat": "instance {{instance}}",
+        "datasource": "Prometheus"
+      }]
+    },
+    {
+      "id": 8,
+      "title": "Saga Consumer Throughput (booking.* on ticket.booking.saga-listener)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 24},
+      "targets": [{
+        "expr": "sum by (queue) (rate(spring_rabbitmq_listener_seconds_count{job=\"ticket-service\",queue=\"ticket.booking.saga-listener\"}[5m]))",
+        "legendFormat": "{{queue}}",
+        "datasource": "Prometheus"
+      }]
+    },
+    {
+      "id": 9,
+      "title": "Ticket Event Publish Rate (ticket.events exchange)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 24},
+      "targets": [{
+        "expr": "sum by (exchange) (rate(rabbitmq_published_total{exchange=\"ticket.events\"}[5m]))",
+        "legendFormat": "{{exchange}}",
+        "datasource": "Prometheus"
+      }]
+    },
+    {
+      "id": 10,
+      "title": "Feign Client Error Rate (booking-service / event-service)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 32},
+      "targets": [{
+        "expr": "sum by (client, status) (rate(feign_client_seconds_count{job=\"ticket-service\",status=~\"4..|5..\"}[5m]))",
+        "legendFormat": "{{client}} {{status}}",
+        "datasource": "Prometheus"
+      }]
     }
   ]
 }
