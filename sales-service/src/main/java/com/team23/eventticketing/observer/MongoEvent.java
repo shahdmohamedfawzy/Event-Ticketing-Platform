@@ -9,3 +9,4 @@ public interface MongoEvent {
     String getAction();
     Map<String, Object> getDetails();
 }
+

@@ -1,8 +1,9 @@
 package com.team23.eventticketing.sales.model;
 
 public enum SaleStatus {
-    PENDING,
-    COMPLETED,
-    FAILED,
+    PAYMENT_PENDING,
+    PAID,
+    PAYMENT_FAILED,
     REFUNDED
 }
+

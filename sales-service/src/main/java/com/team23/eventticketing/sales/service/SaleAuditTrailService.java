@@ -41,7 +41,7 @@ public class SaleAuditTrailService {
 
     public SaleAuditTrailDTO getAuditTrail(Long saleId) {
         // 1. Verify sale exists in PG
-        boolean exists = ticketSaleRepository.existsByIdNative(saleId);
+        boolean exists = ticketSaleRepository.existsById(saleId);
         if (!exists) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "Ticket sale not found: " + saleId);

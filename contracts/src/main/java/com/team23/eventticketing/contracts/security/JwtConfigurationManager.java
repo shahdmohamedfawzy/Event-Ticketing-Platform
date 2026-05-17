@@ -1,4 +1,4 @@
-package com.team23.eventticketing.sales.security;
+package com.team23.eventticketing.contracts.security;
 
 public class JwtConfigurationManager {
     private static volatile JwtConfigurationManager instance;
@@ -26,3 +26,4 @@ public class JwtConfigurationManager {
     public String getSecretKey() { return secretKey; }
     public long getExpirationMs() { return expirationMs; }
 }
+

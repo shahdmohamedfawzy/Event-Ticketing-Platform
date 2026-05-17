@@ -9,9 +9,10 @@ public class FullWindowRefundStrategy implements RefundStrategy {
     @Override
     public RefundResult calculateRefund(TicketSale sale, RefundRequest request, LocalDateTime eventDate) {
         return new RefundResult(
-                sale.getAmount(),
+                sale.getAmount().doubleValue(),
                 "full_refund",
                 "FullWindowRefundStrategy"
         );
     }
 }
+

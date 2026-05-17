@@ -5,3 +5,18 @@ metadata:
   namespace: eventticketing
 data:
   SPRING_APPLICATION_NAME: api-gateway
+  SPRING_CLOUD_GATEWAY_ROUTES_0_ID: user-service
+  SPRING_CLOUD_GATEWAY_ROUTES_0_URI: http://user-service.eventticketing.svc.cluster.local:8081
+  SPRING_CLOUD_GATEWAY_ROUTES_0_PREDICATES_0: Path=/api/users/**
+  SPRING_CLOUD_GATEWAY_ROUTES_1_ID: event-service
+  SPRING_CLOUD_GATEWAY_ROUTES_1_URI: http://event-service.eventticketing.svc.cluster.local:8082
+  SPRING_CLOUD_GATEWAY_ROUTES_1_PREDICATES_0: Path=/api/events/**
+  SPRING_CLOUD_GATEWAY_ROUTES_2_ID: booking-service
+  SPRING_CLOUD_GATEWAY_ROUTES_2_URI: http://booking-service.eventticketing.svc.cluster.local:8083
+  SPRING_CLOUD_GATEWAY_ROUTES_2_PREDICATES_0: Path=/api/bookings/**
+  SPRING_CLOUD_GATEWAY_ROUTES_3_ID: ticket-service
+  SPRING_CLOUD_GATEWAY_ROUTES_3_URI: http://ticket-service.eventticketing.svc.cluster.local:8084
+  SPRING_CLOUD_GATEWAY_ROUTES_3_PREDICATES_0: Path=/api/tickets/**
+  SPRING_CLOUD_GATEWAY_ROUTES_4_ID: sales-service
+  SPRING_CLOUD_GATEWAY_ROUTES_4_URI: http://sales-service.eventticketing.svc.cluster.local:8085
+  SPRING_CLOUD_GATEWAY_ROUTES_4_PREDICATES_0: Path=/api/sales/**

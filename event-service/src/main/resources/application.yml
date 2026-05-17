@@ -56,10 +56,14 @@ jwt:
   expiration: ${JWT_EXPIRATION_MS:86400000}
 
 feign:
-  booking-service:
-    url: ${FEIGN_BOOKING_SERVICE_URL:http://localhost:8083}
   user-service:
     url: ${FEIGN_USER_SERVICE_URL:http://localhost:8081}
+  booking-service:
+    url: ${FEIGN_BOOKING_SERVICE_URL:http://localhost:8083}
+  event-service:
+    url: ${FEIGN_EVENT_SERVICE_URL:http://localhost:8082}
+  sales-service:
+    url: ${FEIGN_SALES_SERVICE_URL:http://localhost:8085}
   ticket-service:
     url: ${FEIGN_TICKET_SERVICE_URL:http://localhost:8084}
 

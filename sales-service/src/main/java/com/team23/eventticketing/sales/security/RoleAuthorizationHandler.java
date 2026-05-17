@@ -24,3 +24,4 @@ public class RoleAuthorizationHandler extends AuthHandler {
         } catch (IOException ignored) {}
     }
 }
+

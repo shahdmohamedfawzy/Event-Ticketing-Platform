@@ -22,8 +22,7 @@ public class Promotion {
     @Column(nullable = false, unique = true)
     private String code;
 
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(name = "discount_type", nullable = false)
+    @Enumerated(EnumType.STRING)
     private DiscountType discountType;
 
     @Column(name = "discount_value",nullable = false)
@@ -136,3 +135,4 @@ public class Promotion {
         this.salePromotions = salePromotions;
     }
 }
+
