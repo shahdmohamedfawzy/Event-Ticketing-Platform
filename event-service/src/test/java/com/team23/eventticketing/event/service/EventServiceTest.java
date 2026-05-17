@@ -447,4 +447,102 @@ class EventServiceTest {
         verify(bookingServiceClient, never()).getEventRevenue(anyLong(), anyString(), anyString());
         verify(ticketServiceClient, never()).getEventTicketSummary(anyLong());
     }
+
+    // =========================================================================
+    // [S2] GET /api/events/{id}/sessions/avg-capacity Tests
+    // =========================================================================
+
+    @Test
+    void getAvgCapacity_ShouldReturnAverage_WhenSessionsExist() {
+        Long eventId = 5L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(eventSessionRepository.findAvgCapacityByEventId(eventId)).thenReturn(500.0);
+
+        com.team23.eventticketing.contracts.dto.AvgCapacityDTO result =
+                eventService.getAvgCapacity(eventId);
+
+        assertEquals(500.0, result.getAvgCapacity());
+    }
+
+    @Test
+    void getAvgCapacity_ShouldReturnZero_WhenNoSessions() {
+        Long eventId = 6L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+        when(eventSessionRepository.findAvgCapacityByEventId(eventId)).thenReturn(0.0);
+
+        com.team23.eventticketing.contracts.dto.AvgCapacityDTO result =
+                eventService.getAvgCapacity(eventId);
+
+        assertEquals(0.0, result.getAvgCapacity());
+    }
+
+    @Test
+    void getAvgCapacity_ShouldThrow404_WhenEventNotFound() {
+        Long invalidEventId = 999L;
+        when(eventRepository.findById(invalidEventId)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
+            eventService.getAvgCapacity(invalidEventId);
+        });
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        verify(eventSessionRepository, never()).findAvgCapacityByEventId(anyLong());
+    }
+
+    // =========================================================================
+    // [S2] GET /api/events/{id}/venue-coords Tests
+    // =========================================================================
+
+    @Test
+    void getVenueCoords_ShouldReturnLatLon_FromDetailsJsonb() {
+        Long eventId = 1L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+        java.util.Map<String, Object> details = new java.util.HashMap<>();
+        details.put("venueLat", 30.04);
+        details.put("venueLon", 31.23);
+        mockEvent.setDetails(details);
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+
+        com.team23.eventticketing.contracts.dto.VenueCoordsDTO result =
+                eventService.getVenueCoords(eventId);
+
+        assertEquals(30.04, result.getVenueLat());
+        assertEquals(31.23, result.getVenueLon());
+    }
+
+    @Test
+    void getVenueCoords_ShouldReturnNulls_WhenDetailsMissingCoords() {
+        Long eventId = 2L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+        mockEvent.setDetails(new java.util.HashMap<>());
+
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+
+        com.team23.eventticketing.contracts.dto.VenueCoordsDTO result =
+                eventService.getVenueCoords(eventId);
+
+        assertEquals(null, result.getVenueLat());
+        assertEquals(null, result.getVenueLon());
+    }
+
+    @Test
+    void getVenueCoords_ShouldThrow404_WhenEventNotFound() {
+        Long invalidEventId = 999L;
+        when(eventRepository.findById(invalidEventId)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class, () -> {
+            eventService.getVenueCoords(invalidEventId);
+        });
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+    }
 }
