@@ -7,7 +7,6 @@ import com.team23.eventticketing.booking.security.JwtService;
 import com.team23.eventticketing.booking.service.BookingService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
-import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -229,22 +228,12 @@ public class BookingController {
 
     @GetMapping("/user/{userId}/summary")
     public BookingSummaryDTO getUserBookingSummary(@PathVariable Long userId) {
-        MDC.put("userId", String.valueOf(userId));
-        try {
-            return bookingService.getUserBookingSummaryInternal(userId);
-        } finally {
-            MDC.remove("userId");
-        }
+        return bookingService.getUserBookingSummaryInternal(userId);
     }
 
     @GetMapping("/user/{userId}/active-count")
     public int getActiveBookingCount(@PathVariable Long userId) {
-        MDC.put("userId", String.valueOf(userId));
-        try {
-            return bookingService.getActiveBookingCountForUserInternal(userId);
-        } finally {
-            MDC.remove("userId");
-        }
+        return bookingService.getActiveBookingCountForUserInternal(userId);
     }
 
     @GetMapping("/user/{userId}/count")
@@ -252,12 +241,7 @@ public class BookingController {
             @PathVariable Long userId,
             @RequestParam(required = false) String status
     ) {
-        MDC.put("userId", String.valueOf(userId));
-        try {
-            return bookingService.getTotalBookingCountForUserInternal(userId, status);
-        } finally {
-            MDC.remove("userId");
-        }
+        return bookingService.getTotalBookingCountForUserInternal(userId, status);
     }
 
     @GetMapping("/user/{userId}/total")
@@ -266,12 +250,7 @@ public class BookingController {
             @RequestParam String startDate,
             @RequestParam String endDate
     ) {
-        MDC.put("userId", String.valueOf(userId));
-        try {
-            return bookingService.getUserBookingTotalInternal(userId, startDate, endDate);
-        } finally {
-            MDC.remove("userId");
-        }
+        return bookingService.getUserBookingTotalInternal(userId, startDate, endDate);
     }
 
     @GetMapping("/event/{eventId}/revenue")
@@ -280,21 +259,11 @@ public class BookingController {
             @RequestParam String startDate,
             @RequestParam String endDate
     ) {
-        MDC.put("eventId", String.valueOf(eventId));
-        try {
-            return bookingService.getEventBookingRevenueInternal(eventId, startDate, endDate);
-        } finally {
-            MDC.remove("eventId");
-        }
+        return bookingService.getEventBookingRevenueInternal(eventId, startDate, endDate);
     }
 
     @GetMapping("/event/{eventId}/active-count")
     public int getEventActiveBookingCount(@PathVariable Long eventId) {
-        MDC.put("eventId", String.valueOf(eventId));
-        try {
-            return bookingService.getActiveBookingCountForEventInternal(eventId);
-        } finally {
-            MDC.remove("eventId");
-        }
+        return bookingService.getActiveBookingCountForEventInternal(eventId);
     }
 }

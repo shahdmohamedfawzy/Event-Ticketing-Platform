@@ -689,91 +689,103 @@ public class BookingService {
     }
 
     public BookingSummaryDTO getUserBookingSummaryInternal(Long userId) {
+        MDC.put("userId", String.valueOf(userId));
+        try {
+            Long totalBookings =
+                    bookingRepository.countByUserIdInternal(userId);
 
-        Long totalBookings =
-                bookingRepository.countByUserIdInternal(userId);
+            Long completedBookings =
+                    bookingRepository.countByUserIdAndStatus(
+                            userId,
+                            BookingStatus.COMPLETED
+                    );
 
-        Long completedBookings =
-                bookingRepository.countByUserIdAndStatus(
-                        userId,
-                        BookingStatus.COMPLETED
-                );
+            Long cancelledBookings =
+                    bookingRepository.countByUserIdAndStatus(
+                            userId,
+                            BookingStatus.CANCELLED
+                    );
 
-        Long cancelledBookings =
-                bookingRepository.countByUserIdAndStatus(
-                        userId,
-                        BookingStatus.CANCELLED
-                );
+            Double totalSpentValue =
+                    bookingRepository.sumCompletedAmountByUserIdInternal(userId);
 
-        Double totalSpentValue =
-                bookingRepository.sumCompletedAmountByUserIdInternal(userId);
+            Double averageValue =
+                    bookingRepository.avgCompletedAmountByUserIdInternal(userId);
 
-        Double averageValue =
-                bookingRepository.avgCompletedAmountByUserIdInternal(userId);
+            BigDecimal totalSpent =
+                    BigDecimal.valueOf(totalSpentValue == null ? 0.0 : totalSpentValue);
 
-        BigDecimal totalSpent =
-                BigDecimal.valueOf(totalSpentValue == null ? 0.0 : totalSpentValue);
+            BigDecimal averageBookingAmount =
+                    BigDecimal.valueOf(averageValue == null ? 0.0 : averageValue);
 
-        BigDecimal averageBookingAmount =
-                BigDecimal.valueOf(averageValue == null ? 0.0 : averageValue);
+            BookingSummaryDTO dto = new BookingSummaryDTO();
 
-        BookingSummaryDTO dto = new BookingSummaryDTO();
+            dto.setTotalBookings(
+                    totalBookings == null ? 0L : totalBookings
+            );
 
-        dto.setTotalBookings(
-                totalBookings == null ? 0L : totalBookings
-        );
+            dto.setCompletedBookings(
+                    completedBookings == null ? 0L : completedBookings
+            );
 
-        dto.setCompletedBookings(
-                completedBookings == null ? 0L : completedBookings
-        );
+            dto.setCancelledBookings(
+                    cancelledBookings == null ? 0L : cancelledBookings
+            );
 
-        dto.setCancelledBookings(
-                cancelledBookings == null ? 0L : cancelledBookings
-        );
+            dto.setTotalSpent(totalSpent);
 
-        dto.setTotalSpent(totalSpent);
+            dto.setAverageBookingAmount(averageBookingAmount);
 
-        dto.setAverageBookingAmount(averageBookingAmount);
-
-        return dto;
+            return dto;
+        } finally {
+            MDC.remove("userId");
+        }
     }
 
     public int getActiveBookingCountForUserInternal(Long userId) {
+        MDC.put("userId", String.valueOf(userId));
+        try {
+            Integer count =
+                    bookingRepository.countActiveBookingsByUserIdInternal(userId);
 
-        Integer count =
-                bookingRepository.countActiveBookingsByUserIdInternal(userId);
-
-        return count == null ? 0 : count;
+            return count == null ? 0 : count;
+        } finally {
+            MDC.remove("userId");
+        }
     }
 
     public long getTotalBookingCountForUserInternal(
             Long userId,
             String status
     ) {
+        MDC.put("userId", String.valueOf(userId));
+        try {
+            if (status == null || status.trim().isEmpty()) {
 
-        if (status == null || status.trim().isEmpty()) {
+                Long count =
+                        bookingRepository.countByUserIdInternal(userId);
+
+                return count == null ? 0L : count;
+            }
+
+            BookingStatus bookingStatus;
+
+            try {
+                bookingStatus = BookingStatus.valueOf(status.trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                return 0L;
+            }
 
             Long count =
-                    bookingRepository.countByUserIdInternal(userId);
+                    bookingRepository.countByUserIdAndStatus(
+                            userId,
+                            bookingStatus
+                    );
 
             return count == null ? 0L : count;
+        } finally {
+            MDC.remove("userId");
         }
-
-        BookingStatus bookingStatus;
-
-        try {
-            bookingStatus = BookingStatus.valueOf(status.trim().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            return 0L;
-        }
-
-        Long count =
-                bookingRepository.countByUserIdAndStatus(
-                        userId,
-                        bookingStatus
-                );
-
-        return count == null ? 0L : count;
     }
 
     public BigDecimal getUserBookingTotalInternal(
@@ -781,25 +793,29 @@ public class BookingService {
             String startDate,
             String endDate
     ) {
+        MDC.put("userId", String.valueOf(userId));
+        try {
+            LocalDate start = LocalDate.parse(startDate);
+            LocalDate end = LocalDate.parse(endDate);
 
-        LocalDate start = LocalDate.parse(startDate);
-        LocalDate end = LocalDate.parse(endDate);
+            LocalDateTime startDateTime = start.atStartOfDay();
 
-        LocalDateTime startDateTime = start.atStartOfDay();
+            LocalDateTime endDateTime =
+                    end.atTime(23, 59, 59);
 
-        LocalDateTime endDateTime =
-                end.atTime(23, 59, 59);
+            Double total =
+                    bookingRepository.sumCompletedAmountByUserIdAndDateRangeInternal(
+                            userId,
+                            startDateTime,
+                            endDateTime
+                    );
 
-        Double total =
-                bookingRepository.sumCompletedAmountByUserIdAndDateRangeInternal(
-                        userId,
-                        startDateTime,
-                        endDateTime
-                );
-
-        return BigDecimal.valueOf(
-                total == null ? 0.0 : total
-        );
+            return BigDecimal.valueOf(
+                    total == null ? 0.0 : total
+            );
+        } finally {
+            MDC.remove("userId");
+        }
     }
 
     public EventBookingRevenueDTO getEventBookingRevenueInternal(
@@ -807,37 +823,47 @@ public class BookingService {
             String startDate,
             String endDate
     ) {
-        LocalDate start = LocalDate.parse(startDate);
-        LocalDate end = LocalDate.parse(endDate);
+        MDC.put("eventId", String.valueOf(eventId));
+        try {
+            LocalDate start = LocalDate.parse(startDate);
+            LocalDate end = LocalDate.parse(endDate);
 
-        if (start.isAfter(end)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
+            if (start.isAfter(end)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
+            }
+
+            Object[] row = bookingRepository.getEventBookingRevenue(
+                    eventId,
+                    start.atStartOfDay(),
+                    end.atTime(23, 59, 59)
+            );
+
+            if (row != null && row.length == 1 && row[0] instanceof Object[] nested) {
+                row = nested;
+            }
+
+            Long totalBookings = row == null || row[0] == null ? 0L : ((Number) row[0]).longValue();
+            BigDecimal totalRevenue = toBigDecimal(row == null ? null : row[1]);
+            BigDecimal averageBookingAmount = toBigDecimal(row == null ? null : row[2]);
+
+            EventBookingRevenueDTO dto = new EventBookingRevenueDTO();
+            dto.setTotalBookings(totalBookings);
+            dto.setTotalRevenue(totalRevenue);
+            dto.setAverageBookingAmount(averageBookingAmount);
+            return dto;
+        } finally {
+            MDC.remove("eventId");
         }
-
-        Object[] row = bookingRepository.getEventBookingRevenue(
-                eventId,
-                start.atStartOfDay(),
-                end.atTime(23, 59, 59)
-        );
-
-        if (row != null && row.length == 1 && row[0] instanceof Object[] nested) {
-            row = nested;
-        }
-
-        Long totalBookings = row == null || row[0] == null ? 0L : ((Number) row[0]).longValue();
-        BigDecimal totalRevenue = toBigDecimal(row == null ? null : row[1]);
-        BigDecimal averageBookingAmount = toBigDecimal(row == null ? null : row[2]);
-
-        EventBookingRevenueDTO dto = new EventBookingRevenueDTO();
-        dto.setTotalBookings(totalBookings);
-        dto.setTotalRevenue(totalRevenue);
-        dto.setAverageBookingAmount(averageBookingAmount);
-        return dto;
     }
 
     public int getActiveBookingCountForEventInternal(Long eventId) {
-        Long count = bookingRepository.countActiveBookingsByEventId(eventId);
-        return count == null ? 0 : count.intValue();
+        MDC.put("eventId", String.valueOf(eventId));
+        try {
+            Long count = bookingRepository.countActiveBookingsByEventId(eventId);
+            return count == null ? 0 : count.intValue();
+        } finally {
+            MDC.remove("eventId");
+        }
     }
 
     private BookingDTO toBookingDTO(Booking booking) {
