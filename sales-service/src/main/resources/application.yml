@@ -1,4 +1,6 @@
 spring:
+  security:
+    strategy: inheritablethreadlocal
   application:
     name: sales-service
 

@@ -1,4 +1,6 @@
 spring:
+  security:
+    strategy: inheritablethreadlocal
   # M3 lazy Feign resolution - prevents startup failure for unused clients
   cloud:
     openfeign:
