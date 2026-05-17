@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO;
 import com.team23.eventticketing.ticket.dto.BatchTicketRequest;
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
@@ -122,6 +123,11 @@ public class TicketController {
         return ResponseEntity.ok(ticket);
     }
 
+    @GetMapping("/booking/{bookingId}/used-count")
+    public ResponseEntity<Map<String, Integer>> getUsedTicketCount(@PathVariable Long bookingId) {
+        return ResponseEntity.ok(Map.of("usedCount", ticketService.getUsedTicketCount(bookingId)));
+    }
+
     @GetMapping("/nearby")
     public ResponseEntity<List<NearbyTicketDTO>> findNearbyTickets(
             @RequestParam Double lat,
@@ -151,9 +157,15 @@ public class TicketController {
     }
 
     // S4-F8: Event Attendance Summary
-    @GetMapping("/event/{eventId}/summary")
+    @GetMapping("/event/{eventId}/attendance-summary")
     public ResponseEntity<EventAttendanceSummaryDTO> getEventAttendanceSummary(@PathVariable Long eventId) {
         EventAttendanceSummaryDTO summary = ticketService.getEventAttendanceSummary(eventId);
+        return ResponseEntity.ok(summary);
+    }
+
+    @GetMapping("/event/{eventId}/summary")
+    public ResponseEntity<EventTicketSummaryDTO> getEventTicketSummary(@PathVariable Long eventId) {
+        EventTicketSummaryDTO summary = ticketService.getEventTicketSummary(eventId);
         return ResponseEntity.ok(summary);
     }
 
