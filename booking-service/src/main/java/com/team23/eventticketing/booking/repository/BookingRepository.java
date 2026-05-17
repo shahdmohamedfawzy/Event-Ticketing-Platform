@@ -52,14 +52,19 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = """
     SELECT
         COUNT(*) as total_bookings,
-        COALESCE(SUM(CASE WHEN status::text = 'COMPLETED' THEN total_amount ELSE 0 END), 0) as total_revenue,
-        COALESCE(SUM(CASE WHEN status::text = 'COMPLETED' THEN 1 ELSE 0 END), 0) as completed_count,
-        COALESCE(SUM(CASE WHEN status::text = 'CONFIRMED' THEN 1 ELSE 0 END), 0) as confirmed_count,
-        COALESCE(SUM(CASE WHEN status::text = 'CHECKED_IN' THEN 1 ELSE 0 END), 0) as checked_in_count,
-        COALESCE(SUM(CASE WHEN status::text = 'CANCELLED' THEN 1 ELSE 0 END), 0) as cancelled_count,
-        COALESCE(SUM(CASE WHEN status::text = 'PENDING' THEN 1 ELSE 0 END), 0) as pending_count
-    FROM bookings
-    WHERE booking_date BETWEEN :start AND :end
+        COALESCE(SUM(CASE WHEN b.status::text = 'COMPLETED' THEN COALESCE(rev.amount, 0) ELSE 0 END), 0) as total_revenue,
+        COALESCE(SUM(CASE WHEN b.status::text = 'COMPLETED' THEN 1 ELSE 0 END), 0) as completed_count,
+        COALESCE(SUM(CASE WHEN b.status::text = 'CONFIRMED' THEN 1 ELSE 0 END), 0) as confirmed_count,
+        COALESCE(SUM(CASE WHEN b.status::text = 'CHECKED_IN' THEN 1 ELSE 0 END), 0) as checked_in_count,
+        COALESCE(SUM(CASE WHEN b.status::text = 'CANCELLED' THEN 1 ELSE 0 END), 0) as cancelled_count,
+        COALESCE(SUM(CASE WHEN b.status::text = 'PENDING' THEN 1 ELSE 0 END), 0) as pending_count
+    FROM bookings b
+    LEFT JOIN (
+        SELECT booking_id, SUM(amount) as amount
+        FROM ticket_sales
+        GROUP BY booking_id
+    ) rev ON rev.booking_id = b.id
+    WHERE b.created_at BETWEEN :start AND :end
     """, nativeQuery = true)
     List<Object[]> getDashboardData(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
