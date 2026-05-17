@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards-data
+  namespace: monitoring
+binaryData: {}
+data:
+  sales-service-dashboard.json: |
+    {
+      "title": "Sales Service",
+      "uid": "sales-service",
+      "tags": ["sales-service"],
+      "timezone": "browser",
+      "schemaVersion": 36,
+      "panels": [
+        {
+          "id": 1,
+          "title": "HTTP Request Rate",
+          "type": "timeseries",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "rate(http_server_requests_seconds_count{job=\"sales-service\"}[5m])", "legendFormat": "{{method}} {{uri}}"}]
+        },
+        {
+          "id": 2,
+          "title": "HTTP Latency P95",
+          "type": "timeseries",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"sales-service\"}[5m]))", "legendFormat": "p95"}]
+        },
+        {
+          "id": 3,
+          "title": "HikariCP DB Pool",
+          "type": "timeseries",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "targets": [{"expr": "hikaricp_connections_active{job=\"sales-service\"}", "legendFormat": "active connections"}]
+        },
+        {
+          "id": 4,
+          "title": "Error Logs",
+          "type": "logs",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "datasource": {"type": "loki", "uid": "loki"},
+          "targets": [{"expr": "{app=\"sales-service\"} |= \"ERROR\""}]
+        },
+        {
+          "id": 5,
+          "title": "Payment Event Audit",
+          "type": "logs",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+          "datasource": {"type": "loki", "uid": "loki"},
+          "targets": [{"expr": "{app=\"sales-service\"} |= \"payment.\""}]
+        },
+        {
+          "id": 6,
+          "title": "Feign Call Outcomes",
+          "type": "logs",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+          "datasource": {"type": "loki", "uid": "loki"},
+          "targets": [{"expr": "{app=\"sales-service\"} |= \"FeignException\""}]
+        }
+      ]
+    }
+  user-service-dashboard.json: |
+    {"title":"User Service","uid":"user-service","tags":["user-service"],"timezone":"browser","schemaVersion":36,"panels":[]}
+  event-service-dashboard.json: |
+    {"title":"Event Service","uid":"event-service","tags":["event-service"],"timezone":"browser","schemaVersion":36,"panels":[]}
+  booking-service-dashboard.json: |
+    {"title":"Booking Service","uid":"booking-service","tags":["booking-service"],"timezone":"browser","schemaVersion":36,"panels":[]}
+  ticket-service-dashboard.json: |
+    {"title":"Ticket Service","uid":"ticket-service","tags":["ticket-service"],"timezone":"browser","schemaVersion":36,"panels":[]}

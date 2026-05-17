@@ -3,8 +3,10 @@ kind: StatefulSet
 metadata:
   name: cassandra
   namespace: eventticketing
+  labels:
+    app: cassandra
 spec:
-  serviceName: cassandra
+  serviceName: cassandra-headless
   replicas: 1
   selector:
     matchLabels:
@@ -16,9 +18,10 @@ spec:
     spec:
       containers:
         - name: cassandra
-          image: cassandra:latest
+          image: cassandra:4.1
           ports:
             - containerPort: 9042
+              name: cql
           env:
             - name: CASSANDRA_CLUSTER_NAME
               value: eventticketingcluster
@@ -28,6 +31,31 @@ spec:
               value: 512M
             - name: HEAP_NEWSIZE
               value: 128M
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
+          readinessProbe:
+            exec:
+              command:
+                - /bin/bash
+                - -c
+                - "nodetool status | grep -E '^UN'"
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 10
+          livenessProbe:
+            exec:
+              command:
+                - /bin/bash
+                - -c
+                - "nodetool status"
+            initialDelaySeconds: 90
+            periodSeconds: 30
+            timeoutSeconds: 10
           volumeMounts:
             - name: data
               mountPath: /var/lib/cassandra
