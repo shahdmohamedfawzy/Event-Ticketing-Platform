@@ -1,8 +1,8 @@
 package com.team23.eventticketing.sales.service;
 
 import com.team23.eventticketing.sales.dto.TierRevenueDTO;
-import com.team23.eventticketing.sales.model.AuditEvent;
-import com.team23.eventticketing.sales.repository.AuditEventRepository;
+import com.team23.eventticketing.sales.observer.PaymentAuditEvent;
+import com.team23.eventticketing.sales.repository.PaymentAuditEventRepository;
 import com.team23.eventticketing.sales.repository.TicketSaleRepository;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
@@ -17,10 +17,10 @@ import java.util.List;
 public class TierAnalyticsService {
 
     private final TicketSaleRepository ticketSaleRepository;
-    private final AuditEventRepository auditEventRepository;
+    private final PaymentAuditEventRepository auditEventRepository;
 
     public TierAnalyticsService(TicketSaleRepository ticketSaleRepository,
-                                AuditEventRepository auditEventRepository) {
+                                PaymentAuditEventRepository auditEventRepository) {
         this.ticketSaleRepository = ticketSaleRepository;
         this.auditEventRepository = auditEventRepository;
     }
@@ -34,9 +34,11 @@ public class TierAnalyticsService {
         }
 
         // f) Log ANALYTICS_VIEWED to MongoDB — always runs, even on cache hit
-        auditEventRepository.save(new AuditEvent(
-                "ANALYTICS_VIEWED",
-                "Tier analytics viewed for range: " + startDate + " to " + endDate));
+        java.util.Map<String, Object> auditPayload = new java.util.HashMap<>();
+        auditPayload.put("action", "ANALYTICS_VIEWED");
+        auditPayload.put("startDate", startDate.toString());
+        auditPayload.put("endDate", endDate.toString());
+        auditEventRepository.save(new PaymentAuditEvent(auditPayload));
 
         // fetch cached result
         return getCachedTierRevenue(startDate, endDate);
