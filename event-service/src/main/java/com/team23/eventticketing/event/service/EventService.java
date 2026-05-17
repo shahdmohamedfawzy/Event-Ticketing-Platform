@@ -629,21 +629,23 @@ public class EventService {
         eventSearchRepository.save(searchDoc);
 
         // Log to MongoDB via Observer
+        Map<String, Object> indexedFields = new HashMap<>();
+        indexedFields.put("name", event.getName());
+        indexedFields.put("category", event.getCategory() != null ? event.getCategory().toString() : null);
+        indexedFields.put("venue", event.getVenue());
+        indexedFields.put("description", description);
+        indexedFields.put("eventDate", event.getEventDate());
+        indexedFields.put("rating", event.getRating());
+        indexedFields.put("status", event.getStatus() != null ? event.getStatus().toString() : null);
+
+        // Build the final details map
         Map<String, Object> details = new HashMap<>();
         details.put("eventId", eventId);
-        details.put("indexedFields", Map.of(
-                "name", event.getName(),
-                "category", event.getCategory() != null ? event.getCategory().toString() : null,
-                "venue", event.getVenue(),
-                "description", description,
-                "eventDate", event.getEventDate(),
-                "rating", event.getRating(),
-                "status", event.getStatus() != null ? event.getStatus().toString() : null
-        ));
+        details.put("indexedFields", indexedFields);
         details.put("source", source);
 
         // Notify observers for MongoDB logging
-        notifyObservers("EVENT_INDEXED", details);
+        notifyObservers("INDEXED", details);
     }
 
     // ── Remove event from Elasticsearch index ─────────────────────────────────
