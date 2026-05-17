@@ -230,7 +230,7 @@ public class TicketSaleService implements TicketSaleSubject {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
         } catch (FeignException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "booking-service unavailable");
+                    "booking-service unavailable: " + e.status() + " " + e.contentUTF8());
         }
 
         if (booking.getStatus() == null ||

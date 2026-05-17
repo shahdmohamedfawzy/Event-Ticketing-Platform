@@ -1,7 +1,6 @@
 package com.team23.eventticketing.sales.security;
 
 import com.team23.eventticketing.contracts.security.JwtConfigurationManager;
-
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;

@@ -1,4 +1,5 @@
 package com.team23.eventticketing.sales.messaging.consumers;
+
 import com.team23.eventticketing.contracts.dto.UserDTO;
 import com.team23.eventticketing.contracts.events.BookingCancelledEvent;
 import com.team23.eventticketing.contracts.events.BookingCompletedEvent;
