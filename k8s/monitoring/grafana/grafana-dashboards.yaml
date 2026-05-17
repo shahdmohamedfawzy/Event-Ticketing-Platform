@@ -245,6 +245,46 @@ data:
           "datasource": {"type": "loki", "uid": "loki"},
           "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
           "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"ticket-service\"} | json | message=~\"(Calling|returned successfully|Feign call to).*\"", "legendFormat": ""}]
+        },
+        {
+          "id": 7,
+          "title": "Ticket Issued Events",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"ticket-service\"} | json | message=~\"ticket.issued.*\"", "legendFormat": ""}]
+        },
+        {
+          "id": 8,
+          "title": "Saga State Transitions",
+          "type": "logs",
+          "datasource": {"type": "loki", "uid": "loki"},
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24},
+          "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"ticket-service\"} | json | message=~\"(booking.placed|booking.cancelled).*\"", "legendFormat": ""}]
+        },
+        {
+          "id": 9,
+          "title": "Service Availability",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 8, "x": 0, "y": 32},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "up{job=\"ticket-service\"}", "legendFormat": "instance {{instance}}"}]
+        },
+        {
+          "id": 10,
+          "title": "Saga Consumer Throughput",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 8, "x": 8, "y": 32},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum by (queue) (rate(spring_rabbitmq_listener_seconds_count{job=\"ticket-service\", queue=\"ticket.booking.saga-listener\"}[5m]))", "legendFormat": "{{queue}}"}]
+        },
+        {
+          "id": 11,
+          "title": "Ticket Event Publish Rate",
+          "type": "timeseries",
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "gridPos": {"h": 8, "w": 8, "x": 16, "y": 32},
+          "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum by (exchange) (rate(rabbitmq_published_total{exchange=\"ticket.events\"}[5m]))", "legendFormat": "{{exchange}}"}]
         }
       ]
     }

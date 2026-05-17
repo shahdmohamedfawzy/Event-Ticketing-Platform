@@ -1,7 +1,7 @@
 {
-  "title": "Ticket Service",
+  "title": "Ticket Service Dashboard",
   "uid": "ticket-service",
-  "tags": ["ticket-service"],
+  "tags": ["ticket-service", "eventticketing"],
   "timezone": "browser",
   "schemaVersion": 36,
   "panels": [
@@ -9,108 +9,89 @@
       "id": 1,
       "title": "HTTP Request Rate",
       "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
-      "targets": [{
-        "expr": "rate(http_server_requests_seconds_count{job=\"ticket-service\"}[5m])",
-        "legendFormat": "{{method}} {{uri}}",
-        "datasource": "Prometheus"
-      }]
+      "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "rate(http_server_requests_seconds_count{job=\"ticket-service\"}[5m])", "legendFormat": "{{method}} {{uri}}"}]
     },
     {
       "id": 2,
-      "title": "HTTP Latency P95",
+      "title": "HTTP P99 Latency",
       "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
-      "targets": [{
-        "expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"ticket-service\"}[5m]))",
-        "legendFormat": "p95",
-        "datasource": "Prometheus"
-      }]
+      "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"ticket-service\"}[5m]))", "legendFormat": "p99"}]
     },
     {
       "id": 3,
-      "title": "HikariCP DB Pool",
-      "type": "timeseries",
+      "title": "JVM Heap Used",
+      "type": "gauge",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
-      "targets": [{
-        "expr": "hikaricp_connections_active{job=\"ticket-service\"}",
-        "legendFormat": "active connections",
-        "datasource": "Prometheus"
-      }]
+      "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "jvm_memory_used_bytes{job=\"ticket-service\", area=\"heap\"}", "legendFormat": "heap used"}]
     },
     {
       "id": 4,
-      "title": "Error Logs",
-      "type": "logs",
+      "title": "Error Rate (Logs)",
+      "type": "timeseries",
+      "datasource": {"type": "loki", "uid": "loki"},
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
-      "targets": [{
-        "expr": "{app=\"ticket-service\"} |= \"ERROR\"",
-        "datasource": "Loki"
-      }]
+      "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "count_over_time({app=\"eventticketing\", service=\"ticket-service\", level=\"ERROR\"}[1m])", "legendFormat": "errors/min"}]
     },
     {
       "id": 5,
-      "title": "Ticket Issued Events",
+      "title": "Correlation ID Trace",
       "type": "logs",
+      "datasource": {"type": "loki", "uid": "loki"},
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
-      "targets": [{
-        "expr": "{app=\"ticket-service\"} |= \"ticket.issued\"",
-        "datasource": "Loki"
-      }]
+      "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"ticket-service\"} | json | correlationId=~\".+\"", "legendFormat": ""}]
     },
     {
       "id": 6,
-      "title": "Saga State Transitions",
+      "title": "Feign Call Outcomes",
       "type": "logs",
+      "datasource": {"type": "loki", "uid": "loki"},
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
-      "targets": [{
-        "expr": "{app=\"ticket-service\"} |= \"booking.placed\" or {app=\"ticket-service\"} |= \"booking.cancelled\"",
-        "datasource": "Loki"
-      }]
+      "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"ticket-service\"} | json | message=~\"(Calling|returned successfully|Feign call to).*\"", "legendFormat": ""}]
     },
     {
       "id": 7,
-      "title": "Service Availability (up)",
-      "type": "timeseries",
-      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 24},
-      "targets": [{
-        "expr": "up{job=\"ticket-service\"}",
-        "legendFormat": "instance {{instance}}",
-        "datasource": "Prometheus"
-      }]
+      "title": "Ticket Issued Events",
+      "type": "logs",
+      "datasource": {"type": "loki", "uid": "loki"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
+      "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"ticket-service\"} | json | message=~\"ticket.issued.*\"", "legendFormat": ""}]
     },
     {
       "id": 8,
-      "title": "Saga Consumer Throughput (booking.* on ticket.booking.saga-listener)",
-      "type": "timeseries",
-      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 24},
-      "targets": [{
-        "expr": "sum by (queue) (rate(spring_rabbitmq_listener_seconds_count{job=\"ticket-service\",queue=\"ticket.booking.saga-listener\"}[5m]))",
-        "legendFormat": "{{queue}}",
-        "datasource": "Prometheus"
-      }]
+      "title": "Saga State Transitions",
+      "type": "logs",
+      "datasource": {"type": "loki", "uid": "loki"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24},
+      "targets": [{"datasource": {"type": "loki", "uid": "loki"}, "expr": "{app=\"eventticketing\", service=\"ticket-service\"} | json | message=~\"(booking.placed|booking.cancelled).*\"", "legendFormat": ""}]
     },
     {
       "id": 9,
-      "title": "Ticket Event Publish Rate (ticket.events exchange)",
+      "title": "Service Availability",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 24},
-      "targets": [{
-        "expr": "sum by (exchange) (rate(rabbitmq_published_total{exchange=\"ticket.events\"}[5m]))",
-        "legendFormat": "{{exchange}}",
-        "datasource": "Prometheus"
-      }]
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 32},
+      "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "up{job=\"ticket-service\"}", "legendFormat": "instance {{instance}}"}]
     },
     {
       "id": 10,
-      "title": "Feign Client Error Rate (booking-service / event-service)",
+      "title": "Saga Consumer Throughput",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 32},
-      "targets": [{
-        "expr": "sum by (client, status) (rate(feign_client_seconds_count{job=\"ticket-service\",status=~\"4..|5..\"}[5m]))",
-        "legendFormat": "{{client}} {{status}}",
-        "datasource": "Prometheus"
-      }]
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 32},
+      "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum by (queue) (rate(spring_rabbitmq_listener_seconds_count{job=\"ticket-service\", queue=\"ticket.booking.saga-listener\"}[5m]))", "legendFormat": "{{queue}}"}]
+    },
+    {
+      "id": 11,
+      "title": "Ticket Event Publish Rate",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 32},
+      "targets": [{"datasource": {"type": "prometheus", "uid": "prometheus"}, "expr": "sum by (exchange) (rate(rabbitmq_published_total{exchange=\"ticket.events\"}[5m]))", "legendFormat": "{{exchange}}"}]
     }
   ]
 }

@@ -8,5 +8,9 @@ spec:
   selector:
     app: ticket-service
   ports:
-    - port: 8080
+    - name: http
+      port: 8080
+      targetPort: 8080
+    - name: external
+      port: 8084
       targetPort: 8080
