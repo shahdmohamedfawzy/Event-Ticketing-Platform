@@ -211,6 +211,10 @@ public class BookingController {
 
     private JwtCaller getJwtCaller(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
+        if (header == null || !header.startsWith("Bearer ")) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "Missing or malformed Authorization header");
+        }
         String token = header.substring(7);
         Claims claims = jwtService.extractAllClaims(token);
         Object uidClaim = claims.get("uid");
