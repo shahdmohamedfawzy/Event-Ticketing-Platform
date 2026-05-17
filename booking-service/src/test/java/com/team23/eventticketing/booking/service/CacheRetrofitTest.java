@@ -9,6 +9,11 @@ import com.team23.eventticketing.booking.model.BookingStatus;
 import com.team23.eventticketing.booking.observer.MongoEventLogger;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
+import com.team23.eventticketing.booking.messaging.publishers.BookingEventPublisher;
+import com.team23.eventticketing.booking.saga.SagaTriggerService;
+import com.team23.eventticketing.contracts.dto.EventDTO;
+import com.team23.eventticketing.contracts.feign.EventServiceClient;
+import com.team23.eventticketing.contracts.feign.UserServiceClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.annotation.Cacheable;
@@ -39,10 +44,13 @@ class CacheRetrofitTest {
 
     private BookingRepository bookingRepository;
     private BookingItemRepository bookingItemRepository;
-    private CrossServiceWriter crossServiceWriter;
     private MongoEventLogger mongoEventLogger;
     private BookingAnalyticsObjectArrayAdapter analyticsAdapter;
     private CacheUtils cacheUtils;
+    private SagaTriggerService sagaTriggerService;
+    private BookingEventPublisher bookingEventPublisher;
+    private EventServiceClient eventClient;
+    private UserServiceClient userClient;
     private BookingService bookingService;
     private BookingItemService bookingItemService;
 
@@ -50,13 +58,17 @@ class CacheRetrofitTest {
     void setUp() {
         bookingRepository = mock(BookingRepository.class);
         bookingItemRepository = mock(BookingItemRepository.class);
-        crossServiceWriter = mock(CrossServiceWriter.class);
         mongoEventLogger = mock(MongoEventLogger.class);
         analyticsAdapter = mock(BookingAnalyticsObjectArrayAdapter.class);
         cacheUtils = mock(CacheUtils.class);
+        sagaTriggerService = mock(SagaTriggerService.class);
+        bookingEventPublisher = mock(BookingEventPublisher.class);
+        eventClient = mock(EventServiceClient.class);
+        userClient = mock(UserServiceClient.class);
 
         bookingService = new BookingService(bookingRepository, bookingItemRepository,
-                crossServiceWriter, mongoEventLogger, analyticsAdapter, null, null, cacheUtils);
+                mongoEventLogger, analyticsAdapter, null, null, cacheUtils,
+                sagaTriggerService, bookingEventPublisher, eventClient, userClient);
         bookingItemService = new BookingItemService(bookingItemRepository, bookingRepository,
                 mongoEventLogger, cacheUtils);
     }
@@ -196,8 +208,9 @@ class CacheRetrofitTest {
         pending.setId(11L);
         pending.setStatus(BookingStatus.PENDING);
         when(bookingRepository.findById(11L)).thenReturn(Optional.of(pending));
-        when(bookingRepository.findEventByIdNative(33L))
-                .thenReturn(List.of(java.util.Map.of("status", "UPCOMING")));
+        EventDTO event = new EventDTO();
+        event.setStatus("UPCOMING");
+        when(eventClient.getEvent(33L)).thenReturn(event);
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
 
         bookingService.confirmBooking(11L, 33L);
@@ -230,8 +243,7 @@ class CacheRetrofitTest {
         checkedIn.setEventId(88L);
         checkedIn.setStatus(BookingStatus.CHECKED_IN);
         checkedIn.setTotalAmount(250.0);
-        when(bookingRepository.findById(55L)).thenReturn(Optional.of(checkedIn));
-        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(sagaTriggerService.completeBooking(55L)).thenReturn(checkedIn);
 
         bookingService.completeBooking(55L);
 
@@ -248,6 +260,9 @@ class CacheRetrofitTest {
         pending.setStatus(BookingStatus.PENDING);
         pending.setBookingItems(new ArrayList<BookingItem>());
         when(bookingRepository.findById(21L)).thenReturn(Optional.of(pending));
+        EventDTO event = new EventDTO();
+        event.setStatus("UPCOMING");
+        when(eventClient.getEvent(60L)).thenReturn(event);
         when(bookingItemRepository.findMaxEventOrder(21L)).thenReturn(0);
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
 
