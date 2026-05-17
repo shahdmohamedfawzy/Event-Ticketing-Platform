@@ -58,7 +58,7 @@ public class Booking {
     @PrePersist
     void onCreate() {
         if (createdAt == null) {
-            createdAt = LocalDateTime.now();
+            createdAt = bookingDate != null ? bookingDate : LocalDateTime.now();
         }
     }
 
