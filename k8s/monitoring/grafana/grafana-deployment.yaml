@@ -50,22 +50,27 @@ spec:
           volumeMounts:
             - name: datasources
               mountPath: /etc/grafana/provisioning/datasources
-            - name: dashboards-provider
+            - name: dashboards
               mountPath: /etc/grafana/provisioning/dashboards
             - name: dashboards-data
               mountPath: /var/lib/grafana/dashboards
+            - name: dashboards-json
+              mountPath: /etc/grafana/provisioning/dashboards/json
             - name: storage
               mountPath: /var/lib/grafana
       volumes:
         - name: datasources
           configMap:
             name: grafana-datasources
-        - name: dashboards-provider
+        - name: dashboards
           configMap:
             name: grafana-dashboards-provider
         - name: dashboards-data
           configMap:
             name: grafana-dashboards-data
+        - name: dashboards-json
+          configMap:
+            name: grafana-dashboards
         - name: storage
           persistentVolumeClaim:
             claimName: grafana-pvc

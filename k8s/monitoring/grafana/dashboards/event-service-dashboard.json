@@ -1,72 +1,212 @@
 {
   "title": "Event Service",
   "uid": "event-service",
-  "tags": ["event-service"],
+  "tags": ["eventticketing", "event-service", "m3"],
   "timezone": "browser",
-  "schemaVersion": 36,
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
   "panels": [
     {
       "id": 1,
       "title": "HTTP Request Rate",
       "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
-      "targets": [{
-        "expr": "rate(http_server_requests_seconds_count{job=\"event-service\"}[5m])",
-        "legendFormat": "{{method}} {{uri}}",
-        "datasource": "Prometheus"
-      }]
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "color": { "mode": "palette-classic" },
+          "custom": { "lineWidth": 2, "fillOpacity": 8 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "multi" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum by (uri) (rate(http_server_requests_seconds_count{job=\"event-service\"}[5m]))",
+          "legendFormat": "{{uri}}",
+          "refId": "A"
+        }
+      ]
     },
     {
       "id": 2,
       "title": "HTTP Latency P95",
       "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
-      "targets": [{
-        "expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"event-service\"}[5m]))",
-        "legendFormat": "p95",
-        "datasource": "Prometheus"
-      }]
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": { "mode": "palette-classic" },
+          "custom": { "lineWidth": 2, "fillOpacity": 8 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "multi" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"event-service\"}[5m])))",
+          "legendFormat": "P95",
+          "refId": "A"
+        }
+      ]
     },
     {
       "id": 3,
       "title": "JVM Heap Usage",
       "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
-      "targets": [{
-        "expr": "jvm_memory_used_bytes{job=\"event-service\", area=\"heap\"}",
-        "legendFormat": "heap used",
-        "datasource": "Prometheus"
-      }]
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "color": { "mode": "palette-classic" },
+          "custom": { "lineWidth": 2, "fillOpacity": 8 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "multi" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "jvm_memory_used_bytes{job=\"event-service\", area=\"heap\"}",
+          "legendFormat": "heap used",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "jvm_memory_committed_bytes{job=\"event-service\", area=\"heap\"}",
+          "legendFormat": "heap committed",
+          "refId": "B"
+        }
+      ]
     },
     {
       "id": 4,
-      "title": "Error Logs",
-      "type": "logs",
+      "title": "Error Logs — error rate per minute",
+      "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
-      "targets": [{
-        "expr": "{app=\"event-service\"} |= \"ERROR\"",
-        "datasource": "Loki"
-      }]
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "fixed", "fixedColor": "red" },
+          "custom": { "lineWidth": 2, "fillOpacity": 10 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "single" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "sum(count_over_time({app=\"eventticketing\", service=\"event-service\", level=\"ERROR\"}[1m]))",
+          "legendFormat": "errors/min",
+          "refId": "A"
+        }
+      ]
     },
     {
       "id": 5,
-      "title": "Correlation ID Trace",
-      "type": "logs",
+      "title": "Correlation ID Trace — log lines per minute",
+      "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
-      "targets": [{
-        "expr": "{app=\"event-service\"} | pattern `<_> [<_>] <_> <_> [<correlationId>] - <_>`",
-        "datasource": "Loki"
-      }]
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" },
+          "custom": { "lineWidth": 2, "fillOpacity": 8 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "multi" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "sum(count_over_time({app=\"eventticketing\", service=\"event-service\"} | json | correlationId != \"\" [1m]))",
+          "legendFormat": "requests with correlationId",
+          "refId": "A"
+        }
+      ]
     },
     {
       "id": 6,
-      "title": "RabbitMQ Event Audit",
-      "type": "logs",
+      "title": "RabbitMQ Event Audit — booking events consumed vs processed",
+      "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
-      "targets": [{
-        "expr": "{app=\"event-service\"} |= \"booking.\"",
-        "datasource": "Loki"
-      }]
+      "datasource": { "type": "loki", "uid": "loki" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" },
+          "custom": { "lineWidth": 2, "fillOpacity": 8 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "multi" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "sum(count_over_time({app=\"eventticketing\", service=\"event-service\"} | json | message =~ \"Consuming booking\\\\..*\"[5m]))",
+          "legendFormat": "consumed",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "sum(count_over_time({app=\"eventticketing\", service=\"event-service\"} | json | message =~ \"Processed booking\\\\..*\"[5m]))",
+          "legendFormat": "processed successfully",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "CPU Usage",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": { "mode": "palette-classic" },
+          "custom": { "lineWidth": 2, "fillOpacity": 8 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": { "mode": "single" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "process_cpu_usage{job=\"event-service\"}",
+          "legendFormat": "cpu %",
+          "refId": "A"
+        }
+      ]
     }
   ]
 }

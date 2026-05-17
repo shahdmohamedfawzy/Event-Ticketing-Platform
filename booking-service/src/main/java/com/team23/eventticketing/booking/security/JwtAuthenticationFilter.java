@@ -23,6 +23,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
+        String method = request.getMethod();
 
         return path.startsWith("/actuator")
                 || path.equals("/health")
@@ -37,7 +38,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 // M3 internal Feign endpoints called by event/sales services
                 || path.matches("^/api/bookings/event/[^/]+/revenue$")
                 || path.matches("^/api/bookings/event/[^/]+/active-count$")
-                || path.matches("^/api/bookings/[^/]+/items$");
+
+                // S5-F10 tier analytics GET only — POST is the user-facing S3-F8 write and needs JWT
+                || ("GET".equals(method) && path.matches("^/api/bookings/[^/]+/items$"));
     }
 
     @Override

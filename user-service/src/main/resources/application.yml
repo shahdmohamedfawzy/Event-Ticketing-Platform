@@ -1,5 +1,5 @@
 spring:
-  # M3 lazy Feign resolution — prevents startup failure for unused clients
+  # M3 lazy Feign resolution - prevents startup failure for unused clients
   cloud:
     openfeign:
       lazy-attributes-resolution: true
@@ -8,14 +8,11 @@ spring:
   autoconfigure:
     exclude:
       - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
-
-
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/etdb-users}
-    username: ${SPRING_DATASOURCE_USERNAME:postgres}
-    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+    url: "${SPRING_DATASOURCE_URL:jdbc:postgresql://user-postgres:5432/etdb-users}"
+    username: "${SPRING_DATASOURCE_USERNAME:postgres}"
+    password: "${SPRING_DATASOURCE_PASSWORD:postgres}"
     driver-class-name: org.postgresql.Driver
-
   jpa:
     hibernate:
       ddl-auto: update
@@ -23,23 +20,20 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
-
   data:
     redis:
-      host: ${SPRING_DATA_REDIS_HOST:localhost}
-      port: ${SPRING_DATA_REDIS_PORT:6379}
-      password: ${SPRING_DATA_REDIS_PASSWORD:redispass}
+      host: "${SPRING_DATA_REDIS_HOST:localhost}"
+      port: "${SPRING_DATA_REDIS_PORT:6379}"
+      password: "${SPRING_DATA_REDIS_PASSWORD:redispass}"
     mongodb:
-      uri: ${SPRING_DATA_MONGODB_URI:mongodb://root:rootpass@localhost:27017/eventticketingmongo?authSource=admin}
-
+      uri: "${SPRING_DATA_MONGODB_URI:mongodb://root:rootpass@localhost:27017/eventticketingmongo?authSource=admin}"
   cache:
     type: redis
-
   rabbitmq:
-    host: ${SPRING_RABBITMQ_HOST:localhost}
-    port: ${SPRING_RABBITMQ_PORT:5672}
-    username: ${SPRING_RABBITMQ_USERNAME:guest}
-    password: ${SPRING_RABBITMQ_PASSWORD:guest}
+    host: "${SPRING_RABBITMQ_HOST:rabbitmq}"
+    port: "${SPRING_RABBITMQ_PORT:5672}"
+    username: "${SPRING_RABBITMQ_USERNAME:guest}"
+    password: "${SPRING_RABBITMQ_PASSWORD:guest}"
     listener:
       simple:
         acknowledge-mode: auto
@@ -48,14 +42,11 @@ spring:
           enabled: true
           initial-interval: 1000
           max-attempts: 3
-
 server:
   port: 8080
-
 jwt:
-  secret: ${JWT_SECRET:bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY=}
+  secret: ${JWT_SECRET:0H0EHAvcIJHN+FDwvcW6iuJVKh4m7t7ECTu5xZgrBuE=}
   expiration: ${JWT_EXPIRATION_MS:86400000}
-
 feign:
   user-service:
     url: ${FEIGN_USER_SERVICE_URL:http://localhost:8081}
