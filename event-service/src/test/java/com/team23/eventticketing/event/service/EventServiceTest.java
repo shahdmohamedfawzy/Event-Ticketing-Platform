@@ -11,6 +11,7 @@ import com.team23.eventticketing.event.dto.RateEventRequest;
 import com.team23.eventticketing.event.model.Event;
 import com.team23.eventticketing.event.model.EventStatus;
 import com.team23.eventticketing.event.messaging.publishers.EventEventPublisher;
+import com.team23.eventticketing.event.observer.MongoEventLogger;
 import com.team23.eventticketing.event.repository.*;
 import org.junit.jupiter.api.Test;
 import jakarta.persistence.EntityManager;
@@ -28,10 +29,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -46,6 +47,9 @@ class EventServiceTest {
 
     @Mock
     private BookingServiceClient bookingServiceClient;
+
+    @Mock
+    private MongoEventLogger mongoEventLogger;
 
     @Mock
     private TicketServiceClient ticketServiceClient;
@@ -544,5 +548,38 @@ class EventServiceTest {
         });
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+    }
+
+    @Test
+    void getEventDashboard_ShouldNotifyMongoObserver() {
+        eventService.registerObserver(mongoEventLogger);
+        // --- SETUP ---
+        Long eventId = 1L;
+        Event mockEvent = new Event();
+        mockEvent.setId(eventId);
+        mockEvent.setName("Tech Conference");
+
+        // Mock the required Feign clients & Repos to let the method run
+        when(cacheUtils.get(anyString())).thenReturn(null);
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(mockEvent));
+
+        // Provide empty stats so the method completes successfully
+        when(bookingServiceClient.getEventRevenue(eq(eventId), anyString(), anyString()))
+                .thenReturn(new com.team23.eventticketing.contracts.dto.EventBookingRevenueDTO());
+        when(ticketServiceClient.getEventTicketSummary(eventId))
+                .thenReturn(new com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO());
+
+        // --- ACTION ---
+        eventService.getEventDashboard(eventId);
+
+        // --- VERIFY ---
+        // We use ArgumentCaptor to capture the Map payload passed to the observer
+        ArgumentCaptor<Object> payloadCaptor = ArgumentCaptor.forClass(Object.class);
+
+        verify(mongoEventLogger, times(1)).onEvent(eq("DASHBOARD_VIEWED"), payloadCaptor.capture());
+
+        Map<String, Object> capturedPayload = (Map<String, Object>) payloadCaptor.getValue();
+        assertEquals(eventId, capturedPayload.get("eventId"));
+        assertNotNull(capturedPayload.get("dashboardData"));
     }
 }
