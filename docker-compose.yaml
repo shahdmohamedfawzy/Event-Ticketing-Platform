@@ -243,6 +243,9 @@ services:
       SPRING_RABBITMQ_USERNAME: guest
       SPRING_RABBITMQ_PASSWORD: guest
       FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
+      FEIGN_EVENT_SERVICE_URL: http://event-service:8080
+      FEIGN_TICKET_SERVICE_URL: http://ticket-service:8080
+      FEIGN_SALES_SERVICE_URL: http://sales-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
 
@@ -278,6 +281,7 @@ services:
       FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
       FEIGN_USER_SERVICE_URL: http://user-service:8080
       FEIGN_TICKET_SERVICE_URL: http://ticket-service:8080
+      FEIGN_SALES_SERVICE_URL: http://sales-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
 
@@ -353,6 +357,8 @@ services:
       SPRING_RABBITMQ_PASSWORD: guest
       FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
       FEIGN_EVENT_SERVICE_URL: http://event-service:8080
+      FEIGN_USER_SERVICE_URL: http://user-service:8080
+      FEIGN_SALES_SERVICE_URL: http://sales-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
 
@@ -382,9 +388,10 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: guest
       SPRING_RABBITMQ_PASSWORD: guest
-      FEIGN_USER_SERVICE_URL: http://user-service:8080
       FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
+      FEIGN_USER_SERVICE_URL: http://user-service:8080
       FEIGN_EVENT_SERVICE_URL: http://event-service:8080
+      FEIGN_TICKET_SERVICE_URL: http://ticket-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
 

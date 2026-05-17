@@ -4,6 +4,17 @@ metadata:
   name: grafana-dashboards
   namespace: monitoring
 data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: eventticketing-dashboards
+        orgId: 1
+        folder: Event Ticketing
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /etc/grafana/provisioning/dashboards/json
   user-service-dashboard.json: |
     {
       "title": "User Service Dashboard",
