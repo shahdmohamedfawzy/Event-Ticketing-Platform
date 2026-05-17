@@ -9,3 +9,4 @@ public interface SalePromotionRepository extends JpaRepository<SalePromotion, Lo
 
     boolean existsByTicketSaleAndPromotion(TicketSale sale, Promotion promotion);
 }
+

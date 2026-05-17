@@ -53,6 +53,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/**").permitAll()
                         .requestMatchers("/api/sales/health", "/health").permitAll()
+                        .requestMatchers("/api/sales/user/*/total").permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(

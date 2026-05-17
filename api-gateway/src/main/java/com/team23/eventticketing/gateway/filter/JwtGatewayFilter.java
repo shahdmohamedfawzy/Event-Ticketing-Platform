@@ -89,7 +89,8 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
     private boolean isPublicPath(String path) {
         return path.startsWith("/api/auth/")
                 || path.startsWith("/actuator")
-                || path.equals("/health");
+                || path.equals("/health")
+                || path.matches("^/api/sales/user/[^/]+/total$");
     }
 
     private Mono<Void> reject(ServerWebExchange exchange, HttpStatus status, String message) {

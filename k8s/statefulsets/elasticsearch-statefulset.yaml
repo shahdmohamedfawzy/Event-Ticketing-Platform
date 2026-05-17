@@ -3,6 +3,8 @@ kind: StatefulSet
 metadata:
   name: elasticsearch
   namespace: eventticketing
+  labels:
+    app: elasticsearch
 spec:
   serviceName: elasticsearch
   replicas: 1
@@ -14,11 +16,21 @@ spec:
       labels:
         app: elasticsearch
     spec:
+      initContainers:
+        - name: fix-permissions
+          image: busybox
+          command: ["sh", "-c", "chown -R 1000:1000 /usr/share/elasticsearch/data"]
+          volumeMounts:
+            - name: data
+              mountPath: /usr/share/elasticsearch/data
       containers:
         - name: elasticsearch
-          image: elasticsearch:9.0.3
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.13.0
           ports:
             - containerPort: 9200
+              name: http
+            - containerPort: 9300
+              name: transport
           env:
             - name: discovery.type
               value: single-node
@@ -26,6 +38,27 @@ spec:
               value: "false"
             - name: ES_JAVA_OPTS
               value: "-Xms512m -Xmx512m"
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
+          readinessProbe:
+            httpGet:
+              path: /_cluster/health
+              port: 9200
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /_cluster/health
+              port: 9200
+            initialDelaySeconds: 90
+            periodSeconds: 30
+            timeoutSeconds: 10
           volumeMounts:
             - name: data
               mountPath: /usr/share/elasticsearch/data
@@ -36,4 +69,4 @@ spec:
         accessModes: ["ReadWriteOnce"]
         resources:
           requests:
-            storage: 2Gi
+            storage: 5Gi

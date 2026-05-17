@@ -26,3 +26,4 @@ public class PaymentAuditLog implements MongoEvent {
     public Map<String, Object> getDetails() { return details; }
     public void setDetails(Map<String, Object> details) { this.details = details; }
 }
+

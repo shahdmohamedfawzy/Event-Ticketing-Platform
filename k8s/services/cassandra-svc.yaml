@@ -1,12 +1,33 @@
+# Headless service — required by StatefulSet for stable DNS
+apiVersion: v1
+kind: Service
+metadata:
+  name: cassandra-headless
+  namespace: eventticketing
+  labels:
+    app: cassandra
+spec:
+  clusterIP: None
+  selector:
+    app: cassandra
+  ports:
+    - name: cql
+      port: 9042
+      targetPort: 9042
+---
+# ClusterIP service — used by application Feign/JDBC clients
 apiVersion: v1
 kind: Service
 metadata:
   name: cassandra
   namespace: eventticketing
+  labels:
+    app: cassandra
 spec:
   type: ClusterIP
   selector:
     app: cassandra
   ports:
-    - port: 9042
+    - name: cql
+      port: 9042
       targetPort: 9042
