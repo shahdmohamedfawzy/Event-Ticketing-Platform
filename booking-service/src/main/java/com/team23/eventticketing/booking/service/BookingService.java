@@ -282,7 +282,6 @@ public class BookingService {
 
         Booking saved = bookingRepository.save(booking);
         log.info("Booking {} saved with status={}", saved.getId(), saved.getStatus());
-        recordConfirmedAttendance(saved, event);
 
         bookingEventPublisher.publishBookingPlaced(
                 new BookingPlacedEvent(saved.getId(), saved.getUserId(), saved.getEventId()));
@@ -293,37 +292,6 @@ public class BookingService {
         notifyObservers("BOOKING_CONFIRMED", payload);
         invalidateBookingCaches(saved.getId(), saved.getEventId());
         return saved;
-    }
-
-    private void recordConfirmedAttendance(Booking booking, EventDTO event) {
-        if (attendanceGraphClient == null) {
-            return;
-        }
-        // F2 enrichment is best-effort. F11 (recordAttendance) is the primary
-        // attendance write and correctly throws 503 on graph failure; here we
-        // must not roll back the confirm save just because Neo4j is unreachable.
-        try {
-            UserDTO user;
-            try {
-                user = userClient.getUser(booking.getUserId());
-            } catch (FeignException e) {
-                user = null;
-            }
-            String userName = user == null || user.getName() == null ? "" : user.getName();
-            String eventName = event.getName() == null ? "" : event.getName();
-            String eventCategory = event.getCategory() == null ? "" : event.getCategory();
-            attendanceGraphClient.upsertAttendance(
-                    booking.getUserId(),
-                    userName,
-                    event.getId(),
-                    eventName,
-                    eventCategory,
-                    booking.getId(),
-                    LocalDateTime.now());
-        } catch (RuntimeException e) {
-            log.warn("Attendance graph upsert failed on confirm for booking={} (soft): {}",
-                    booking.getId(), e.getMessage());
-        }
     }
 
     /**
