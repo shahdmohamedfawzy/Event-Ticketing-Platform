@@ -1,6 +1,6 @@
 services:
 
-  # ─── Per-Service PostgreSQL Databases (M3 Database Isolation) ────────────────
+  # --- Per-Service PostgreSQL Databases (M3 Database Isolation) ----------------
 
   user-postgres:
     image: postgres:17
@@ -92,7 +92,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # ─── Shared NoSQL Databases (unchanged from M2) ──────────────────────────────
+  # --- Shared NoSQL Databases (unchanged from M2) ------------------------------
 
   mongo:
     image: mongo:latest
@@ -124,7 +124,7 @@ services:
       retries: 5
 
   elasticsearch:
-    image: elasticsearch:9.0.3
+    image: elasticsearch:8.19.12
     container_name: eventticketing-elasticsearch
     ports:
       - "9200:9200"
@@ -182,7 +182,6 @@ services:
       retries: 10
       start_period: 60s
 
-
   cassandra-init:
     image: cassandra:latest
     depends_on:
@@ -194,7 +193,8 @@ services:
        WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1}
        AND durable_writes = true;"
     restart: "no"
-  # ─── RabbitMQ (M3 Messaging) ─────────────────────────────────────────────────
+
+  # --- RabbitMQ (M3 Messaging) -------------------------------------------------
 
   rabbitmq:
     image: rabbitmq:3-management
@@ -214,7 +214,7 @@ services:
       retries: 10
       start_period: 30s
 
-  # ─── Services ────────────────────────────────────────────────────────────────
+  # --- Services ----------------------------------------------------------------
 
   user-service:
     build: ./user-service
@@ -243,6 +243,9 @@ services:
       SPRING_RABBITMQ_USERNAME: guest
       SPRING_RABBITMQ_PASSWORD: guest
       FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
+      FEIGN_EVENT_SERVICE_URL: http://event-service:8080
+      FEIGN_TICKET_SERVICE_URL: http://ticket-service:8080
+      FEIGN_SALES_SERVICE_URL: http://sales-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
 
@@ -278,6 +281,7 @@ services:
       FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
       FEIGN_USER_SERVICE_URL: http://user-service:8080
       FEIGN_TICKET_SERVICE_URL: http://ticket-service:8080
+      FEIGN_SALES_SERVICE_URL: http://sales-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
 
@@ -353,6 +357,8 @@ services:
       SPRING_RABBITMQ_PASSWORD: guest
       FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
       FEIGN_EVENT_SERVICE_URL: http://event-service:8080
+      FEIGN_USER_SERVICE_URL: http://user-service:8080
+      FEIGN_SALES_SERVICE_URL: http://sales-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
 
@@ -382,13 +388,14 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: guest
       SPRING_RABBITMQ_PASSWORD: guest
-      FEIGN_USER_SERVICE_URL: http://user-service:8080
       FEIGN_BOOKING_SERVICE_URL: http://booking-service:8080
+      FEIGN_USER_SERVICE_URL: http://user-service:8080
       FEIGN_EVENT_SERVICE_URL: http://event-service:8080
+      FEIGN_TICKET_SERVICE_URL: http://ticket-service:8080
       JWT_SECRET: "bXlTdXBlclNlY3JldEtleUZvckpXVEF1dGgxMjM0NTY="
       JWT_EXPIRATION_MS: "86400000"
 
-  # ─── API Gateway (M3) ────────────────────────────────────────────────────────
+  # --- API Gateway (M3) --------------------------------------------------------
 
   api-gateway:
     build: ./api-gateway
