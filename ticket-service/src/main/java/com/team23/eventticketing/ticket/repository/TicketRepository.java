@@ -63,4 +63,10 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     @Query(value = "SELECT status, COUNT(*) FROM tickets WHERE issued_at BETWEEN :start AND :end GROUP BY status", nativeQuery = true)
     List<Object[]> countByStatusInRange(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    long countByBookingIdAndStatus(Long bookingId, TicketStatus status);
+
+    long countByEventId(Long eventId);
+
+    long countByEventIdAndStatus(Long eventId, TicketStatus status);
 }

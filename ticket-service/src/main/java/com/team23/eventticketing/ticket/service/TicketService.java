@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO;
 import com.team23.eventticketing.contracts.feign.BookingServiceClient;
 import com.team23.eventticketing.contracts.dto.BookingDTO;
 import com.team23.eventticketing.contracts.dto.EventDTO;
@@ -200,6 +201,18 @@ public class TicketService {
         // Find and return the latest ticket for this booking
         return ticketRepository.findFirstByBookingIdOrderByIssuedAtDesc(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for booking: " + bookingId));
+    }
+
+    public int getUsedTicketCount(Long bookingId) {
+        return (int) ticketRepository.countByBookingIdAndStatus(bookingId, TicketStatus.USED);
+    }
+
+    @Cacheable(value = "ticket-service::S4-READ-DB::event-summary", key = "#eventId")
+    public EventTicketSummaryDTO getEventTicketSummary(Long eventId) {
+        EventTicketSummaryDTO summary = new EventTicketSummaryDTO();
+        summary.setTotalTicketsSold(ticketRepository.countByEventId(eventId));
+        summary.setUsedCount(ticketRepository.countByEventIdAndStatus(eventId, TicketStatus.USED));
+        return summary;
     }
 
     @Cacheable(value = "ticket-service::S4-F3", key = "#lat + '::' + #lon + '::' + #radiusKm")
