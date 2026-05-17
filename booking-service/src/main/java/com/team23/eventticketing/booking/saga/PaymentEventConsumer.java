@@ -4,13 +4,20 @@ import com.team23.eventticketing.booking.messaging.config.RabbitMQConfig;
 import com.team23.eventticketing.booking.messaging.publishers.BookingEventPublisher;
 import com.team23.eventticketing.booking.model.Booking;
 import com.team23.eventticketing.booking.model.BookingStatus;
+import com.team23.eventticketing.booking.observer.MongoEventLogger;
 import com.team23.eventticketing.booking.repository.BookingRepository;
 import com.team23.eventticketing.contracts.events.BookingCancelledEvent;
+import com.team23.eventticketing.contracts.events.EventRatedEvent;
+import com.team23.eventticketing.contracts.events.EventStatusChangedEvent;
 import com.team23.eventticketing.contracts.events.PaymentCompletedEvent;
 import com.team23.eventticketing.contracts.events.PaymentFailedEvent;
 import com.team23.eventticketing.contracts.events.PaymentInitiatedEvent;
 import com.team23.eventticketing.contracts.events.PaymentRefundedEvent;
+import com.team23.eventticketing.contracts.events.TicketCancelledEvent;
 import com.team23.eventticketing.contracts.events.TicketIssuedEvent;
+import com.team23.eventticketing.contracts.events.TicketStatusChangedEvent;
+import com.team23.eventticketing.contracts.events.UserDeactivatedEvent;
+import com.team23.eventticketing.contracts.events.UserRegisteredEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -31,13 +38,16 @@ public class PaymentEventConsumer {
     private final BookingRepository bookingRepository;
     private final BookingEventPublisher publisher;
     private final TicketEventConsumer ticketEventConsumer;
+    private final MongoEventLogger mongoEventLogger;
 
     public PaymentEventConsumer(BookingRepository bookingRepository,
                                 BookingEventPublisher publisher,
-                                TicketEventConsumer ticketEventConsumer) {
+                                TicketEventConsumer ticketEventConsumer,
+                                MongoEventLogger mongoEventLogger) {
         this.bookingRepository = bookingRepository;
         this.publisher = publisher;
         this.ticketEventConsumer = ticketEventConsumer;
+        this.mongoEventLogger = mongoEventLogger;
     }
 
     @RabbitHandler
@@ -112,6 +122,13 @@ public class PaymentEventConsumer {
                 log.info("Skipping payment.refunded for booking={}: already REFUNDED", booking.getId());
                 return;
             }
+            if (booking.getStatus() != BookingStatus.PAYMENT_FAILED
+                    && booking.getStatus() != BookingStatus.CANCELLED
+                    && booking.getStatus() != BookingStatus.PAID) {
+                log.info("Skipping payment.refunded for booking={}: status={} (expected PAYMENT_FAILED, CANCELLED or PAID)",
+                        booking.getId(), booking.getStatus());
+                return;
+            }
             BookingStatus previous = booking.getStatus();
             booking.setStatus(BookingStatus.REFUNDED);
             Booking saved = bookingRepository.save(booking);
@@ -127,6 +144,100 @@ public class PaymentEventConsumer {
                                @Header(name = AmqpHeaders.RECEIVED_ROUTING_KEY, required = false) String routingKey) {
         withContext(correlationId, routingKey, event.bookingId(),
                 () -> ticketEventConsumer.handleTicketIssued(event, routingKey));
+    }
+
+    // ---------------------------------------------------------------------
+    // M3 §2.10 — audit-only consumers. booking-service is listed as a
+    // consumer for these routing keys but does not mutate booking state in
+    // response. Each handler writes a MongoDB audit record (best-effort,
+    // soft-dep) and returns. The corresponding bindings are declared in
+    // RabbitMQConfig so the queue receives the deliveries.
+    // ---------------------------------------------------------------------
+
+    @RabbitHandler
+    public void onTicketStatusChanged(TicketStatusChangedEvent event,
+                                      @Header(name = CORRELATION_HEADER, required = false) String correlationId,
+                                      @Header(name = AmqpHeaders.RECEIVED_ROUTING_KEY, required = false) String routingKey) {
+        withContext(correlationId, routingKey, event.bookingId(), () -> {
+            log.info("Consuming {} for booking={}, ticket={}, newStatus={}",
+                    routingKey, event.bookingId(), event.ticketId(), event.newStatus());
+            audit("TICKET_STATUS_CHANGED_AUDIT", java.util.Map.of(
+                    "bookingId", event.bookingId(),
+                    "ticketId", event.ticketId(),
+                    "newStatus", event.newStatus()));
+        });
+    }
+
+    @RabbitHandler
+    public void onTicketCancelled(TicketCancelledEvent event,
+                                  @Header(name = CORRELATION_HEADER, required = false) String correlationId,
+                                  @Header(name = AmqpHeaders.RECEIVED_ROUTING_KEY, required = false) String routingKey) {
+        withContext(correlationId, routingKey, event.bookingId(), () -> {
+            log.info("Consuming {} for booking={}, ticket={}", routingKey, event.bookingId(), event.ticketId());
+            audit("TICKET_CANCELLED_AUDIT", java.util.Map.of(
+                    "bookingId", event.bookingId(),
+                    "ticketId", event.ticketId()));
+        });
+    }
+
+    @RabbitHandler
+    public void onUserRegistered(UserRegisteredEvent event,
+                                 @Header(name = CORRELATION_HEADER, required = false) String correlationId,
+                                 @Header(name = AmqpHeaders.RECEIVED_ROUTING_KEY, required = false) String routingKey) {
+        withContext(correlationId, routingKey, null, () -> {
+            log.info("Consuming {} for userId={}", routingKey, event.userId());
+            audit("USER_REGISTERED_AUDIT", java.util.Map.of(
+                    "userId", event.userId(),
+                    "email", event.email() == null ? "" : event.email(),
+                    "role", event.role() == null ? "" : event.role()));
+        });
+    }
+
+    @RabbitHandler
+    public void onUserDeactivated(UserDeactivatedEvent event,
+                                  @Header(name = CORRELATION_HEADER, required = false) String correlationId,
+                                  @Header(name = AmqpHeaders.RECEIVED_ROUTING_KEY, required = false) String routingKey) {
+        withContext(correlationId, routingKey, null, () -> {
+            log.info("Consuming {} for userId={}", routingKey, event.userId());
+            audit("USER_DEACTIVATED_AUDIT", java.util.Map.of("userId", event.userId()));
+        });
+    }
+
+    @RabbitHandler
+    public void onEventStatusChanged(EventStatusChangedEvent event,
+                                     @Header(name = CORRELATION_HEADER, required = false) String correlationId,
+                                     @Header(name = AmqpHeaders.RECEIVED_ROUTING_KEY, required = false) String routingKey) {
+        withContext(correlationId, routingKey, null, () -> {
+            log.info("Consuming {} for eventId={}, {} → {}",
+                    routingKey, event.eventId(), event.oldStatus(), event.newStatus());
+            audit("EVENT_STATUS_CHANGED_AUDIT", java.util.Map.of(
+                    "eventId", event.eventId(),
+                    "oldStatus", event.oldStatus() == null ? "" : event.oldStatus(),
+                    "newStatus", event.newStatus() == null ? "" : event.newStatus()));
+        });
+    }
+
+    @RabbitHandler
+    public void onEventRated(EventRatedEvent event,
+                             @Header(name = CORRELATION_HEADER, required = false) String correlationId,
+                             @Header(name = AmqpHeaders.RECEIVED_ROUTING_KEY, required = false) String routingKey) {
+        withContext(correlationId, routingKey, event.bookingId(), () -> {
+            log.info("Consuming {} for eventId={}, bookingId={}, rating={}",
+                    routingKey, event.eventId(), event.bookingId(), event.rating());
+            audit("EVENT_RATED_AUDIT", java.util.Map.of(
+                    "eventId", event.eventId(),
+                    "bookingId", event.bookingId() == null ? -1L : event.bookingId(),
+                    "rating", event.rating() == null ? 0.0 : event.rating(),
+                    "userId", event.userId() == null ? -1L : event.userId()));
+        });
+    }
+
+    private void audit(String action, java.util.Map<String, Object> payload) {
+        try {
+            mongoEventLogger.onEvent(action, payload);
+        } catch (RuntimeException e) {
+            log.warn("Mongo audit for {} failed (soft): {}", action, e.getMessage());
+        }
     }
 
     private void transitionGuarded(Long bookingId, BookingStatus expectedSource,

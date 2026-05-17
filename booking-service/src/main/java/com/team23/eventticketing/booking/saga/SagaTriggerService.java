@@ -161,8 +161,10 @@ public class SagaTriggerService {
     private int callTicketService(Long bookingId) {
         log.info("Calling ticket-service.getUsedTicketCount with bookingId={}", bookingId);
         try {
-            int count = ticketClient.getUsedTicketCount(bookingId);
-            log.info("ticket-service.getUsedTicketCount returned successfully");
+            com.team23.eventticketing.contracts.dto.UsedTicketCountDTO dto =
+                    ticketClient.getUsedTicketCount(bookingId);
+            int count = (dto == null || dto.getUsedCount() == null) ? 0 : dto.getUsedCount();
+            log.info("ticket-service.getUsedTicketCount returned successfully (count={})", count);
             return count;
         } catch (FeignException.NotFound e) {
             // ticket-service may return 404 instead of 0 when no tickets exist for the
