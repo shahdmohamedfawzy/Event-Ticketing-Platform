@@ -107,8 +107,8 @@
       "type": "timeseries",
       "gridPos": {"h": 8, "w": 24, "x": 0, "y": 32},
       "targets": [{
-        "expr": "sum by (client, status) (rate(feign_client_seconds_count{job=\"ticket-service\",status=~\"4..|5..\"}[5m]))",
-        "legendFormat": "{{client}} {{status}}",
+        "expr": "sum by (clientName, http_status_code) (rate(http_client_requests_seconds_count{job=\"ticket-service\",http_status_code=~\"4..|5..\"}[5m]))",
+        "legendFormat": "{{clientName}} {{http_status_code}}",
         "datasource": "Prometheus"
       }]
     }
