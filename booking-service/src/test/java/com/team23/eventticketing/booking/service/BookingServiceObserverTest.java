@@ -12,6 +12,11 @@ import com.team23.eventticketing.booking.repository.AttendanceGraphClient;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
 import com.team23.eventticketing.booking.repository.UserNodeRepository;
+import com.team23.eventticketing.booking.messaging.publishers.BookingEventPublisher;
+import com.team23.eventticketing.booking.saga.SagaTriggerService;
+import com.team23.eventticketing.contracts.dto.EventDTO;
+import com.team23.eventticketing.contracts.feign.EventServiceClient;
+import com.team23.eventticketing.contracts.feign.UserServiceClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,12 +37,15 @@ class BookingServiceObserverTest {
 
     private BookingRepository bookingRepository;
     private BookingItemRepository bookingItemRepository;
-    private CrossServiceWriter crossServiceWriter;
     private MongoEventLogger mongoEventLogger;
     private BookingAnalyticsObjectArrayAdapter analyticsAdapter;
     private UserNodeRepository userNodeRepository;
     private AttendanceGraphClient attendanceGraphClient;
     private CacheUtils cacheUtils;
+    private SagaTriggerService sagaTriggerService;
+    private BookingEventPublisher bookingEventPublisher;
+    private EventServiceClient eventClient;
+    private UserServiceClient userClient;
     private RecordingObserver recorder;
     private BookingService service;
 
@@ -45,16 +53,19 @@ class BookingServiceObserverTest {
     void setUp() {
         bookingRepository = mock(BookingRepository.class);
         bookingItemRepository = mock(BookingItemRepository.class);
-        crossServiceWriter = mock(CrossServiceWriter.class);
         mongoEventLogger = mock(MongoEventLogger.class);
         analyticsAdapter = mock(BookingAnalyticsObjectArrayAdapter.class);
         userNodeRepository = mock(UserNodeRepository.class);
         attendanceGraphClient = mock(AttendanceGraphClient.class);
         cacheUtils = mock(CacheUtils.class);
+        sagaTriggerService = mock(SagaTriggerService.class);
+        bookingEventPublisher = mock(BookingEventPublisher.class);
+        eventClient = mock(EventServiceClient.class);
+        userClient = mock(UserServiceClient.class);
 
         service = new BookingService(bookingRepository, bookingItemRepository,
-                crossServiceWriter, mongoEventLogger, analyticsAdapter,
-                userNodeRepository, attendanceGraphClient, cacheUtils);
+                mongoEventLogger, analyticsAdapter, userNodeRepository, attendanceGraphClient,
+                cacheUtils, sagaTriggerService, bookingEventPublisher, eventClient, userClient);
 
         // Replace the auto-registered MongoEventLogger with a recording double so we can
         // observe notifications without standing up a real Mongo.
@@ -111,8 +122,9 @@ class BookingServiceObserverTest {
         Booking pending = bookingWithStatus(BookingStatus.PENDING);
         pending.setId(11L);
         when(bookingRepository.findById(11L)).thenReturn(Optional.of(pending));
-        when(bookingRepository.findEventByIdNative(33L))
-                .thenReturn(List.of(Map.of("status", "UPCOMING")));
+        EventDTO event = new EventDTO();
+        event.setStatus("UPCOMING");
+        when(eventClient.getEvent(33L)).thenReturn(event);
         when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
 
         service.confirmBooking(11L, 33L);
@@ -127,8 +139,7 @@ class BookingServiceObserverTest {
         Booking checkedIn = bookingWithStatus(BookingStatus.CHECKED_IN);
         checkedIn.setId(55L);
         checkedIn.setTotalAmount(250.0);
-        when(bookingRepository.findById(55L)).thenReturn(Optional.of(checkedIn));
-        when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(sagaTriggerService.completeBooking(55L)).thenReturn(checkedIn);
 
         service.completeBooking(55L);
 

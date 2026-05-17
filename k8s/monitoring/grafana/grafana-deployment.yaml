@@ -26,7 +26,7 @@ spec:
           volumeMounts:
             - name: datasources
               mountPath: /etc/grafana/provisioning/datasources
-            - name: dashboards-provider
+            - name: dashboards
               mountPath: /etc/grafana/provisioning/dashboards
             - name: dashboards-json
               mountPath: /etc/grafana/provisioning/dashboards/json
@@ -42,7 +42,7 @@ spec:
         - name: datasources
           configMap:
             name: grafana-datasources
-        - name: dashboards-provider
+        - name: dashboards
           configMap:
             name: grafana-dashboards-provider
         - name: dashboards-json

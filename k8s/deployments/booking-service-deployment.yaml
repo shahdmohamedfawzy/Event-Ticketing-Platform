@@ -15,7 +15,8 @@ spec:
     spec:
       containers:
         - name: booking-service
-          image: <your-registry>/booking-service:latest
+          image: booking-service:latest
+          imagePullPolicy: Never
           ports:
             - containerPort: 8080
           envFrom:
@@ -43,13 +44,15 @@ spec:
                   key: jwt-secret
           readinessProbe:
             httpGet:
-              path: /actuator/health
+              path: /actuator/health/readiness
               port: 8080
             initialDelaySeconds: 30
             periodSeconds: 10
+            failureThreshold: 6
           livenessProbe:
             httpGet:
-              path: /actuator/health
+              path: /actuator/health/liveness
               port: 8080
             initialDelaySeconds: 60
             periodSeconds: 30
+            failureThreshold: 6
