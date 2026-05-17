@@ -2,15 +2,12 @@ package com.team23.eventticketing.booking.repository;
 
 import com.team23.eventticketing.booking.model.Booking;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import com.team23.eventticketing.booking.model.BookingStatus;
 
 @Repository
@@ -27,21 +24,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     """, nativeQuery = true)
     List<Object[]> getAnalyticsData(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
-    default List<Map<String, Object>> findEventByIdNative(Long eventId) {
-        throw new UnsupportedOperationException("Use EventServiceClient for event lookup");
-    }
 
-    default List<Map<String, Object>> findEventForGraphById(Long eventId) {
-        throw new UnsupportedOperationException("Use EventServiceClient for event lookup");
-    }
-
-    default List<Map<String, Object>> findUserByIdNative(Long userId) {
-        throw new UnsupportedOperationException("Use UserServiceClient for user lookup");
-    }
-
-    default Double findAverageSessionCapacityByEventId(Long eventId) {
-        throw new UnsupportedOperationException("Use EventServiceClient for event session capacity");
-    }
 
     @Query(value = "SELECT COUNT(*) FROM bookings WHERE event_id = :eventId AND status::text IN ('PENDING', 'CONFIRMED', 'CHECKED_IN', 'COMPLETING', 'PAYMENT_PENDING')", nativeQuery = true)
     Long countActiveBookingsByEventId(@Param("eventId") Long eventId);
@@ -75,21 +58,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = "SELECT * FROM bookings WHERE metadata ->> :key = :value", nativeQuery = true)
     List<Booking> findByMetadataKeyValue(@Param("key") String key, @Param("value") String value);
 
-    default Integer countUserById(Long userId) {
-        throw new UnsupportedOperationException("Use UserServiceClient for user lookup");
-    }
-
-    default List<Object[]> findRecommendationEventDetails(List<Long> eventIds) {
-        throw new UnsupportedOperationException("Use EventServiceClient for event details");
-    }
-
-    default void cancelValidTickets(Long bookingId) {
-        throw new UnsupportedOperationException("Publish booking.cancelled instead of mutating ticket data");
-    }
-
-    default void createPendingTicketSale(Long bookingId, Long userId, Double amount) {
-        throw new UnsupportedOperationException("Publish booking.completed instead of mutating sales data");
-    }
     @Query(value = """
     SELECT
         COUNT(*) as total_bookings,
