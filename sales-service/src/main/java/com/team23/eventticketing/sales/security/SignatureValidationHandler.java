@@ -30,3 +30,4 @@ public class SignatureValidationHandler extends AuthHandler {
         } catch (IOException ignored) {}
     }
 }
+

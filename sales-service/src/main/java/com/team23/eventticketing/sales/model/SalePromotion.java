@@ -87,3 +87,4 @@ public class SalePromotion {
         this.promotion = promotion;
     }
 }
+

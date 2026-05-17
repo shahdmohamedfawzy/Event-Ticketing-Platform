@@ -4,11 +4,11 @@ import com.team23.eventticketing.sales.model.TicketSale;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-
-import java.math.BigDecimal;
 import java.util.Optional;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.math.BigDecimal;
+
 public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
     // eagerly loads salePromotions AND their linked promotion in one query
     @Query("SELECT DISTINCT ts FROM TicketSale ts " +
@@ -17,22 +17,12 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
             "WHERE ts.id = :id")
     Optional<TicketSale> findByIdWithPromotions(@Param("id") Long id);
 
-    @Query(value = "SELECT COUNT(*) > 0 FROM bookings WHERE id = :bookingId", nativeQuery = true)
-    boolean existsBookingById(@Param("bookingId") Long bookingId);
-
-    @Query(value = "SELECT status FROM bookings WHERE id = :bookingId", nativeQuery = true)
-    String findBookingStatusByBookingId(@Param("bookingId") Long bookingId);
-
-    @Query(value = """
-    SELECT b.user_id, b.total_amount
-    FROM bookings b
-    WHERE b.id = :bookingId
-""", nativeQuery = true)
-    Object[] findBookingDataById(@Param("bookingId") Long bookingId);
-
     boolean existsByBookingId(Long bookingId);
 
     Optional<TicketSale> findByBookingId(Long bookingId);
+
+    Optional<TicketSale> findByBookingIdAndStatus(Long bookingId, SaleStatus status);
+
     List<TicketSale> findByStatusAndCreatedAtBetweenOrderByCreatedAtDesc(
             SaleStatus status,
             LocalDateTime start,
@@ -81,27 +71,6 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
             """, nativeQuery = true)
     List<Object[]> getCompletedSalesSummaryGroupedByMethod(@Param("userId") Long userId);
 
-
-    // S5-F12 refund window policy queries
-    @Query(value = """
-            SELECT e.event_date
-            FROM ticket_sales ts
-            JOIN bookings b ON b.id = ts.booking_id
-            JOIN events e ON e.id = b.event_id
-            WHERE ts.id = :saleId
-            """, nativeQuery = true)
-    LocalDateTime findEventDateBySaleId(@Param("saleId") Long saleId);
-
-    @Query(value = """
-            SELECT b.event_id
-            FROM ticket_sales ts
-            JOIN bookings b ON b.id = ts.booking_id
-            WHERE ts.id = :saleId
-            """, nativeQuery = true)
-    Long findEventIdBySaleId(@Param("saleId") Long saleId);
-
-    @Query(value = "SELECT COUNT(*) > 0 FROM ticket_sales WHERE id = :id", nativeQuery = true)
-    boolean existsByIdNative(@Param("id") Long id);
     @Query(value = """
     SELECT
         COALESCE(bi.metadata->>'ticketTier', 'UNSPECIFIED') AS tier,

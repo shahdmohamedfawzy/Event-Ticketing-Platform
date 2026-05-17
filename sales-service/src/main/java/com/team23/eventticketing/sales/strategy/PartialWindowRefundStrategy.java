@@ -9,9 +9,10 @@ public class PartialWindowRefundStrategy implements RefundStrategy {
     @Override
     public RefundResult calculateRefund(TicketSale sale, RefundRequest request, LocalDateTime eventDate) {
         return new RefundResult(
-                sale.getAmount() * 0.5,
+                sale.getAmount().multiply(java.math.BigDecimal.valueOf(0.5)).doubleValue(),
                 "partial_refund",
                 "PartialWindowRefundStrategy"
         );
     }
 }
+

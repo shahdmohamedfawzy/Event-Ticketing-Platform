@@ -36,18 +36,15 @@ public class TicketSale {
     private Long userId;
 
     @Column(nullable = false)
-    private Double amount;
+    private java.math.BigDecimal amount;
 
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(nullable = false)
+    @Enumerated(EnumType.STRING)
     private PaymentMethod method;
 
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(nullable = false)
+    @Enumerated(EnumType.STRING)
     private SaleStatus status;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "transaction_details",columnDefinition = "jsonb")
     private Map<String, Object> transactionDetails;
 
     @Column(name = "created_at",nullable = false)
@@ -68,7 +65,7 @@ public class TicketSale {
             transactionDetails = new HashMap<>();
         }
         if (status == null) {
-            status = SaleStatus.PENDING;
+            status = SaleStatus.PAYMENT_PENDING;
         }
     }
 
@@ -96,11 +93,11 @@ public class TicketSale {
         this.userId = userId;
     }
 
-    public Double getAmount() {
+    public java.math.BigDecimal getAmount() {
         return amount;
     }
 
-    public void setAmount(Double amount) {
+    public void setAmount(java.math.BigDecimal amount) {
         this.amount = amount;
     }
 
@@ -144,3 +141,4 @@ public class TicketSale {
         this.salePromotions = salePromotions;
     }
 }
+

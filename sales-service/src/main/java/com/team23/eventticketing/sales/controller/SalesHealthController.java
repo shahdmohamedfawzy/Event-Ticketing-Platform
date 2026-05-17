@@ -11,3 +11,4 @@ public class SalesHealthController {
         return "OK";
     }
 }
+

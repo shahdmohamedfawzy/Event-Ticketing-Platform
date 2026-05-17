@@ -26,3 +26,4 @@ public class JwtConfigurationManager {
     public String getSecretKey() { return secretKey; }
     public long getExpirationMs() { return expirationMs; }
 }
+
