@@ -2,19 +2,12 @@ package com.team23.eventticketing.booking.repository;
 
 import com.team23.eventticketing.booking.model.Booking;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-import java.time.LocalDateTime;
-import java.util.Optional;
 import com.team23.eventticketing.booking.model.BookingStatus;
 
 @Repository
@@ -35,6 +28,22 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     @Query(value = "SELECT COUNT(*) FROM bookings WHERE event_id = :eventId AND status::text IN ('PENDING', 'CONFIRMED', 'CHECKED_IN', 'COMPLETING', 'PAYMENT_PENDING')", nativeQuery = true)
     Long countActiveBookingsByEventId(@Param("eventId") Long eventId);
+
+    @Query(value = """
+    SELECT
+        COUNT(*) as total_bookings,
+        COALESCE(SUM(total_amount), 0) as total_revenue,
+        COALESCE(AVG(total_amount), 0) as average_booking_amount
+    FROM bookings
+    WHERE event_id = :eventId
+      AND status::text = 'COMPLETED'
+      AND booking_date BETWEEN :startDate AND :endDate
+""", nativeQuery = true)
+    Object[] getEventBookingRevenue(
+            @Param("eventId") Long eventId,
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
 
     @Query(value = "SELECT * FROM bookings WHERE " +
             "(:status IS NULL OR status::text = :status) AND " +

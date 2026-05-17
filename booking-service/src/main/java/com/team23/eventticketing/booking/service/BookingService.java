@@ -8,7 +8,9 @@ import com.team23.eventticketing.booking.model.BookingStatus;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
 import com.team23.eventticketing.contracts.dto.EventDTO;
+import com.team23.eventticketing.contracts.dto.EventBookingRevenueDTO;
 import com.team23.eventticketing.contracts.dto.UserDTO;
+import com.team23.eventticketing.contracts.dto.BookingDTO;
 import com.team23.eventticketing.contracts.events.BookingCancelledEvent;
 import com.team23.eventticketing.contracts.events.BookingPlacedEvent;
 import com.team23.eventticketing.contracts.feign.EventServiceClient;
@@ -48,9 +50,8 @@ import org.springframework.cache.annotation.Cacheable;
 import java.util.HashMap;
 import com.team23.eventticketing.contracts.dto.BookingSummaryDTO;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import com.team23.eventticketing.booking.model.BookingStatus;
 
 @Service
 public class BookingService {
@@ -131,6 +132,10 @@ public class BookingService {
         return bookingRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Booking not found with id: " + id));
+    }
+
+    public BookingDTO getBookingDtoById(Long id) {
+        return toBookingDTO(getBookingById(id));
     }
 
     public List<Booking> getAllBookings() {
@@ -795,5 +800,65 @@ public class BookingService {
         return BigDecimal.valueOf(
                 total == null ? 0.0 : total
         );
+    }
+
+    public EventBookingRevenueDTO getEventBookingRevenueInternal(
+            Long eventId,
+            String startDate,
+            String endDate
+    ) {
+        LocalDate start = LocalDate.parse(startDate);
+        LocalDate end = LocalDate.parse(endDate);
+
+        if (start.isAfter(end)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
+        }
+
+        Object[] row = bookingRepository.getEventBookingRevenue(
+                eventId,
+                start.atStartOfDay(),
+                end.atTime(23, 59, 59)
+        );
+
+        if (row != null && row.length == 1 && row[0] instanceof Object[] nested) {
+            row = nested;
+        }
+
+        Long totalBookings = row == null || row[0] == null ? 0L : ((Number) row[0]).longValue();
+        BigDecimal totalRevenue = toBigDecimal(row == null ? null : row[1]);
+        BigDecimal averageBookingAmount = toBigDecimal(row == null ? null : row[2]);
+
+        EventBookingRevenueDTO dto = new EventBookingRevenueDTO();
+        dto.setTotalBookings(totalBookings);
+        dto.setTotalRevenue(totalRevenue);
+        dto.setAverageBookingAmount(averageBookingAmount);
+        return dto;
+    }
+
+    public int getActiveBookingCountForEventInternal(Long eventId) {
+        Long count = bookingRepository.countActiveBookingsByEventId(eventId);
+        return count == null ? 0 : count.intValue();
+    }
+
+    private BookingDTO toBookingDTO(Booking booking) {
+        BookingDTO dto = new BookingDTO();
+        dto.setId(booking.getId());
+        dto.setUserId(booking.getUserId());
+        dto.setEventId(booking.getEventId());
+        dto.setStatus(booking.getStatus() == null ? null : booking.getStatus().name());
+        dto.setTotalAmount(booking.getTotalAmount());
+        dto.setBookingDate(booking.getBookingDate());
+        dto.setConfirmedAt(booking.getConfirmedAt());
+        return dto;
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (value instanceof BigDecimal bigDecimal) {
+            return bigDecimal.setScale(2, RoundingMode.HALF_UP);
+        }
+        return BigDecimal.valueOf(((Number) value).doubleValue()).setScale(2, RoundingMode.HALF_UP);
     }
 }
