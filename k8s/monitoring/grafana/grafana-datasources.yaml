@@ -7,6 +7,13 @@ data:
   datasources.yaml: |
     apiVersion: 1
     datasources:
+      - name: Loki
+        type: loki
+        uid: loki
+        url: http://loki.monitoring.svc.cluster.local:3100
+        access: proxy
+        isDefault: false
+
       - name: Prometheus
         type: prometheus
         uid: prometheus

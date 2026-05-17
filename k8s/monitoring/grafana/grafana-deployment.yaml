@@ -28,6 +28,15 @@ spec:
               value: admin
             - name: GF_SECURITY_ADMIN_PASSWORD
               value: admin
+          volumeMounts:
+            - name: datasources
+              mountPath: /etc/grafana/provisioning/datasources
+            - name: dashboards-provider
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboards-files
+              mountPath: /var/lib/grafana/dashboards
+            - name: storage
+              mountPath: /var/lib/grafana
           resources:
             requests:
               memory: "256Mi"
@@ -65,6 +74,9 @@ spec:
         - name: dashboards
           configMap:
             name: grafana-dashboards-provider
+        - name: dashboards-files
+          configMap:
+            name: grafana-dashboards-files
         - name: dashboards-data
           configMap:
             name: grafana-dashboards-data
