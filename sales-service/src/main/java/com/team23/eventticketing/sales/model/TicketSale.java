@@ -65,7 +65,7 @@ public class TicketSale {
             transactionDetails = new HashMap<>();
         }
         if (status == null) {
-            status = SaleStatus.PAYMENT_PENDING;
+            status = SaleStatus.PENDING;
         }
     }
 

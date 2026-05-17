@@ -68,7 +68,7 @@ public class TierAnalyticsService {
 
         List<TicketSale> sales = ticketSaleRepository
                 .findByStatusAndCreatedAtBetweenOrderByCreatedAtDesc(
-                        SaleStatus.PAID,
+                        SaleStatus.COMPLETED,
                         start,
                         end
                 );

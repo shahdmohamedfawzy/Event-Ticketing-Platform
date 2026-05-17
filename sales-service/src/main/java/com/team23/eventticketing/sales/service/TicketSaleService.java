@@ -230,7 +230,7 @@ public class TicketSaleService implements TicketSaleSubject {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
         } catch (FeignException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "booking-service unavailable");
+                    "booking-service unavailable: " + e.status() + " " + e.contentUTF8());
         }
 
         if (booking.getStatus() == null ||
@@ -243,10 +243,10 @@ public class TicketSaleService implements TicketSaleSubject {
         }
 
         TicketSale ticketSale = ticketSaleRepository
-                .findByBookingIdAndStatus(bookingId, SaleStatus.PAYMENT_PENDING)
+                .findByBookingIdAndStatus(bookingId, SaleStatus.PENDING)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
-                        "PAYMENT_PENDING TicketSale not found"));
+                        "PENDING TicketSale not found"));
 
         ticketSale.setMethod(request.getMethod());
 
@@ -266,7 +266,7 @@ public class TicketSaleService implements TicketSaleSubject {
 
         if (simulateFailure) {
 
-            ticketSale.setStatus(SaleStatus.PAYMENT_FAILED);
+            ticketSale.setStatus(SaleStatus.FAILED);
 
             TicketSale failed = ticketSaleRepository.save(ticketSale);
 
@@ -293,7 +293,7 @@ public class TicketSaleService implements TicketSaleSubject {
             return failed;
         }
 
-        ticketSale.setStatus(SaleStatus.PAID);
+        ticketSale.setStatus(SaleStatus.COMPLETED);
 
         TicketSale saved = ticketSaleRepository.save(ticketSale);
 
@@ -323,11 +323,11 @@ public class TicketSaleService implements TicketSaleSubject {
         TicketSale sale = ticketSaleRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
-        if (!SaleStatus.PAYMENT_FAILED.equals(sale.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only PAYMENT_FAILED sales can be retried");
+        if (!SaleStatus.FAILED.equals(sale.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only FAILED sales can be retried");
         }
 
-        sale.setStatus(SaleStatus.PAID);
+        sale.setStatus(SaleStatus.COMPLETED);
         Map<String, Object> details = sale.getTransactionDetails();
         if (details == null) details = new HashMap<>();
 
@@ -433,10 +433,10 @@ public class TicketSaleService implements TicketSaleSubject {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Ticket sale not found with id: " + id));
 
-        if (sale.getStatus() != SaleStatus.PAID) {
+        if (sale.getStatus() != SaleStatus.COMPLETED) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Only PAID sales can be refunded. Current status: " + sale.getStatus());
+                    "Only COMPLETED sales can be refunded. Current status: " + sale.getStatus());
         }
 
         sale.setStatus(SaleStatus.REFUNDED);
@@ -457,9 +457,9 @@ public class TicketSaleService implements TicketSaleSubject {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Ticket sale not found with id: " + saleId));
 
-        if (sale.getStatus() != SaleStatus.PAID) {
+        if (sale.getStatus() != SaleStatus.COMPLETED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Only PAID sales can be refunded. Current status: " + sale.getStatus());
+                    "Only COMPLETED sales can be refunded. Current status: " + sale.getStatus());
         }
 
         BookingDTO booking;
