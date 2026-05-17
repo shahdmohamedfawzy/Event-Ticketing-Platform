@@ -3,6 +3,7 @@ package com.team23.eventticketing.ticket.service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
@@ -21,7 +23,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO;
+import com.team23.eventticketing.contracts.feign.BookingServiceClient;
+import com.team23.eventticketing.contracts.dto.BookingDTO;
+import com.team23.eventticketing.contracts.dto.EventDTO;
+import com.team23.eventticketing.contracts.dto.VenueCoordsDTO;
+import com.team23.eventticketing.contracts.feign.BookingServiceClient;
+import com.team23.eventticketing.contracts.feign.EventServiceClient;
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
+import com.team23.eventticketing.ticket.messaging.config.RabbitMQConfig;
 import com.team23.eventticketing.ticket.dto.ScanTicketRequest;
 import com.team23.eventticketing.ticket.dto.TicketAnalyticsDTO;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
@@ -31,10 +40,11 @@ import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.model.TicketScanEvent;
 import com.team23.eventticketing.ticket.model.TicketScanEventKey;
 import com.team23.eventticketing.ticket.model.TicketStatus;
-import com.team23.eventticketing.ticket.adapter.ObjectArrayDtoAdapter;
 import com.team23.eventticketing.ticket.observer.MongoEventLogger;
 import com.team23.eventticketing.ticket.repository.CassandraTicketScanRepository;
 import com.team23.eventticketing.ticket.repository.TicketRepository;
+
+import feign.FeignException;
 
 import java.time.Instant;
 
@@ -46,12 +56,21 @@ public class TicketService {
     private final TicketRepository ticketRepository;
     private final MongoEventLogger mongoEventLogger;
     private final CassandraTicketScanRepository cassandraTicketScanRepository;
+    private final BookingServiceClient bookingServiceClient;
+    private final RabbitTemplate rabbitTemplate;
+    private final EventServiceClient eventServiceClient;
 
     public TicketService(TicketRepository ticketRepository, MongoEventLogger mongoEventLogger,
-                         CassandraTicketScanRepository cassandraTicketScanRepository) {
+                         CassandraTicketScanRepository cassandraTicketScanRepository,
+                         BookingServiceClient bookingServiceClient,
+                         RabbitTemplate rabbitTemplate,
+                         EventServiceClient eventServiceClient) {
         this.ticketRepository = ticketRepository;
         this.mongoEventLogger = mongoEventLogger;
         this.cassandraTicketScanRepository = cassandraTicketScanRepository;
+        this.bookingServiceClient = bookingServiceClient;
+        this.rabbitTemplate = rabbitTemplate;
+        this.eventServiceClient = eventServiceClient;
     }
 
     @Transactional
@@ -198,12 +217,62 @@ public class TicketService {
 
     @Cacheable(value = "ticket-service::S4-F3", key = "#lat + '::' + #lon + '::' + #radiusKm")
     public List<NearbyTicketDTO> findNearbyTickets(Double lat, Double lon, Double radiusKm) {
-        List<Object[]> rows = ticketRepository.findNearbyTickets(lat, lon, radiusKm);
-        ObjectArrayDtoAdapter adapter = new ObjectArrayDtoAdapter();
+        // Step 1: local query — VALID tickets only, no JOIN to other services
+        List<Ticket> validTickets = ticketRepository.findAll().stream()
+                .filter(t -> t.getStatus() == TicketStatus.VALID)
+                .collect(Collectors.toList());
+
+        // request-scoped cache: eventId → (lat, lon, name)
+        Map<Long, double[]> coordsCache = new HashMap<>();
+        Map<Long, String> nameCache = new HashMap<>();
+
         List<NearbyTicketDTO> result = new ArrayList<>();
-        for (Object[] row : rows) {
-            result.add(adapter.adapt(row));
+
+        for (Ticket ticket : validTickets) {
+            try {
+                // Step 2: Feign → booking-service to get eventId
+                BookingDTO booking = bookingServiceClient.getBooking(ticket.getBookingId());
+                Long eventId = booking.getEventId();
+
+                // Step 3: Feign → event-service venue-coords (cached per unique eventId)
+                if (!coordsCache.containsKey(eventId)) {
+                    VenueCoordsDTO coords = eventServiceClient.getEventVenueCoords(eventId);
+                    EventDTO event = eventServiceClient.getEvent(eventId);
+                    if (coords.getVenueLat() != null && coords.getVenueLon() != null) {
+                        coordsCache.put(eventId, new double[]{coords.getVenueLat(), coords.getVenueLon()});
+                        nameCache.put(eventId, event.getName());
+                    }
+                }
+
+                if (!coordsCache.containsKey(eventId)) continue;
+
+                double[] coords = coordsCache.get(eventId);
+                double eLat = coords[0];
+                double eLon = coords[1];
+
+                // Step 4: Euclidean distance × 111, filter by radius
+                double distance = Math.sqrt(
+                        Math.pow(eLat - lat, 2) + Math.pow(eLon - lon, 2)
+                ) * 111;
+
+                if (distance <= radiusKm) {
+                    result.add(NearbyTicketDTO.builder()
+                            .ticketId(ticket.getId())
+                            .attendeeName(ticket.getAttendeeName())
+                            .bookingId(ticket.getBookingId())
+                            .eventName(nameCache.get(eventId))
+                            .eventLat(eLat)
+                            .eventLon(eLon)
+                            .distanceKm(distance)
+                            .build());
+                }
+            } catch (FeignException e) {
+                log.warn("Skipping ticket {} due to Feign error: {}", ticket.getId(), e.getMessage());
+            }
         }
+
+        // sort ascending by distanceKm
+        result.sort(Comparator.comparingDouble(NearbyTicketDTO::getDistanceKm));
         return result;
     }
 
@@ -213,8 +282,13 @@ public class TicketService {
     })
     @Transactional
     public int batchIssueTickets(Long bookingId, List<CreateTicketRequest> ticketRequests) {
-        if (ticketRepository.existsBookingById(bookingId) == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        try {
+            bookingServiceClient.getBooking(bookingId);
+        } catch (feign.FeignException e) {
+            if (e.status() == 404) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+            }
+            throw e;
         }
 
         List<String> codes = ticketRequests.stream()
@@ -239,6 +313,14 @@ public class TicketService {
         }).collect(Collectors.toList());
 
         ticketRepository.saveAll(tickets);
+
+        tickets.forEach(t -> rabbitTemplate.convertAndSend(
+                RabbitMQConfig.TICKET_EXCHANGE,
+                RabbitMQConfig.TICKET_ISSUED_KEY,
+                Map.of("ticketId", t.getId(), "bookingId", bookingId,
+                        "attendeeName", t.getAttendeeName(), "ticketCode", t.getTicketCode())
+        ));
+
         mongoEventLogger.onEvent("BATCH_ISSUED", Map.of("bookingId", bookingId, "count", tickets.size()));
         return tickets.size();
     }
