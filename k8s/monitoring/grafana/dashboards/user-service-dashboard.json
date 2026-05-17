@@ -1,14 +1,8 @@
 {
-<<<<<<< feat/M3/user/S1-READ-DB/55-1393
-  "uid": "user-service-dashboard",
-  "title": "User Service Dashboard",
-  "tags": ["eventticketing", "user-service"],
-=======
   "title": "User Service",
   "uid": "user-service",
   "tags": ["user-service", "eventticketing"],
   "timezone": "browser",
->>>>>>> user-service-3
   "schemaVersion": 36,
   "version": 1,
   "refresh": "10s",
@@ -34,63 +28,8 @@
   "panels": [
     {
       "id": 1,
-      "title": "Error Rate per Minute",
-      "description": "Errors per second from user-service. Spikes indicate booking-service failures being caught by try-catch blocks.",
+      "title": "HTTP Request Rate",
       "type": "timeseries",
-<<<<<<< feat/M3/user/S1-READ-DB/55-1393
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 0
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(rate({app=\"eventticketing\", service=\"user-service\", level=\"ERROR\"}[1m]))",
-          "legendFormat": "errors/sec"
-        }
-      ]
-    },
-    {
-      "id": 2,
-      "title": "Feign Calls to booking-service",
-      "description": "Total number of outbound Feign calls from user-service to booking-service in the last 5 minutes.",
-      "type": "stat",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 0
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "count_over_time({app=\"eventticketing\", service=\"user-service\"} |= \"bookingServiceClient\" [5m])",
-          "legendFormat": "feign calls"
-        }
-      ]
-    },
-    {
-      "id": 3,
-      "title": "Request Trace by Correlation ID",
-      "description": "Shows all log lines for one specific request. Type a correlation ID in the variable box above.",
-      "type": "logs",
-      "gridPos": {
-        "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 8
-      },
-=======
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -164,20 +103,10 @@
       "id": 6,
       "title": "Feign Call Outcomes",
       "type": "logs",
->>>>>>> user-service-3
       "datasource": {
         "type": "loki",
         "uid": "loki"
       },
-<<<<<<< feat/M3/user/S1-READ-DB/55-1393
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | correlationId=~\"$correlationId\"",
-          "legendFormat": ""
-        }
-      ]
-=======
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
       "targets": [{
         "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | message =~ \"Feign.*\"",
@@ -193,7 +122,6 @@
         "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | routingKey != \"\"",
         "datasource": { "type": "loki", "uid": "loki" }
       }]
->>>>>>> user-service-3
     }
   ]
 }
