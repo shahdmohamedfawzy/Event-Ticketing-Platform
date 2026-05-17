@@ -1,26 +1,33 @@
 package com.team23.eventticketing.booking.service;
 
-import com.team23.eventticketing.booking.repository.BookingRepository;
+import com.team23.eventticketing.booking.messaging.config.RabbitMQConfig;
+import com.team23.eventticketing.contracts.events.BookingCancelledEvent;
+import com.team23.eventticketing.contracts.events.BookingCompletedEvent;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 @Component
 public class CrossServiceWriter {
 
-    private final BookingRepository bookingRepository;
+    private final RabbitTemplate rabbitTemplate;
 
-    public CrossServiceWriter(BookingRepository bookingRepository) {
-        this.bookingRepository = bookingRepository;
+    public CrossServiceWriter(RabbitTemplate rabbitTemplate) {
+        this.rabbitTemplate = rabbitTemplate;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void createPendingTicketSale(Long bookingId, Long userId, Double amount) {
-        bookingRepository.createPendingTicketSale(bookingId, userId, amount);
+        rabbitTemplate.convertAndSend(
+                RabbitMQConfig.BOOKING_EXCHANGE,
+                RabbitMQConfig.BOOKING_COMPLETED_KEY,
+                new BookingCompletedEvent(bookingId, userId, null, amount)
+        );
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void cancelValidTickets(Long bookingId) {
-        bookingRepository.cancelValidTickets(bookingId);
+        rabbitTemplate.convertAndSend(
+                RabbitMQConfig.BOOKING_EXCHANGE,
+                RabbitMQConfig.BOOKING_CANCELLED_KEY,
+                new BookingCancelledEvent(bookingId, null, null, "booking cancelled")
+        );
     }
 }

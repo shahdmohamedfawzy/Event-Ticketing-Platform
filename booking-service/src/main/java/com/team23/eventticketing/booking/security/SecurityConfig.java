@@ -28,7 +28,6 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/**").permitAll()
                         .requestMatchers("/api/bookings/health", "/health").permitAll()
                         .requestMatchers("/error").permitAll()
-
                         // M3 internal Feign endpoints called by user-service
                         .requestMatchers(
                                 "/api/bookings/user/*/summary",

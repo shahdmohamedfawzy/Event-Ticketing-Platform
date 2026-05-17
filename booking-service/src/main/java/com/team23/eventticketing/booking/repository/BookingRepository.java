@@ -11,10 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
-import java.time.LocalDateTime;
-import java.util.Optional;
 import com.team23.eventticketing.booking.model.BookingStatus;
 
 @Repository
@@ -31,22 +27,40 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     """, nativeQuery = true)
     List<Object[]> getAnalyticsData(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
+    default List<Map<String, Object>> findEventByIdNative(Long eventId) {
+        throw new UnsupportedOperationException("Use EventServiceClient for event lookup");
+    }
 
+    default List<Map<String, Object>> findEventForGraphById(Long eventId) {
+        throw new UnsupportedOperationException("Use EventServiceClient for event lookup");
+    }
 
-    @Query(value = "SELECT id, status FROM events WHERE id = :eventId", nativeQuery = true)
-    List<Map<String, Object>> findEventByIdNative(@Param("eventId") Long eventId);
+    default List<Map<String, Object>> findUserByIdNative(Long userId) {
+        throw new UnsupportedOperationException("Use UserServiceClient for user lookup");
+    }
 
-    @Query(value = "SELECT id, name, category FROM events WHERE id = :eventId", nativeQuery = true)
-    List<Map<String, Object>> findEventForGraphById(@Param("eventId") Long eventId);
+    default Double findAverageSessionCapacityByEventId(Long eventId) {
+        throw new UnsupportedOperationException("Use EventServiceClient for event session capacity");
+    }
 
-    @Query(value = "SELECT id, name FROM users WHERE id = :userId", nativeQuery = true)
-    List<Map<String, Object>> findUserByIdNative(@Param("userId") Long userId);
-
-    @Query(value = "SELECT AVG(capacity) FROM event_sessions WHERE event_id = :eventId", nativeQuery = true)
-    Double findAverageSessionCapacityByEventId(@Param("eventId") Long eventId);
-
-    @Query(value = "SELECT COUNT(*) FROM bookings WHERE event_id = :eventId AND status::text IN ('PENDING', 'CONFIRMED', 'CHECKED_IN')", nativeQuery = true)
+    @Query(value = "SELECT COUNT(*) FROM bookings WHERE event_id = :eventId AND status::text IN ('PENDING', 'CONFIRMED', 'CHECKED_IN', 'COMPLETING', 'PAYMENT_PENDING')", nativeQuery = true)
     Long countActiveBookingsByEventId(@Param("eventId") Long eventId);
+
+    @Query(value = """
+    SELECT
+        COUNT(*) as total_bookings,
+        COALESCE(SUM(total_amount), 0) as total_revenue,
+        COALESCE(AVG(total_amount), 0) as average_booking_amount
+    FROM bookings
+    WHERE event_id = :eventId
+      AND status::text = 'COMPLETED'
+      AND booking_date BETWEEN :startDate AND :endDate
+""", nativeQuery = true)
+    Object[] getEventBookingRevenue(
+            @Param("eventId") Long eventId,
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate
+    );
 
     @Query(value = "SELECT * FROM bookings WHERE " +
             "(:status IS NULL OR status::text = :status) AND " +
@@ -61,26 +75,21 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = "SELECT * FROM bookings WHERE metadata ->> :key = :value", nativeQuery = true)
     List<Booking> findByMetadataKeyValue(@Param("key") String key, @Param("value") String value);
 
-    @Query(value = "SELECT COUNT(*) FROM users WHERE id = :userId", nativeQuery = true)
-    Integer countUserById(@Param("userId") Long userId);
+    default Integer countUserById(Long userId) {
+        throw new UnsupportedOperationException("Use UserServiceClient for user lookup");
+    }
 
-    @Query(value = """
-    SELECT id, name, category::text, event_date
-    FROM events
-    WHERE id IN (:eventIds)
-    """, nativeQuery = true)
-    List<Object[]> findRecommendationEventDetails(@Param("eventIds") List<Long> eventIds);
+    default List<Object[]> findRecommendationEventDetails(List<Long> eventIds) {
+        throw new UnsupportedOperationException("Use EventServiceClient for event details");
+    }
 
-    @Modifying
-    @Transactional
-    @Query(value = "UPDATE tickets SET status = 'CANCELLED' WHERE booking_id = :bookingId AND status = 'VALID'", nativeQuery = true)
-    void cancelValidTickets(@Param("bookingId") Long bookingId);
+    default void cancelValidTickets(Long bookingId) {
+        throw new UnsupportedOperationException("Publish booking.cancelled instead of mutating ticket data");
+    }
 
-    @Modifying
-    @Transactional
-    @Query(value = "INSERT INTO ticket_sales (booking_id, user_id, amount, method, status, created_at) " +
-            "VALUES (:bookingId, :userId, :amount, 'CREDIT_CARD', 'PENDING', NOW())", nativeQuery = true)
-    void createPendingTicketSale(@Param("bookingId") Long bookingId, @Param("userId") Long userId, @Param("amount") Double amount);
+    default void createPendingTicketSale(Long bookingId, Long userId, Double amount) {
+        throw new UnsupportedOperationException("Publish booking.completed instead of mutating sales data");
+    }
     @Query(value = """
     SELECT
         COUNT(*) as total_bookings,
