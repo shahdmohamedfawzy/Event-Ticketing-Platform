@@ -422,7 +422,12 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Category must not be blank");
         }
 
-        String cacheKey = "user-service::S1-F9::" + category.trim() + "::" + minBookings;
+        if (minBookings < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "minBookings must be >= 0");
+        }
+
+        String normalizedCategory = category.trim();
+        String cacheKey = "user-service::S1-F9::" + normalizedCategory + "::" + minBookings;
 
         Object cached = cacheUtils.get(cacheKey);
         if (cached != null) {
@@ -436,14 +441,27 @@ public class UserService {
             }
         }
 
-        List<User> categoryUsers = userRepository.findUsersByFavoriteCategory(category.trim());
+        List<User> categoryUsers = userRepository.findUsersByFavoriteCategory(normalizedCategory);
+
+        if (minBookings == 0) {
+            try {
+                cacheUtils.put(cacheKey, objectMapper.writeValueAsString(categoryUsers), 600);
+            } catch (Exception e) {
+                log.warn("Redis write failed for S1-F9: {}", e.getMessage());
+            }
+            return categoryUsers;
+        }
 
         List<User> result = new ArrayList<>();
 
         for (User user : categoryUsers) {
             MDC.put("userId", user.getId().toString());
             try {
-                log.info("Feign call -> booking-service:getTotalBookingCount userId={} status=COMPLETED", user.getId());
+                log.info(
+                        "Feign call -> booking-service:getTotalBookingCount userId={} status=COMPLETED",
+                        user.getId()
+                );
+
                 long completedBookings = bookingServiceClient.getTotalBookingCount(
                         user.getId(),
                         "COMPLETED"
