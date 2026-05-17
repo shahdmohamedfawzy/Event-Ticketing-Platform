@@ -270,6 +270,11 @@ public class EventService {
 
     // ── [S2-F3] Get Event Booking Revenue Summary ─────────────────────────────
     public EventRevenueDTO getEventRevenue(Long id, LocalDate startDate, LocalDate endDate) {
+
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Start date cannot be after end date");
+        }
+
         String key = "event-service::S2-F3::" + id + "_" + startDate + "_" + endDate;
         EventRevenueDTO cached = getFromCacheClass(key, EventRevenueDTO.class);
         if (cached != null) return cached;
