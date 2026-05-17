@@ -1,10 +1,12 @@
 spring:
-  # M3 lazy Feign resolution — prevents startup failure for unused clients
+  application:
+    name: sales-service
+
+  # M3 lazy Feign resolution - prevents startup failure for unused clients
   cloud:
     openfeign:
       lazy-attributes-resolution: true
-  application:
-    name: sales-service
+
   autoconfigure:
     exclude:
       - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
@@ -23,11 +25,17 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
+  sql:
+    init:
+      mode: never
+
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
       password: ${SPRING_DATA_REDIS_PASSWORD:redispass}
+      repositories:
+        enabled: false
     mongodb:
       uri: ${SPRING_DATA_MONGODB_URI:mongodb://root:rootpass@localhost:27017/eventticketingmongo?authSource=admin}
 
@@ -62,6 +70,10 @@ feign:
     url: ${FEIGN_BOOKING_SERVICE_URL:http://localhost:8083}
   event-service:
     url: ${FEIGN_EVENT_SERVICE_URL:http://localhost:8082}
+  sales-service:
+    url: ${FEIGN_SALES_SERVICE_URL:http://localhost:8085}
+  ticket-service:
+    url: ${FEIGN_TICKET_SERVICE_URL:http://localhost:8084}
 
 management:
   endpoints:

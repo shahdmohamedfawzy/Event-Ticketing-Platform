@@ -23,3 +23,4 @@ public class TokenExtractionHandler extends AuthHandler {
         } catch (IOException ignored) {}
     }
 }
+

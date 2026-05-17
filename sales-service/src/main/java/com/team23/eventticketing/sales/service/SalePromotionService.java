@@ -169,7 +169,7 @@ public class SalePromotionService implements TicketSaleSubject {
                         HttpStatus.NOT_FOUND, "Ticket sale not found with id: " + saleId));
 
         // b) Validate sale status is PENDING
-        if (sale.getStatus() != SaleStatus.PENDING) {
+        if (sale.getStatus() != SaleStatus.PAYMENT_PENDING) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Cannot apply promotion to a completed/cancelled sale");
@@ -204,13 +204,13 @@ public class SalePromotionService implements TicketSaleSubject {
         double discount;
 
         if (promotion.getDiscountType() == DiscountType.PERCENTAGE) {
-            discount = sale.getAmount() * promotion.getDiscountValue() / 100;
+            discount = sale.getAmount().multiply(java.math.BigDecimal.valueOf(promotion.getDiscountValue())).divide(java.math.BigDecimal.valueOf(100)).doubleValue();
 
             // cap percentage too (safe)
-            discount = Math.min(discount, sale.getAmount());
+            discount = Math.min(discount, sale.getAmount().doubleValue());
 
         } else {
-            discount = Math.min(promotion.getDiscountValue(), sale.getAmount());
+            discount = Math.min(promotion.getDiscountValue(), sale.getAmount().doubleValue());
         }
         // g) Create SalePromotion join entity
         SalePromotion salePromotion = new SalePromotion();
@@ -256,3 +256,4 @@ public class SalePromotionService implements TicketSaleSubject {
         return saved;
     }
 }
+

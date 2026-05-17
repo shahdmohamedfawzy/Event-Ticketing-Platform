@@ -46,15 +46,15 @@ public interface TicketSaleRepository extends JpaRepository<TicketSale, Long> {
             SELECT ts.method, COUNT(ts.id), COALESCE(SUM(ts.amount), 0)
             FROM ticket_sales ts
             WHERE ts.user_id = :userId
-              AND ts.status = 'COMPLETED'
+              AND ts.status = 'PAID'
             GROUP BY ts.method
             """, nativeQuery = true)
     List<Object[]> getCompletedSalesSummaryGroupedByMethod(@Param("userId") Long userId);
 
     @Query(value = """
             SELECT
-                COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN amount ELSE 0 END), 0),
-                COALESCE(COUNT(CASE WHEN status = 'COMPLETED' THEN 1 END), 0),
+                COALESCE(SUM(CASE WHEN status = 'PAID' THEN amount ELSE 0 END), 0),
+                COALESCE(COUNT(CASE WHEN status = 'PAID' THEN 1 END), 0),
                 COALESCE(SUM(CASE WHEN status = 'REFUNDED' THEN amount ELSE 0 END), 0),
                 COALESCE(COUNT(CASE WHEN status = 'REFUNDED' THEN 1 END), 0)
             FROM ticket_sales

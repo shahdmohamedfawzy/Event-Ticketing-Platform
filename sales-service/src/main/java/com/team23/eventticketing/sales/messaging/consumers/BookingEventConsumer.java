@@ -33,6 +33,7 @@ import java.util.Optional;
 public class BookingEventConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(BookingEventConsumer.class);
+
     private final ProcessedEventRepository processedEventRepository;
     private final TicketSaleRepository ticketSaleRepository;
     private final PaymentEventPublisher paymentEventPublisher;
@@ -48,20 +49,47 @@ public class BookingEventConsumer {
         this.processedEventRepository = processedEventRepository;
         this.ticketSaleRepository = ticketSaleRepository;
         this.paymentEventPublisher = paymentEventPublisher;
-        this.userServiceClient = userServiceClient;
         this.mongoEventLogger = mongoEventLogger;
+        this.userServiceClient = userServiceClient;
     }
 
     @RabbitListener(queues = RabbitMQConfig.PAYMENT_SAGA_QUEUE)
     @Transactional
-    public void handleBookingCompleted(
-            BookingCompletedEvent event,
+    public void handleBookingEvent(
+            Map<String, Object> payload,
             @Header(AmqpHeaders.RECEIVED_ROUTING_KEY) String routingKey,
             @Header(value = "X-Correlation-ID", required = false) String correlationId) {
 
-        if (!RabbitMQConfig.BOOKING_COMPLETED_KEY.equals(routingKey)) {
+        if (RabbitMQConfig.BOOKING_COMPLETED_KEY.equals(routingKey)) {
+            BookingCompletedEvent event = new BookingCompletedEvent(
+                    toLong(payload.get("bookingId")),
+                    toLong(payload.get("userId")),
+                    toLong(payload.get("eventId")),
+                    toDouble(payload.get("totalAmount"))
+            );
+
+            processBookingCompleted(event, routingKey, correlationId);
             return;
         }
+
+        if (RabbitMQConfig.BOOKING_CANCELLED_KEY.equals(routingKey)) {
+            BookingCancelledEvent event = new BookingCancelledEvent(
+                    toLong(payload.get("bookingId")),
+                    toLong(payload.get("userId")),
+                    String.valueOf(payload.getOrDefault("reason", "booking cancelled"))
+            );
+
+            processBookingCancelled(event, routingKey, correlationId);
+            return;
+        }
+
+        log.warn("Ignoring unsupported booking event routingKey={} payload={}", routingKey, payload);
+    }
+
+    private void processBookingCompleted(
+            BookingCompletedEvent event,
+            String routingKey,
+            String correlationId) {
 
         MDC.put("correlationId", correlationId != null ? correlationId : "none");
         MDC.put("routingKey", routingKey);
@@ -100,8 +128,8 @@ public class BookingEventConsumer {
             TicketSale sale = new TicketSale();
             sale.setBookingId(event.bookingId());
             sale.setUserId(event.userId());
-            sale.setAmount(amount.doubleValue());
-            sale.setStatus(SaleStatus.PENDING);
+            sale.setAmount(amount);
+            sale.setStatus(SaleStatus.PAYMENT_PENDING);
             sale.setMethod(PaymentMethod.CREDIT_CARD);
 
             Map<String, Object> details = new HashMap<>();
@@ -112,6 +140,7 @@ public class BookingEventConsumer {
             sale.setTransactionDetails(details);
 
             TicketSale saved = ticketSaleRepository.save(sale);
+
             Map<String, Object> createdPayload = new HashMap<>();
             createdPayload.put("saleId", saved.getId());
             createdPayload.put("bookingId", saved.getBookingId());
@@ -132,23 +161,18 @@ public class BookingEventConsumer {
                     saved.getId(), event.bookingId(), amount);
 
         } catch (Exception e) {
-            log.error("Failed to process booking.completed bookingId={}: {}", event.bookingId(), e.getMessage(), e);
+            log.error("Failed to process booking.completed bookingId={}: {}",
+                    event.bookingId(), e.getMessage(), e);
             throw e;
         } finally {
             MDC.clear();
         }
     }
 
-    @RabbitListener(queues = RabbitMQConfig.PAYMENT_SAGA_QUEUE)
-    @Transactional
-    public void handleBookingCancelled(
+    private void processBookingCancelled(
             BookingCancelledEvent event,
-            @Header(AmqpHeaders.RECEIVED_ROUTING_KEY) String routingKey,
-            @Header(value = "X-Correlation-ID", required = false) String correlationId) {
-
-        if (!RabbitMQConfig.BOOKING_CANCELLED_KEY.equals(routingKey)) {
-            return;
-        }
+            String routingKey,
+            String correlationId) {
 
         MDC.put("correlationId", correlationId != null ? correlationId : "none");
         MDC.put("routingKey", routingKey);
@@ -174,7 +198,7 @@ public class BookingEventConsumer {
             TicketSale sale = saleOpt.get();
             MDC.put("saleId", String.valueOf(sale.getId()));
 
-            if (sale.getStatus() != SaleStatus.PENDING && sale.getStatus() != SaleStatus.COMPLETED) {
+            if (sale.getStatus() != SaleStatus.PAYMENT_PENDING && sale.getStatus() != SaleStatus.PAID) {
                 log.info("TicketSale saleId={} status={} is not refundable, skipping",
                         sale.getId(), sale.getStatus());
                 processedEventRepository.save(new ProcessedEvent(idempotencyKey));
@@ -182,7 +206,7 @@ public class BookingEventConsumer {
             }
 
             BigDecimal refundAmount = sale.getAmount() != null
-                    ? BigDecimal.valueOf(sale.getAmount())
+                    ? sale.getAmount()
                     : BigDecimal.ZERO;
 
             Map<String, Object> details = sale.getTransactionDetails() != null
@@ -197,6 +221,7 @@ public class BookingEventConsumer {
             sale.setStatus(SaleStatus.REFUNDED);
             sale.setTransactionDetails(details);
             ticketSaleRepository.save(sale);
+
             Map<String, Object> refundedPayload = new HashMap<>();
             refundedPayload.put("saleId", sale.getId());
             refundedPayload.put("bookingId", sale.getBookingId());
@@ -217,11 +242,37 @@ public class BookingEventConsumer {
                     sale.getId(), event.bookingId(), refundAmount);
 
         } catch (Exception e) {
-            log.error("Failed to process booking.cancelled bookingId={}: {}", event.bookingId(), e.getMessage(), e);
+            log.error("Failed to process booking.cancelled bookingId={}: {}",
+                    event.bookingId(), e.getMessage(), e);
             throw e;
         } finally {
             MDC.clear();
         }
     }
+
+    private Long toLong(Object value) {
+        if (value == null) {
+            throw new IllegalArgumentException("Required numeric value is missing");
+        }
+
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+
+        return Long.valueOf(value.toString());
+    }
+
+    private Double toDouble(Object value) {
+        if (value == null) {
+            return 0.0;
+        }
+
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+
+        return Double.valueOf(value.toString());
+    }
 }
+
 

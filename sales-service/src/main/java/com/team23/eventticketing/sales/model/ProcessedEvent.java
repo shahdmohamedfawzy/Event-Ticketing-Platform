@@ -44,3 +44,4 @@ public class ProcessedEvent {
     public LocalDateTime getProcessedAt() { return processedAt; }
     public void setProcessedAt(LocalDateTime processedAt) { this.processedAt = processedAt; }
 }
+

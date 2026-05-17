@@ -7,3 +7,4 @@ public interface ProcessedEventRepository extends JpaRepository<ProcessedEvent, 
 
     boolean existsByEventId(String eventId);
 }
+
