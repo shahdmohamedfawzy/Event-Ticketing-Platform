@@ -1,5 +1,6 @@
 package com.team23.eventticketing.ticket.service;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -22,20 +23,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO;
-import com.team23.eventticketing.contracts.feign.BookingServiceClient;
 import com.team23.eventticketing.contracts.dto.BookingDTO;
 import com.team23.eventticketing.contracts.dto.EventDTO;
+import com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO;
 import com.team23.eventticketing.contracts.dto.VenueCoordsDTO;
+import com.team23.eventticketing.contracts.events.TicketCancelledEvent;
+import com.team23.eventticketing.contracts.events.TicketIssuedEvent;
+import com.team23.eventticketing.contracts.events.TicketStatusChangedEvent;
 import com.team23.eventticketing.contracts.feign.BookingServiceClient;
 import com.team23.eventticketing.contracts.feign.EventServiceClient;
 import com.team23.eventticketing.ticket.dto.CreateTicketRequest;
-import com.team23.eventticketing.ticket.messaging.config.RabbitMQConfig;
-import com.team23.eventticketing.ticket.dto.ScanTicketRequest;
-import com.team23.eventticketing.ticket.dto.TicketAnalyticsDTO;
 import com.team23.eventticketing.ticket.dto.EventAttendanceSummaryDTO;
 import com.team23.eventticketing.ticket.dto.NearbyTicketDTO;
+import com.team23.eventticketing.ticket.dto.ScanTicketRequest;
+import com.team23.eventticketing.ticket.dto.TicketAnalyticsDTO;
 import com.team23.eventticketing.ticket.dto.UnusedTicketDTO;
+import com.team23.eventticketing.ticket.messaging.config.RabbitMQConfig;
 import com.team23.eventticketing.ticket.model.Ticket;
 import com.team23.eventticketing.ticket.model.TicketScanEvent;
 import com.team23.eventticketing.ticket.model.TicketScanEventKey;
@@ -45,8 +48,6 @@ import com.team23.eventticketing.ticket.repository.CassandraTicketScanRepository
 import com.team23.eventticketing.ticket.repository.TicketRepository;
 
 import feign.FeignException;
-
-import java.time.Instant;
 
 @Service
 public class TicketService {
@@ -96,7 +97,6 @@ public class TicketService {
         Ticket existing = ticketRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found with id: " + id));
 
-        // Validate unique constraint on ticketCode - only check if code is being changed
         String newCode = ticket.getTicketCode();
         String existingCode = existing.getTicketCode();
         if (newCode != null && !newCode.equals(existingCode)) {
@@ -115,6 +115,7 @@ public class TicketService {
         if (newCode != null) {
             existing.setTicketCode(newCode);
         }
+        TicketStatus previousStatus = existing.getStatus();
         if (ticket.getStatus() != null) {
             existing.setStatus(ticket.getStatus());
         }
@@ -125,6 +126,9 @@ public class TicketService {
         try {
             Ticket saved = ticketRepository.save(existing);
             mongoEventLogger.onEvent("TICKET_UPDATED", saved);
+            if (ticket.getStatus() != null && ticket.getStatus() != previousStatus) {
+                publishTicketStatusChanged(saved, saved.getStatus().name());
+            }
             return saved;
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Update failed: " + e.getMessage());
@@ -137,29 +141,29 @@ public class TicketService {
         mongoEventLogger.onEvent("TICKET_DELETED", Map.of("ticketId", id));
     }
 
+    // S4-F2: issue ticket — Feign-validate booking, populate eventId, publish ticket.issued.
     @Caching(evict = {
         @CacheEvict(value = "ticket-service::S4-F1", allEntries = true),
-        @CacheEvict(value = "ticket-service::S4-F6", allEntries = true)
+        @CacheEvict(value = "ticket-service::S4-F6", allEntries = true),
+        @CacheEvict(value = "ticket-service::S4-F8", allEntries = true),
+        @CacheEvict(value = "ticket-service::S4-READ-DB::event-summary", allEntries = true)
     })
     @Transactional
     public Ticket issueTicket(Long bookingId, Ticket ticket) {
-        // Verify booking exists using native SQL query
-        if (ticketRepository.existsBookingById(bookingId) == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
-        }
+        BookingDTO booking = fetchBookingOr404(bookingId);
 
-        // Check for duplicate ticket code
-        if (ticket.getTicketCode() != null && !ticketRepository.findByTicketCodeIn(List.of(ticket.getTicketCode())).isEmpty()) {
+        if (ticket.getTicketCode() != null
+                && !ticketRepository.findByTicketCodeIn(List.of(ticket.getTicketCode())).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate ticket codes found");
         }
 
-        // Set booking ID and initial status
         ticket.setBookingId(bookingId);
-        ticket.setStatus(com.team23.eventticketing.ticket.model.TicketStatus.VALID);
-        // issuedAt will be set by @PrePersist hook
+        ticket.setEventId(booking.getEventId());
+        ticket.setStatus(TicketStatus.VALID);
 
         Ticket savedTicket = ticketRepository.save(ticket);
         mongoEventLogger.onEvent("TICKET_ISSUED", savedTicket);
+        publishTicketIssued(savedTicket);
         return savedTicket;
     }
 
@@ -169,8 +173,7 @@ public class TicketService {
             return ticketRepository.findByIssuedAtBetweenOrderByIssuedAtAsc(startDate, endDate);
         } else {
             try {
-                com.team23.eventticketing.ticket.model.TicketStatus ticketStatus = 
-                    com.team23.eventticketing.ticket.model.TicketStatus.valueOf(status.toUpperCase());
+                TicketStatus ticketStatus = TicketStatus.valueOf(status.toUpperCase());
                 return ticketRepository.findByIssuedAtBetweenAndStatusOrderByIssuedAtAsc(startDate, endDate, ticketStatus);
             } catch (IllegalArgumentException e) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status value: " + status);
@@ -191,14 +194,10 @@ public class TicketService {
         return count;
     }
 
+    // S4-F1: latest ticket for booking — Feign-validate booking (no cross-service SQL).
     @Cacheable(value = "ticket-service::S4-F1", key = "#bookingId")
     public Ticket getLatestTicketForBooking(Long bookingId) {
-        // Verify booking exists using native SQL query
-        if (ticketRepository.existsBookingById(bookingId) == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
-        }
-
-        // Find and return the latest ticket for this booking
+        fetchBookingOr404(bookingId);
         return ticketRepository.findFirstByBookingIdOrderByIssuedAtDesc(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for booking: " + bookingId));
     }
@@ -207,22 +206,31 @@ public class TicketService {
         return (int) ticketRepository.countByBookingIdAndStatus(bookingId, TicketStatus.USED);
     }
 
+    // S4-F8 / S4-READ-DB: event ticket summary — LOCAL ONLY via denormalized tickets.eventId.
     @Cacheable(value = "ticket-service::S4-READ-DB::event-summary", key = "#eventId")
     public EventTicketSummaryDTO getEventTicketSummary(Long eventId) {
-        EventTicketSummaryDTO summary = new EventTicketSummaryDTO();
-        summary.setTotalTicketsSold(ticketRepository.countByEventId(eventId));
-        summary.setUsedCount(ticketRepository.countByEventIdAndStatus(eventId, TicketStatus.USED));
-        return summary;
+        EventAttendanceSummaryDTO local = computeEventAttendanceSummary(eventId);
+
+        EventTicketSummaryDTO dto = new EventTicketSummaryDTO();
+        dto.setEventId(eventId);
+        dto.setTotalTickets(local.getTotalTickets() == null ? 0L : local.getTotalTickets().longValue());
+        dto.setUsedTickets(local.getUsedTickets() == null ? 0L : local.getUsedTickets().longValue());
+        dto.setValidTickets(local.getValidTickets() == null ? 0L : local.getValidTickets().longValue());
+        dto.setAttendanceRate(local.getAttendanceRate() == null ? 0.0 : local.getAttendanceRate());
+        dto.setLastCheckIn(local.getLastCheckIn());
+        // Backward-compat fields consumed by sales-service Feign client
+        dto.setTotalTicketsSold(ticketRepository.countByEventId(eventId));
+        dto.setUsedCount(ticketRepository.countByEventIdAndStatus(eventId, TicketStatus.USED));
+        return dto;
     }
 
+    // S4-F3: nearby tickets — local VALID query + Feign booking + Feign venue-coords.
     @Cacheable(value = "ticket-service::S4-F3", key = "#lat + '::' + #lon + '::' + #radiusKm")
     public List<NearbyTicketDTO> findNearbyTickets(Double lat, Double lon, Double radiusKm) {
-        // Step 1: local query — VALID tickets only, no JOIN to other services
         List<Ticket> validTickets = ticketRepository.findAll().stream()
                 .filter(t -> t.getStatus() == TicketStatus.VALID)
                 .collect(Collectors.toList());
 
-        // request-scoped cache: eventId → (lat, lon, name)
         Map<Long, double[]> coordsCache = new HashMap<>();
         Map<Long, String> nameCache = new HashMap<>();
 
@@ -230,11 +238,13 @@ public class TicketService {
 
         for (Ticket ticket : validTickets) {
             try {
-                // Step 2: Feign → booking-service to get eventId
-                BookingDTO booking = bookingServiceClient.getBooking(ticket.getBookingId());
-                Long eventId = booking.getEventId();
+                Long eventId = ticket.getEventId();
+                if (eventId == null) {
+                    BookingDTO booking = bookingServiceClient.getBooking(ticket.getBookingId());
+                    eventId = booking.getEventId();
+                }
+                if (eventId == null) continue;
 
-                // Step 3: Feign → event-service venue-coords (cached per unique eventId)
                 if (!coordsCache.containsKey(eventId)) {
                     VenueCoordsDTO coords = eventServiceClient.getEventVenueCoords(eventId);
                     EventDTO event = eventServiceClient.getEvent(eventId);
@@ -250,7 +260,6 @@ public class TicketService {
                 double eLat = coords[0];
                 double eLon = coords[1];
 
-                // Step 4: Euclidean distance × 111, filter by radius
                 double distance = Math.sqrt(
                         Math.pow(eLat - lat, 2) + Math.pow(eLon - lon, 2)
                 ) * 111;
@@ -271,25 +280,21 @@ public class TicketService {
             }
         }
 
-        // sort ascending by distanceKm
         result.sort(Comparator.comparingDouble(NearbyTicketDTO::getDistanceKm));
         return result;
     }
 
+    // S4-F4: batch issue — Feign-validate booking, dedup codes, populate eventId, publish per-ticket.
     @Caching(evict = {
         @CacheEvict(value = "ticket-service::S4-F1", allEntries = true),
-        @CacheEvict(value = "ticket-service::S4-F6", allEntries = true)
+        @CacheEvict(value = "ticket-service::S4-F6", allEntries = true),
+        @CacheEvict(value = "ticket-service::S4-F8", allEntries = true),
+        @CacheEvict(value = "ticket-service::S4-READ-DB::event-summary", allEntries = true)
     })
     @Transactional
     public int batchIssueTickets(Long bookingId, List<CreateTicketRequest> ticketRequests) {
-        try {
-            bookingServiceClient.getBooking(bookingId);
-        } catch (feign.FeignException e) {
-            if (e.status() == 404) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
-            }
-            throw e;
-        }
+        BookingDTO booking = fetchBookingOr404(bookingId);
+        Long eventId = booking.getEventId();
 
         List<String> codes = ticketRequests.stream()
                 .map(CreateTicketRequest::getTicketCode)
@@ -305,6 +310,7 @@ public class TicketService {
         List<Ticket> tickets = ticketRequests.stream().map(req -> {
             Ticket t = new Ticket();
             t.setBookingId(bookingId);
+            t.setEventId(eventId);
             t.setAttendeeName(req.getAttendeeName());
             t.setTicketCode(req.getTicketCode());
             t.setStatus(TicketStatus.VALID);
@@ -312,57 +318,83 @@ public class TicketService {
             return t;
         }).collect(Collectors.toList());
 
-        ticketRepository.saveAll(tickets);
-
-        tickets.forEach(t -> rabbitTemplate.convertAndSend(
-                RabbitMQConfig.TICKET_EXCHANGE,
-                RabbitMQConfig.TICKET_ISSUED_KEY,
-                Map.of("ticketId", t.getId(), "bookingId", bookingId,
-                        "attendeeName", t.getAttendeeName(), "ticketCode", t.getTicketCode())
-        ));
-
-        mongoEventLogger.onEvent("BATCH_ISSUED", Map.of("bookingId", bookingId, "count", tickets.size()));
-        return tickets.size();
+        List<Ticket> saved = ticketRepository.saveAll(tickets);
+        saved.forEach(this::publishTicketIssued);
+        mongoEventLogger.onEvent("BATCH_ISSUED", Map.of("bookingId", bookingId, "count", saved.size()));
+        return saved.size();
     }
 
-    // S4-F9: Find Unused Tickets for Upcoming Events
+    // S4-F9: unused tickets for upcoming events — local VALID query, group by eventId,
+    // resolve event metadata via EventServiceClient (Feign), keep only UPCOMING.
     @Cacheable(value = "ticket-service::S4-F9", key = "'all'")
     public List<UnusedTicketDTO> findUnusedTicketsForUpcomingEvents() {
-        Object[] results = ticketRepository.findUnusedTicketsForUpcomingEvents();
+        List<Ticket> validTickets = ticketRepository.findValidTicketsWithEventId();
+
+        Map<Long, EventDTO> upcomingCache = new HashMap<>();
+        Set<Long> nonUpcoming = new HashSet<>();
         List<UnusedTicketDTO> tickets = new ArrayList<>();
 
-        if (results != null && results.length > 0) {
-            for (Object result : results) {
-                Object[] row = (Object[]) result;
-                UnusedTicketDTO dto = UnusedTicketDTO.builder()
-                        .ticketId(((Number) row[0]).longValue())
-                        .attendeeName((String) row[1])
-                        .ticketCode((String) row[2])
-                        .bookingId(((Number) row[3]).longValue())
-                        .eventName((String) row[4])
-                        .eventDate((LocalDateTime) row[5])
-                        .build();
-                tickets.add(dto);
+        for (Ticket t : validTickets) {
+            Long eventId = t.getEventId();
+            if (eventId == null || nonUpcoming.contains(eventId)) continue;
+
+            EventDTO event = upcomingCache.get(eventId);
+            if (event == null) {
+                try {
+                    event = eventServiceClient.getEvent(eventId);
+                } catch (FeignException.NotFound nf) {
+                    nonUpcoming.add(eventId);
+                    continue;
+                } catch (FeignException e) {
+                    log.warn("Skipping eventId {} for unused-upcoming due to Feign error: {}",
+                            eventId, e.getMessage());
+                    nonUpcoming.add(eventId);
+                    continue;
+                }
+                if (event == null || !"UPCOMING".equalsIgnoreCase(event.getStatus())) {
+                    nonUpcoming.add(eventId);
+                    continue;
+                }
+                upcomingCache.put(eventId, event);
             }
+
+            tickets.add(UnusedTicketDTO.builder()
+                    .ticketId(t.getId())
+                    .attendeeName(t.getAttendeeName())
+                    .ticketCode(t.getTicketCode())
+                    .bookingId(t.getBookingId())
+                    .eventName(event.getName())
+                    .eventDate(event.getEventDate())
+                    .build());
         }
 
         return tickets;
     }
 
-    // S4-F8: Event Attendance Summary
+    // S4-F8: local-only attendance summary using denormalized tickets.eventId.
     @Cacheable(value = "ticket-service::S4-F8", key = "#eventId")
     public EventAttendanceSummaryDTO getEventAttendanceSummary(Long eventId) {
-        List<Object[]> results = ticketRepository.getEventAttendanceSummary(eventId);
-
-        if (results == null || results.isEmpty()) {
+        EventAttendanceSummaryDTO summary = computeEventAttendanceSummary(eventId);
+        if (summary.getTotalTickets() == null || summary.getTotalTickets() == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No tickets found for event: " + eventId);
         }
+        return summary;
+    }
 
-        Object[] result = results.get(0);
-        Integer total = ((Number) result[0]).intValue();
-        Integer used = result[1] != null ? ((Number) result[1]).intValue() : 0;
-        Integer valid = result[2] != null ? ((Number) result[2]).intValue() : 0;
-        LocalDateTime lastCheckIn = (LocalDateTime) result[3];
+    private EventAttendanceSummaryDTO computeEventAttendanceSummary(Long eventId) {
+        List<Object[]> results = ticketRepository.getEventAttendanceSummaryByEventId(eventId);
+        if (results == null || results.isEmpty()) {
+            return EventAttendanceSummaryDTO.builder()
+                    .eventId(eventId)
+                    .totalTickets(0).usedTickets(0).validTickets(0)
+                    .attendanceRate(0.0)
+                    .build();
+        }
+        Object[] r = results.get(0);
+        int total = r[0] == null ? 0 : ((Number) r[0]).intValue();
+        int used  = r[1] == null ? 0 : ((Number) r[1]).intValue();
+        int valid = r[2] == null ? 0 : ((Number) r[2]).intValue();
+        LocalDateTime lastCheckIn = toLocalDateTime(r[3]);
         double rate = (total > 0) ? (used * 100.0 / total) : 0.0;
 
         return EventAttendanceSummaryDTO.builder()
@@ -373,6 +405,14 @@ public class TicketService {
                 .attendanceRate(rate)
                 .lastCheckIn(lastCheckIn)
                 .build();
+    }
+
+    private static LocalDateTime toLocalDateTime(Object raw) {
+        if (raw == null) return null;
+        if (raw instanceof LocalDateTime ldt) return ldt;
+        if (raw instanceof java.sql.Timestamp ts) return ts.toLocalDateTime();
+        if (raw instanceof java.util.Date d) return new java.sql.Timestamp(d.getTime()).toLocalDateTime();
+        return null;
     }
 
     @Cacheable(value = "ticket-service::S4-F10", key = "#startDate + '::' + #endDate")
@@ -405,7 +445,6 @@ public class TicketService {
                 .build();
     }
 
-    // S4-F11: Record Ticket Scan Event
     @Caching(evict = {
         @CacheEvict(value = "ticket-service::S4-F10", allEntries = true),
         @CacheEvict(value = "ticket-service::S4-F12", allEntries = true)
@@ -427,8 +466,6 @@ public class TicketService {
 
         try {
             cassandraTicketScanRepository.save(scanEvent);
-            // Brief pause to ensure Cassandra write is visible to subsequent reads
-            // on the same session (single-node eventual-consistency window)
             Thread.sleep(100);
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
@@ -444,18 +481,58 @@ public class TicketService {
         return scanEvent;
     }
 
-    // S4-F5: Filter Tickets by Metadata
     @Cacheable(value = "ticket-service::S4-F5", key = "#key + '::' + #operator + '::' + #value")
     public List<Ticket> filterTicketsByMetadata(String key, String operator, String value) {
         if (!operator.equals("eq") && !operator.equals("gt") && !operator.equals("lt")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid operator. Allowed: eq, gt, lt");
         }
-
         return switch (operator) {
             case "eq" -> ticketRepository.findByMetadataKeyEqualsValue(key, value);
             case "gt" -> ticketRepository.findByMetadataKeyGreaterThan(key, value);
             case "lt" -> ticketRepository.findByMetadataKeyLessThan(key, value);
             default -> List.of();
         };
+    }
+
+    // ---- Feign + publisher helpers (kept inline to avoid extra classes) ----
+
+    private BookingDTO fetchBookingOr404(Long bookingId) {
+        try {
+            BookingDTO dto = bookingServiceClient.getBooking(bookingId);
+            if (dto == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+            }
+            return dto;
+        } catch (FeignException.NotFound nf) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found with id: " + bookingId);
+        } catch (FeignException e) {
+            log.error("Feign error fetching booking {}: {}", bookingId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Booking service unavailable for id: " + bookingId);
+        }
+    }
+
+    public void publishTicketIssued(Ticket t) {
+        sendTicketEvent(RabbitMQConfig.TICKET_ISSUED_KEY,
+                new TicketIssuedEvent(t.getId(), t.getBookingId(), t.getAttendeeName(), t.getTicketCode()));
+    }
+
+    public void publishTicketStatusChanged(Ticket t, String newStatus) {
+        sendTicketEvent(RabbitMQConfig.TICKET_STATUS_CHANGED_KEY,
+                new TicketStatusChangedEvent(t.getId(), t.getBookingId(), newStatus));
+    }
+
+    public void publishTicketCancelled(Ticket t) {
+        sendTicketEvent(RabbitMQConfig.TICKET_CANCELLED_KEY,
+                new TicketCancelledEvent(t.getId(), t.getBookingId()));
+    }
+
+    private void sendTicketEvent(String routingKey, Object payload) {
+        try {
+            rabbitTemplate.convertAndSend(RabbitMQConfig.TICKET_EXCHANGE, routingKey, payload);
+        } catch (Exception e) {
+            log.error("Failed to publish ticket event routingKey={} payload={}: {}",
+                    routingKey, payload, e.getMessage(), e);
+        }
     }
 }
