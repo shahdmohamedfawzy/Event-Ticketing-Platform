@@ -2,6 +2,7 @@ package com.team23.eventticketing.booking.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -40,9 +41,13 @@ public class SecurityConfig {
                         // M3 internal Feign endpoints called by event/sales services
                         .requestMatchers(
                                 "/api/bookings/event/*/revenue",
-                                "/api/bookings/event/*/active-count",
-                                "/api/bookings/*/items"
+                                "/api/bookings/event/*/active-count"
                         ).permitAll()
+
+                        // S5-F10 "tier analytics" Feign target — GET only, sales-service has no user JWT
+                        .requestMatchers(HttpMethod.GET, "/api/bookings/*/items").permitAll()
+                        // S3-F8 "add items" — user-facing write, JWT required (spec §16 rule 7)
+                        .requestMatchers(HttpMethod.POST, "/api/bookings/*/items").authenticated()
 
                         .anyRequest().authenticated()
                 )
