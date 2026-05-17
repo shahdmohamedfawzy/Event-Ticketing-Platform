@@ -5,6 +5,9 @@ import co.elastic.clients.elasticsearch._types.query_dsl.NumberRangeQuery;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.UntypedRangeQuery;
 import co.elastic.clients.json.JsonData;
+import feign.FeignException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import com.team23.eventticketing.contracts.events.BookingPlacedEvent;
 import com.team23.eventticketing.contracts.events.BookingCompletedEvent;
 import com.team23.eventticketing.contracts.events.BookingCancelledEvent;
@@ -45,6 +48,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class EventService {
+
+    private static final Logger log = LoggerFactory.getLogger(EventService.class);
 
     private final ObjectArrayDtoAdapter objectArrayDtoAdapter;
     private final EventRepository eventRepository;
@@ -284,11 +289,19 @@ public class EventService {
                 .orElseThrow(() -> new ResourceNotFoundException("Event not found with id: " + id));
 
         // 2. Call Booking Service via Feign (passing dates as strings)
-        var bookingStats = bookingServiceClient.getEventRevenue(
-                id,
-                startDate.toString(),
-                endDate.toString()
-        );
+        com.team23.eventticketing.contracts.dto.EventBookingRevenueDTO bookingStats;
+        try {
+            bookingStats = bookingServiceClient.getEventRevenue(
+                    id,
+                    startDate.toString(),
+                    endDate.toString()
+            );
+        } catch (FeignException.NotFound e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking data not found for event " + id);
+        } catch (FeignException e) {
+            log.warn("booking-service unavailable for event {} revenue: {}", id, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Booking service temporarily unavailable");
+        }
 
         // 3. Handle Type Conversions Safely
         // Convert Long to Integer
@@ -332,7 +345,13 @@ public class EventService {
 
         // Feign Read: Check active bookings before cancelling
         if (newStatus == EventStatus.CANCELLED) {
-            int activeBookingsCount = bookingServiceClient.getEventActiveBookingCount(id);
+            int activeBookingsCount;
+            try {
+                activeBookingsCount = bookingServiceClient.getEventActiveBookingCount(id);
+            } catch (FeignException e) {
+                log.warn("booking-service unavailable for event {} active-count: {}", id, e.getMessage());
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Booking service temporarily unavailable");
+            }
             if (activeBookingsCount > 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot cancel event with active bookings.");
             }
@@ -404,8 +423,11 @@ public class EventService {
         com.team23.eventticketing.contracts.dto.BookingDTO booking;
         try {
             booking = bookingServiceClient.getBooking(request.getBookingId());
-        } catch (Exception e) {
+        } catch (FeignException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found");
+        } catch (FeignException e) {
+            log.warn("booking-service unavailable for booking {}: {}", request.getBookingId(), e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Booking service temporarily unavailable");
         }
 
         if (!eventId.equals(booking.getEventId())) {
@@ -461,9 +483,12 @@ public class EventService {
         com.team23.eventticketing.contracts.dto.UserDTO verifier;
         try {
             verifier = userServiceClient.getUser(verifiedBy);
-        } catch (Exception e) {
-            // If Feign throws 404 (or fails), treat as not-admin (403)
+        } catch (FeignException.NotFound e) {
+            // Unknown user → treat as not-admin (403)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verifier not found");
+        } catch (FeignException e) {
+            log.warn("user-service unavailable for user {}: {}", verifiedBy, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "User service temporarily unavailable");
         }
 
         if (!"ADMIN".equalsIgnoreCase(verifier.getRole())) {
@@ -540,13 +565,25 @@ public class EventService {
 
         // Feign Read: Booking Stats
         // Passing a wide date range to get ALL-TIME revenue using the S2-F3 endpoint
-        var bookingStats = bookingServiceClient.getEventRevenue(eventId, "1970-01-01", "2099-12-31");
+        com.team23.eventticketing.contracts.dto.EventBookingRevenueDTO bookingStats;
+        try {
+            bookingStats = bookingServiceClient.getEventRevenue(eventId, "1970-01-01", "2099-12-31");
+        } catch (FeignException e) {
+            log.warn("booking-service unavailable for dashboard event {}: {}", eventId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Booking service temporarily unavailable");
+        }
 
         long totalBookings = bookingStats.getTotalBookings() != null ? bookingStats.getTotalBookings() : 0L;
         double totalRevenue = bookingStats.getTotalRevenue() != null ? bookingStats.getTotalRevenue().doubleValue() : 0.0;
 
         // Feign Read: Ticket Stats
-        var ticketStats = ticketServiceClient.getEventTicketSummary(eventId);
+        com.team23.eventticketing.contracts.dto.EventTicketSummaryDTO ticketStats;
+        try {
+            ticketStats = ticketServiceClient.getEventTicketSummary(eventId);
+        } catch (FeignException e) {
+            log.warn("ticket-service unavailable for dashboard event {}: {}", eventId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ticket service temporarily unavailable");
+        }
         long totalTicketsSold = ticketStats.getTotalTicketsSold() != null ? ticketStats.getTotalTicketsSold() : 0L;
         long usedTickets = ticketStats.getUsedCount() != null ? ticketStats.getUsedCount() : 0L;
 

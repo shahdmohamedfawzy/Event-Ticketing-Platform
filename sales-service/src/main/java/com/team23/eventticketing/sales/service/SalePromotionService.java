@@ -169,7 +169,7 @@ public class SalePromotionService implements TicketSaleSubject {
                         HttpStatus.NOT_FOUND, "Ticket sale not found with id: " + saleId));
 
         // b) Validate sale status is PENDING
-        if (sale.getStatus() != SaleStatus.PAYMENT_PENDING) {
+        if (sale.getStatus() != SaleStatus.PENDING) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Cannot apply promotion to a completed/cancelled sale");

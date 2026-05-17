@@ -1,4 +1,5 @@
 package com.team23.eventticketing.sales.messaging.consumers;
+
 import com.team23.eventticketing.contracts.dto.UserDTO;
 import com.team23.eventticketing.contracts.events.BookingCancelledEvent;
 import com.team23.eventticketing.contracts.events.BookingCompletedEvent;
@@ -130,7 +131,7 @@ public class BookingEventConsumer {
             sale.setBookingId(event.bookingId());
             sale.setUserId(event.userId());
             sale.setAmount(amount);
-            sale.setStatus(SaleStatus.PAYMENT_PENDING);
+            sale.setStatus(SaleStatus.PENDING);
             sale.setMethod(PaymentMethod.CREDIT_CARD);
 
             Map<String, Object> details = new HashMap<>();
@@ -199,7 +200,7 @@ public class BookingEventConsumer {
             TicketSale sale = saleOpt.get();
             MDC.put("saleId", String.valueOf(sale.getId()));
 
-            if (sale.getStatus() != SaleStatus.PAYMENT_PENDING && sale.getStatus() != SaleStatus.PAID) {
+            if (sale.getStatus() != SaleStatus.PENDING && sale.getStatus() != SaleStatus.COMPLETED) {
                 log.info("TicketSale saleId={} status={} is not refundable, skipping",
                         sale.getId(), sale.getStatus());
                 processedEventRepository.save(new ProcessedEvent(idempotencyKey));

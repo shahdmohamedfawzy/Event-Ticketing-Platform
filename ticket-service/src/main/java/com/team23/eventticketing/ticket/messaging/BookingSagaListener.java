@@ -58,31 +58,29 @@ public class BookingSagaListener {
                 ? null
                 : message.getMessageProperties().getReceivedRoutingKey();
         if (routingKey == null) {
-            log.warn("Saga listener: message with no routing key, body={} bytes",
-                    message.getBody() == null ? 0 : message.getBody().length);
-            return;
+            throw new IllegalArgumentException("Saga message missing routing key (poison) — routing to DLQ");
         }
         Map<String, Object> body = parseBody(message);
-        if (body == null) return;
         switch (routingKey) {
             case RabbitMQConfig.BOOKING_PLACED_KEY    -> handleBookingPlaced(body);
             case RabbitMQConfig.BOOKING_COMPLETED_KEY -> handleBookingCompleted(body);
             case RabbitMQConfig.BOOKING_CANCELLED_KEY -> handleBookingCancelled(body);
-            default -> log.warn("Saga listener: unknown routing key {}", routingKey);
+            default -> throw new IllegalArgumentException(
+                    "Saga listener: unknown routing key " + routingKey + " (poison) — routing to DLQ");
         }
     }
 
     private Map<String, Object> parseBody(Message message) {
         byte[] bytes = message.getBody();
         if (bytes == null || bytes.length == 0) {
-            log.warn("Saga listener: empty body");
-            return null;
+            throw new IllegalArgumentException("Saga message has empty body (poison) — routing to DLQ");
         }
         try {
             return MAPPER.readValue(new String(bytes, StandardCharsets.UTF_8), MAP_TYPE);
         } catch (IOException e) {
-            log.error("Saga listener: failed to parse JSON body ({} bytes): {}", bytes.length, e.getMessage());
-            return null;
+            throw new IllegalArgumentException(
+                    "Saga message body is not valid JSON (" + bytes.length + " bytes, poison) — routing to DLQ: "
+                            + e.getMessage(), e);
         }
     }
 
