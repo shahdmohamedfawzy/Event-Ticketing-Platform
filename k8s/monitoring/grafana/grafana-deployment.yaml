@@ -28,6 +28,8 @@ spec:
               mountPath: /etc/grafana/provisioning/datasources
             - name: dashboards
               mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboards-json
+              mountPath: /etc/grafana/provisioning/dashboards/json
             - name: storage
               mountPath: /var/lib/grafana
           readinessProbe:
@@ -41,6 +43,9 @@ spec:
           configMap:
             name: grafana-datasources
         - name: dashboards
+          configMap:
+            name: grafana-dashboards-provider
+        - name: dashboards-json
           configMap:
             name: grafana-dashboards
         - name: storage
