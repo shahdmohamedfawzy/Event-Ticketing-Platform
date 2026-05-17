@@ -65,7 +65,7 @@ public class BookingEventConsumer {
                     toLong(payload.get("bookingId")),
                     toLong(payload.get("userId")),
                     toLong(payload.get("eventId")),
-                    toDouble(payload.get("totalAmount"))
+                    payload.get("totalAmount") instanceof Number n ? java.math.BigDecimal.valueOf(n.doubleValue()) : java.math.BigDecimal.ZERO
             );
 
             processBookingCompleted(event, routingKey, correlationId);
@@ -76,6 +76,7 @@ public class BookingEventConsumer {
             BookingCancelledEvent event = new BookingCancelledEvent(
                     toLong(payload.get("bookingId")),
                     toLong(payload.get("userId")),
+                    toLong(payload.get("eventId")),
                     String.valueOf(payload.getOrDefault("reason", "booking cancelled"))
             );
 
@@ -122,7 +123,7 @@ public class BookingEventConsumer {
             }
 
             BigDecimal amount = event.totalAmount() != null
-                    ? BigDecimal.valueOf(event.totalAmount())
+                    ? event.totalAmount()
                     : BigDecimal.ZERO;
 
             TicketSale sale = new TicketSale();

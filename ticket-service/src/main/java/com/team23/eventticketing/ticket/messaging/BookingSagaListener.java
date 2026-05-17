@@ -152,7 +152,7 @@ public class BookingSagaListener {
         if (payload instanceof Map<?, ?> m) {
             Map<String, Object> map = (Map<String, Object>) m;
             Object amount = map.get("totalAmount");
-            Double totalAmount = amount instanceof Number n ? n.doubleValue() : null;
+            java.math.BigDecimal totalAmount = amount instanceof Number n ? java.math.BigDecimal.valueOf(n.doubleValue()) : java.math.BigDecimal.ZERO;
             return new BookingCompletedEvent(toLong(map.get("bookingId")),
                     toLong(map.get("userId")), toLong(map.get("eventId")), totalAmount);
         }
