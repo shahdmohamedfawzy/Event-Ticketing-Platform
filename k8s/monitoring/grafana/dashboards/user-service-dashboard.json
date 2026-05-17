@@ -102,7 +102,7 @@
     {
       "id": 6,
       "title": "Feign Call Outcomes",
-      "type": "logs",
+      "type": "stat",
       "datasource": {
         "type": "loki",
         "uid": "loki"
