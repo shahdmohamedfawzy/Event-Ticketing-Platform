@@ -29,7 +29,7 @@ public class TierAnalyticsService {
 
     public TierAnalyticsService(TicketSaleRepository ticketSaleRepository,
                                 AuditEventRepository auditEventRepository,
-                                BookingServiceClient bookingServiceClient) {
+                                BookingServiceClient bookingServiceClient,
                                 PaymentAuditEventRepository audittEventRepository) {
         this.ticketSaleRepository = ticketSaleRepository;
         this.auditEventRepository = auditEventRepository;
@@ -51,7 +51,7 @@ public class TierAnalyticsService {
         auditPayload.put("action", "ANALYTICS_VIEWED");
         auditPayload.put("startDate", startDate.toString());
         auditPayload.put("endDate", endDate.toString());
-        auditEventRepository.save(new PaymentAuditEvent(auditPayload));
+        audittEventRepository.save(new PaymentAuditEvent(auditPayload));
         auditEventRepository.save(new AuditEvent(
                 "ANALYTICS_VIEWED",
                 "Tier analytics viewed for range: " + startDate + " to " + endDate
@@ -62,8 +62,6 @@ public class TierAnalyticsService {
     }
 
     @Cacheable(value = "sales-service::S5-F10", key = "T(java.util.Objects).hash(#startDate, #endDate)")
-    // g) Cache for 10 minutes — separated so audit log runs outside cache
-    @Cacheable(value = "sales-service::S5-F10", key = "#startDate + '-' + #endDate")
     public List<TierRevenueDTO> getCachedTierRevenue(LocalDate startDate, LocalDate endDate) {
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.atTime(23, 59, 59, 999000000);
@@ -137,7 +135,6 @@ public class TierAnalyticsService {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private String extractTier(Map<String, Object> item) {
         Object metadataObj = item.get("metadata");
 

@@ -106,7 +106,7 @@ public class TicketSaleService implements TicketSaleSubject {
 
     @Cacheable(value = "sales-service::ticket-sale", key = "#id")
     public TicketSale getById(Long id) {
-        if (!ticketSaleRepository.existsByBookingId()) {
+        if (!ticketSaleRepository.existsByBookingId(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         TicketSale ticketSale = ticketSaleRepository.findById(id)

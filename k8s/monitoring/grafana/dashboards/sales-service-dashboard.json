@@ -1,202 +1,59 @@
 {
   "title": "Sales Service Dashboard",
   "uid": "sales-service",
-  "tags": ["sales-service"],
+  "tags": ["sales-service", "eventticketing"],
   "timezone": "browser",
   "schemaVersion": 36,
-  "__inputs": [
-    {
-      "name": "DS_LOKI",
-      "label": "Loki",
-      "description": "Loki datasource",
-      "type": "datasource",
-      "pluginId": "loki",
-      "pluginName": "Loki"
-    }
-  ],
-  "__requires": [
-    {
-      "type": "grafana",
-      "id": "grafana",
-      "name": "Grafana",
-      "version": "10.0.0"
-    },
-    {
-      "type": "datasource",
-      "id": "loki",
-      "name": "Loki",
-      "version": "1.0.0"
-    },
-    {
-      "type": "panel",
-      "id": "timeseries",
-      "name": "Time series",
-      "version": ""
-    },
-    {
-      "type": "panel",
-      "id": "logs",
-      "name": "Logs",
-      "version": ""
-    }
-  ],
-  "annotations": {
-    "list": []
-  },
-  "description": "sales-service — Error rate, Feign call outcomes, RabbitMQ payment event audit",
-  "editable": true,
-  "fiscalYearStartMonth": 0,
-  "graphTooltip": 1,
-  "id": null,
-  "links": [],
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
   "panels": [
     {
       "id": 1,
-      "title": "Error Rate",
-      "description": "Rate of ERROR-level log lines emitted by sales-service (per second, 1-minute window)",
+      "title": "HTTP Request Rate",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
-      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-          "editorMode": "code",
-          "expr": "sum(rate({app=\"eventticketing\", service=\"sales-service\", level=\"ERROR\"}[1m]))",
-          "instant": false,
-          "legendFormat": "error rate",
-          "queryType": "range"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "color": { "mode": "fixed", "fixedColor": "red" },
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 15,
-            "spanNulls": false
-          },
-          "unit": "short",
-          "displayName": "Errors/s"
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": { "mode": "single", "sort": "none" },
-        "legend": { "displayMode": "list", "placement": "bottom" }
-      }
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "rate(http_server_requests_seconds_count{job=\"sales-service\"}[5m])", "legendFormat": "{{method}} {{uri}}"}]
     },
     {
       "id": 2,
-      "title": "P95 Latency - Tier Analytics",
+      "title": "HTTP Latency P99",
       "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
-      "targets": [{
-        "expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"sales-service\", uri=\"/api/sales/analytics/tier\"}[5m]))",
-        "legendFormat": "p95 tier analytics",
-        "datasource": "Prometheus"
-      }]
-      "title": "Feign Call Outcomes",
-      "description": "Log lines from calls to booking-service, user-service, and event-service — including errors and warnings",
-      "type": "logs",
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 8 },
-      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-          "editorMode": "code",
-          "expr": "{service=\"sales-service\"} | json | message=~\"Feign call|FeignException\"",
-          "instant": false,
-          "queryType": "range"
-        }
-      ],
-      "options": {
-        "dedupStrategy": "none",
-        "enableLogDetails": true,
-        "prettifyLogMessage": false,
-        "showCommonLabels": false,
-        "showLabels": true,
-        "showTime": true,
-        "sortOrder": "Descending",
-        "wrapLogMessage": true
-      }
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"sales-service\"}[5m]))", "legendFormat": "p99"}]
     },
     {
       "id": 3,
-      "title": "HikariCP Active DB Connections",
+      "title": "HikariCP Active Connections",
       "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
-      "targets": [{
-        "expr": "hikaricp_connections_active{job=\"sales-service\"}",
-        "legendFormat": "active connections",
-        "datasource": "Prometheus"
-      }]
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "targets": [{"expr": "hikaricp_connections_active{job=\"sales-service\"}", "legendFormat": "active connections"}]
     },
     {
       "id": 4,
-      "title": "Error Rate per Minute",
+      "title": "Error Rate (Logs)",
       "type": "timeseries",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
-      "targets": [{
-        "expr": "sum(rate({app=\"eventticketing\", service=\"sales-service\", level=\"ERROR\"}[1m]))",
-        "datasource": "Loki"
-      }]
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"expr": "count_over_time({app=\"eventticketing\", service=\"sales-service\", level=\"ERROR\"}[1m])", "legendFormat": "errors/min"}]
     },
     {
       "id": 5,
-      "title": "Feign Call Outcomes",
+      "title": "Payment Event Audit",
       "type": "logs",
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
-      "targets": [{
-        "expr": "{service=\"sales-service\"} | json | message=~\"Feign call|FeignException\"",
-        "datasource": "Loki"
-      }]
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"expr": "{app=\"eventticketing\", service=\"sales-service\"} | json | message =~ \"payment\\.\""}]
     },
     {
       "id": 6,
-      "title": "RabbitMQ Payment Event Audit",
+      "title": "Feign Call Outcomes",
       "type": "logs",
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
-      "targets": [{
-        "expr": "{service=\"sales-service\"} | json | routingKey=~\"payment.*\"",
-        "datasource": "Loki"
-      }]
-      "title": "RabbitMQ Payment Event Audit",
-      "description": "All payment.* routing key events published or consumed by sales-service",
-      "type": "logs",
-      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 18 },
-      "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": { "type": "loki", "uid": "${DS_LOKI}" },
-          "editorMode": "code",
-          "expr": "{service=\"sales-service\"} | json | routingKey=~\"payment.*\"",
-          "instant": false,
-          "queryType": "range"
-        }
-      ],
-      "options": {
-        "dedupStrategy": "none",
-        "enableLogDetails": true,
-        "prettifyLogMessage": false,
-        "showCommonLabels": false,
-        "showLabels": true,
-        "showTime": true,
-        "sortOrder": "Descending",
-        "wrapLogMessage": true
-      }
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"expr": "{app=\"eventticketing\", service=\"sales-service\"} | json | message =~ \"(Calling|returned successfully|Feign call to).*\""}]
     }
-  ],
-  "refresh": "30s",
-  "schemaVersion": 38,
-  "tags": ["sales-service", "eventticketing", "loki"],
-  "templating": { "list": [] },
-  "time": { "from": "now-1h", "to": "now" },
-  "timepicker": {},
-  "timezone": "browser",
-  "title": "sales-service Logs Dashboard",
-  "uid": "sales-service-logs",
-  "version": 1
+  ]
 }
