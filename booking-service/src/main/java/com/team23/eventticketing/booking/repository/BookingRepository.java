@@ -58,21 +58,20 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query(value = "SELECT * FROM bookings WHERE metadata ->> :key = :value", nativeQuery = true)
     List<Booking> findByMetadataKeyValue(@Param("key") String key, @Param("value") String value);
 
+    // M3 §1.4: revenue source is local bookings.total_amount (set by SagaTriggerService.completeBooking
+    // from sum(items.quantity * items.unitPrice)). The M2 implementation joined ticket_sales which
+    // lives in etdb-sales — illegal in M3. total_amount on a COMPLETED booking holds the same value
+    // ticket_sales.amount would have summed to.
     @Query(value = """
     SELECT
         COUNT(*) as total_bookings,
-        COALESCE(SUM(CASE WHEN b.status::text = 'COMPLETED' THEN COALESCE(rev.amount, 0) ELSE 0 END), 0) as total_revenue,
+        COALESCE(SUM(CASE WHEN b.status::text = 'COMPLETED' THEN COALESCE(b.total_amount, 0) ELSE 0 END), 0) as total_revenue,
         COALESCE(SUM(CASE WHEN b.status::text = 'COMPLETED' THEN 1 ELSE 0 END), 0) as completed_count,
         COALESCE(SUM(CASE WHEN b.status::text = 'CONFIRMED' THEN 1 ELSE 0 END), 0) as confirmed_count,
         COALESCE(SUM(CASE WHEN b.status::text = 'CHECKED_IN' THEN 1 ELSE 0 END), 0) as checked_in_count,
         COALESCE(SUM(CASE WHEN b.status::text = 'CANCELLED' THEN 1 ELSE 0 END), 0) as cancelled_count,
         COALESCE(SUM(CASE WHEN b.status::text = 'PENDING' THEN 1 ELSE 0 END), 0) as pending_count
     FROM bookings b
-    LEFT JOIN (
-        SELECT booking_id, SUM(amount) as amount
-        FROM ticket_sales
-        GROUP BY booking_id
-    ) rev ON rev.booking_id = b.id
     WHERE b.created_at BETWEEN :start AND :end
     """, nativeQuery = true)
     List<Object[]> getDashboardData(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
