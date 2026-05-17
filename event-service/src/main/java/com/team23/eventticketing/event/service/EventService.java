@@ -568,6 +568,34 @@ public class EventService {
         return dashboard;
     }
 
+    // ── [S2] GET /api/events/{id}/sessions/avg-capacity (exposed for Feign) ─────
+    public com.team23.eventticketing.contracts.dto.AvgCapacityDTO getAvgCapacity(Long eventId) {
+        eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+        Double avg = eventSessionRepository.findAvgCapacityByEventId(eventId);
+        com.team23.eventticketing.contracts.dto.AvgCapacityDTO dto = new com.team23.eventticketing.contracts.dto.AvgCapacityDTO();
+        dto.setAvgCapacity(avg != null ? avg : 0.0);
+        return dto;
+    }
+
+    // ── [S2] GET /api/events/{id}/venue-coords (exposed for Feign) ───────────
+    public com.team23.eventticketing.contracts.dto.VenueCoordsDTO getVenueCoords(Long eventId) {
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+        Map<String, Object> details = event.getDetails();
+        Double lat = null, lon = null;
+        if (details != null) {
+            Object latObj = details.get("venueLat");
+            Object lonObj = details.get("venueLon");
+            if (latObj != null) lat = ((Number) latObj).doubleValue();
+            if (lonObj != null) lon = ((Number) lonObj).doubleValue();
+        }
+        com.team23.eventticketing.contracts.dto.VenueCoordsDTO dto = new com.team23.eventticketing.contracts.dto.VenueCoordsDTO();
+        dto.setVenueLat(lat);
+        dto.setVenueLon(lon);
+        return dto;
+    }
+
     // ── [S2-F11] Index Event for Search (Explicit endpoint) ───────────────────
     @Transactional
     public void indexEvent(Long eventId, String source) {
