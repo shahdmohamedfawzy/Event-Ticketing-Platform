@@ -16,6 +16,18 @@
     <name>contracts</name>
     <description>Shared Feign interfaces, DTOs, and event records for all services</description>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>2025.1.1</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- OpenFeign — version managed by Spring Cloud BOM in root pom -->
         <dependency>
