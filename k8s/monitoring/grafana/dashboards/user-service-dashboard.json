@@ -1,0 +1,127 @@
+{
+  "title": "User Service",
+  "uid": "user-service",
+  "tags": ["user-service", "eventticketing"],
+  "timezone": "browser",
+  "schemaVersion": 36,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "correlationId",
+        "type": "textbox",
+        "label": "Correlation ID",
+        "description": "Paste a correlation ID to trace a specific request",
+        "current": {
+          "value": ""
+        },
+        "options": [],
+        "query": ""
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "HTTP Request Rate",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [{
+        "expr": "rate(http_server_requests_seconds_count{job=\"user-service\"}[5m])",
+        "legendFormat": "{{method}} {{uri}}",
+        "datasource": { "type": "prometheus", "uid": "prometheus" }
+      }]
+    },
+    {
+      "id": 2,
+      "title": "HTTP Latency P99",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [{
+        "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"user-service\"}[5m]))",
+        "legendFormat": "p99 {{uri}}",
+        "datasource": { "type": "prometheus", "uid": "prometheus" }
+      }]
+    },
+    {
+      "id": 3,
+      "title": "JVM Heap Used",
+      "type": "gauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [{
+        "expr": "jvm_memory_used_bytes{job=\"user-service\", area=\"heap\"}",
+        "legendFormat": "heap used",
+        "datasource": { "type": "prometheus", "uid": "prometheus" }
+      }]
+    },
+    {
+      "id": 4,
+      "title": "Error Rate (Logs)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "targets": [{
+        "expr": "{app=\"eventticketing\", service=\"user-service\", level=\"ERROR\"}",
+        "datasource": { "type": "loki", "uid": "loki" }
+      }]
+    },
+    {
+      "id": 5,
+      "title": "Correlation ID Trace",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "targets": [{
+        "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | correlationId != \"\"",
+        "datasource": { "type": "loki", "uid": "loki" }
+      }]
+    },
+    {
+      "id": 6,
+      "title": "Feign Call Outcomes",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+      "targets": [{
+        "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | message =~ \"Feign.*\"",
+        "datasource": { "type": "loki", "uid": "loki" }
+      }]
+    },
+    {
+      "id": 7,
+      "title": "RabbitMQ Event Audit",
+      "type": "logs",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
+      "targets": [{
+        "expr": "{app=\"eventticketing\", service=\"user-service\"} | json | routingKey != \"\"",
+        "datasource": { "type": "loki", "uid": "loki" }
+      }]
+    }
+  ]
+}

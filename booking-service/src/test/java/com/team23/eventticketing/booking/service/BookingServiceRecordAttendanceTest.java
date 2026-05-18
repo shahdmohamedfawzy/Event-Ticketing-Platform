@@ -10,6 +10,12 @@ import com.team23.eventticketing.booking.repository.AttendanceGraphClient;
 import com.team23.eventticketing.booking.repository.BookingItemRepository;
 import com.team23.eventticketing.booking.repository.BookingRepository;
 import com.team23.eventticketing.booking.repository.UserNodeRepository;
+import com.team23.eventticketing.booking.messaging.publishers.BookingEventPublisher;
+import com.team23.eventticketing.booking.saga.SagaTriggerService;
+import com.team23.eventticketing.contracts.dto.EventDTO;
+import com.team23.eventticketing.contracts.dto.UserDTO;
+import com.team23.eventticketing.contracts.feign.EventServiceClient;
+import com.team23.eventticketing.contracts.feign.UserServiceClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -43,12 +49,15 @@ class BookingServiceRecordAttendanceTest {
 
     private BookingRepository bookingRepository;
     private BookingItemRepository bookingItemRepository;
-    private CrossServiceWriter crossServiceWriter;
     private MongoEventLogger mongoEventLogger;
     private BookingAnalyticsObjectArrayAdapter analyticsAdapter;
     private UserNodeRepository userNodeRepository;
     private AttendanceGraphClient attendanceGraphClient;
     private CacheUtils cacheUtils;
+    private SagaTriggerService sagaTriggerService;
+    private BookingEventPublisher bookingEventPublisher;
+    private EventServiceClient eventClient;
+    private UserServiceClient userClient;
     private RecordingObserver recorder;
     private BookingService service;
 
@@ -56,16 +65,19 @@ class BookingServiceRecordAttendanceTest {
     void setUp() {
         bookingRepository = mock(BookingRepository.class);
         bookingItemRepository = mock(BookingItemRepository.class);
-        crossServiceWriter = mock(CrossServiceWriter.class);
         mongoEventLogger = mock(MongoEventLogger.class);
         analyticsAdapter = mock(BookingAnalyticsObjectArrayAdapter.class);
         userNodeRepository = mock(UserNodeRepository.class);
         attendanceGraphClient = mock(AttendanceGraphClient.class);
         cacheUtils = mock(CacheUtils.class);
+        sagaTriggerService = mock(SagaTriggerService.class);
+        bookingEventPublisher = mock(BookingEventPublisher.class);
+        eventClient = mock(EventServiceClient.class);
+        userClient = mock(UserServiceClient.class);
 
         service = new BookingService(bookingRepository, bookingItemRepository,
-                crossServiceWriter, mongoEventLogger, analyticsAdapter,
-                userNodeRepository, attendanceGraphClient, cacheUtils);
+                mongoEventLogger, analyticsAdapter, userNodeRepository, attendanceGraphClient,
+                cacheUtils, sagaTriggerService, bookingEventPublisher, eventClient, userClient);
 
         service.unregister(mongoEventLogger);
         recorder = new RecordingObserver();
@@ -77,10 +89,15 @@ class BookingServiceRecordAttendanceTest {
         Booking completed = bookingWith(101L, 7L, 42L, BookingStatus.COMPLETED);
         when(bookingRepository.findById(101L)).thenReturn(Optional.of(completed));
         when(attendanceGraphClient.isBookingRecorded(101L)).thenReturn(false);
-        when(bookingRepository.findUserByIdNative(7L))
-                .thenReturn(List.of(Map.of("id", 7L, "name", "Khaled")));
-        when(bookingRepository.findEventForGraphById(42L))
-                .thenReturn(List.of(Map.of("id", 42L, "name", "Cairo Jazz", "category", "CONCERT")));
+        UserDTO user = new UserDTO();
+        user.setId(7L);
+        user.setName("Khaled");
+        EventDTO event = new EventDTO();
+        event.setId(42L);
+        event.setName("Cairo Jazz");
+        event.setCategory("CONCERT");
+        when(userClient.getUser(7L)).thenReturn(user);
+        when(eventClient.getEvent(42L)).thenReturn(event);
 
         Map<String, Object> result = service.recordAttendance(101L);
 
@@ -123,9 +140,9 @@ class BookingServiceRecordAttendanceTest {
                 anyLong(), any(LocalDateTime.class));
         assertEquals(0, recorder.calls.size(), "no notify on idempotent path");
         verify(cacheUtils, never()).evictByPattern(anyString());
-        // Cross-service PG lookups must also not run on the idempotent path
-        verify(bookingRepository, never()).findUserByIdNative(anyLong());
-        verify(bookingRepository, never()).findEventForGraphById(anyLong());
+        // Cross-service Feign lookups must also not run on the idempotent path
+        verify(userClient, never()).getUser(anyLong());
+        verify(eventClient, never()).getEvent(anyLong());
     }
 
     @Test

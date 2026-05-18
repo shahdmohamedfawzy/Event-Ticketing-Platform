@@ -5,10 +5,11 @@ import com.team23.eventticketing.user.dto.TopAttendeeDTO;
 import com.team23.eventticketing.user.model.User;
 import com.team23.eventticketing.user.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -29,8 +30,9 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/users")
-@Service
 public class UserController {
+
+    private static final Logger log = LoggerFactory.getLogger(UserController.class);
 
     private final UserService userService;
 
@@ -95,13 +97,17 @@ public class UserController {
     //GET request for S1-F3 get booking Summary
     @GetMapping("/{id}/booking-summary")
     public ResponseEntity<UserBookingSummaryDTO> getUserBookingSummary(@PathVariable Long id) {
+        log.info("Entering getUserBookingSummary with userId={}", id);
         UserBookingSummaryDTO summary = userService.getUserBookingSummary(id);
+        log.info("Exiting getUserBookingSummary with userId={}", id);
         return ResponseEntity.ok(summary);
     }
 
     @PutMapping("/{id}/deactivate")
     public ResponseEntity<User> deactivateUser(@PathVariable Long id) {
+        log.info("Entering deactivateUser with userId={}", id);
         User deactivated = userService.deactivateUser(id);
+        log.info("Exiting deactivateUser with userId={}", id);
         return ResponseEntity.ok(deactivated);
     }
 
@@ -116,6 +122,7 @@ public class UserController {
             @RequestParam String startDate,
             @RequestParam String endDate,
             @RequestParam(defaultValue = "10") int limit) {
+        log.info("Entering getTopAttendees with startDate={}, endDate={}, limit={}", startDate, endDate, limit);
         LocalDateTime start = parseDateTime(startDate);
         LocalDateTime end = parseDateTime(endDate);
         List<TopAttendeeDTO> result = userService.getTopAttendees(start, end, limit);
@@ -127,6 +134,7 @@ public class UserController {
             @RequestParam String category,
             @RequestParam int minBookings
     ) {
+        log.info("Entering getUsersByCategoryAndBookings with category={}, minBookings={}", category, minBookings);
         try {
             List<User> users = userService.getUsersByCategoryAndMinBookings(category, minBookings);
             return ResponseEntity.ok(users);
@@ -224,12 +232,13 @@ public class UserController {
 
         return ResponseEntity.ok(response);
     }
-        @PutMapping("/{id}/role")
-        public ResponseEntity<User> updateUserRole (
-                @PathVariable Long id,
-                @RequestBody RoleUpdateRequest request){
 
-            User updated = userService.updateUserRole(id, request.getRole());
-            return ResponseEntity.ok(updated);
-        }
+    @PutMapping("/{id}/role")
+    public ResponseEntity<User> updateUserRole(
+            @PathVariable Long id,
+            @RequestBody RoleUpdateRequest request) {
+
+        User updated = userService.updateUserRole(id, request.getRole());
+        return ResponseEntity.ok(updated);
     }
+}

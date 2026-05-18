@@ -14,9 +14,6 @@ import com.team23.eventticketing.ticket.model.TicketStatus;
 
 public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
-    @Query(value = "SELECT 1 FROM bookings WHERE id = :bookingId", nativeQuery = true)
-    Integer existsBookingById(@Param("bookingId") Long bookingId);
-
     List<Ticket> findByIssuedAtBetweenOrderByIssuedAtAsc(LocalDateTime startDate, LocalDateTime endDate);
 
     List<Ticket> findByIssuedAtBetweenAndStatusOrderByIssuedAtAsc(LocalDateTime startDate, LocalDateTime endDate, TicketStatus status);
@@ -25,57 +22,32 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     List<Ticket> findByTicketCodeIn(List<String> ticketCodes);
 
-    @Query(value = """
-            SELECT
-                t.id                                                          AS ticketId,
-                t.attendee_name                                               AS attendeeName,
-                t.booking_id                                                  AS bookingId,
-                e.name                                                        AS eventName,
-                CAST(e.details->>'venueLat' AS DOUBLE PRECISION)             AS eventLat,
-                CAST(e.details->>'venueLon' AS DOUBLE PRECISION)             AS eventLon,
-                SQRT(
-                    POWER(CAST(e.details->>'venueLat' AS DOUBLE PRECISION) - :lat, 2) +
-                    POWER(CAST(e.details->>'venueLon' AS DOUBLE PRECISION) - :lon, 2)
-                ) * 111                                                       AS distanceKm
-            FROM tickets t
-            JOIN bookings b ON t.booking_id = b.id
-            JOIN events e   ON b.event_id   = e.id
-            WHERE t.status = 'VALID'
-              AND e.details->>'venueLat' IS NOT NULL
-              AND e.details->>'venueLon' IS NOT NULL
-              AND SQRT(
-                    POWER(CAST(e.details->>'venueLat' AS DOUBLE PRECISION) - :lat, 2) +
-                    POWER(CAST(e.details->>'venueLon' AS DOUBLE PRECISION) - :lon, 2)
-                  ) * 111 <= :radiusKm
-            ORDER BY distanceKm ASC
-            """, nativeQuery = true)
-    List<Object[]> findNearbyTickets(@Param("lat") Double lat,
-                                     @Param("lon") Double lon,
-                                     @Param("radiusKm") Double radiusKm);
+    List<Ticket> findByBookingId(Long bookingId);
+
+    List<Ticket> findByBookingIdAndStatus(Long bookingId, TicketStatus status);
+
     @Query(value = "SELECT COUNT(*) FROM tickets WHERE status IN ('EXPIRED', 'CANCELLED') AND issued_at < :cutoff", nativeQuery = true)
     long countExpiredOrCancelledBefore(@Param("cutoff") LocalDateTime cutoff);
 
     @Modifying
     @Query(value = "DELETE FROM tickets WHERE status IN ('EXPIRED', 'CANCELLED') AND issued_at < :cutoff", nativeQuery = true)
     void deleteExpiredOrCancelledBefore(@Param("cutoff") LocalDateTime cutoff);
-    // S4-F9: Find Unused Tickets for Upcoming Events
-    @Query(value = "SELECT t.id, t.attendee_name, t.ticket_code, b.id, e.name, e.event_date " +
-           "FROM tickets t " +
-           "JOIN bookings b ON t.booking_id = b.id " +
-           "JOIN events e ON b.event_id = e.id " +
-           "WHERE t.status = 'VALID' AND e.status = 'UPCOMING'", nativeQuery = true)
-    Object[] findUnusedTicketsForUpcomingEvents();
-    // S4-F8: Event Attendance Summary
-    @Query(value = "SELECT COUNT(*) as total, " +
-           "SUM(CASE WHEN t.status = 'USED' THEN 1 ELSE 0 END) as used, " +
-           "SUM(CASE WHEN t.status = 'VALID' THEN 1 ELSE 0 END) as valid, " +
-           "MAX(t.issued_at) as last_checkin " +
-           "FROM tickets t " +
-           "JOIN bookings b ON t.booking_id = b.id " +
-           "WHERE b.event_id = :eventId " +
-           "GROUP BY b.event_id", nativeQuery = true)
-    List<Object[]> getEventAttendanceSummary(@Param("eventId") Long eventId);
-    // S4-F5: Filter Tickets by Metadata (JSONB Query)
+
+    // S4-F9 (local-only): VALID tickets that already carry a denormalized eventId.
+    // Caller resolves event metadata via EventServiceClient (Feign) and filters UPCOMING.
+    @Query("SELECT t FROM Ticket t WHERE t.status = com.team23.eventticketing.ticket.model.TicketStatus.VALID AND t.eventId IS NOT NULL")
+    List<Ticket> findValidTicketsWithEventId();
+
+    // S4-F8 (local-only): attendance summary by denormalized event_id.
+    // Returns one row: [total, used, valid, lastCheckIn]
+    @Query(value = "SELECT COUNT(*) AS total, " +
+           "       SUM(CASE WHEN status = 'USED' THEN 1 ELSE 0 END) AS used, " +
+           "       SUM(CASE WHEN status = 'VALID' THEN 1 ELSE 0 END) AS valid, " +
+           "       MAX(CASE WHEN status = 'USED' THEN issued_at END) AS last_checkin " +
+           "FROM tickets WHERE event_id = :eventId", nativeQuery = true)
+    List<Object[]> getEventAttendanceSummaryByEventId(@Param("eventId") Long eventId);
+
+    // S4-F5: Filter Tickets by Metadata (JSONB Query) — local-only.
     @Query(value = "SELECT * FROM tickets WHERE metadata ->> :key = :value", nativeQuery = true)
     List<Ticket> findByMetadataKeyEqualsValue(@Param("key") String key, @Param("value") String value);
 
@@ -89,4 +61,15 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
 
     @Query(value = "SELECT status, COUNT(*) FROM tickets WHERE issued_at BETWEEN :start AND :end GROUP BY status", nativeQuery = true)
     List<Object[]> countByStatusInRange(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    long countByBookingIdAndStatus(Long bookingId, TicketStatus status);
+
+    long countByEventId(Long eventId);
+
+    long countByEventIdAndStatus(Long eventId, TicketStatus status);
+
+    // booking.placed consumer uses this to backfill any pre-existing tickets without eventId.
+    @Modifying
+    @Query("UPDATE Ticket t SET t.eventId = :eventId WHERE t.bookingId = :bookingId AND t.eventId IS NULL")
+    int backfillEventIdForBooking(@Param("bookingId") Long bookingId, @Param("eventId") Long eventId);
 }

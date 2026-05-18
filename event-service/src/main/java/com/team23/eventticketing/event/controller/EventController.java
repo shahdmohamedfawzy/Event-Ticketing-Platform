@@ -159,6 +159,18 @@ public class EventController {
         return ResponseEntity.ok(eventService.getEventDashboard(id));
     }
 
+    // Exposed for Feign: average session capacity
+    @GetMapping("/{id}/sessions/avg-capacity")
+    public ResponseEntity<com.team23.eventticketing.contracts.dto.AvgCapacityDTO> getAvgCapacity(@PathVariable Long id) {
+        return ResponseEntity.ok(eventService.getAvgCapacity(id));
+    }
+
+    // Exposed for Feign: venue coordinates from details JSONB
+    @GetMapping("/{id}/venue-coords")
+    public ResponseEntity<com.team23.eventticketing.contracts.dto.VenueCoordsDTO> getVenueCoords(@PathVariable Long id) {
+        return ResponseEntity.ok(eventService.getVenueCoords(id));
+    }
+
     // [S2-F11] Index Event for Search (Explicit endpoint)
     @PostMapping("/{id}/index")
     public ResponseEntity<Void> indexEvent(@PathVariable Long id) {

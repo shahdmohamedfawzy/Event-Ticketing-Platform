@@ -1,0 +1,51 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  main:
+    web-application-type: reactive
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: user-service
+              uri: http://user-service:8080
+              predicates:
+                - Path=/api/users/**, /api/auth/**
+            - id: event-service
+              uri: http://event-service:8080
+              predicates:
+                - Path=/api/events/**
+            - id: booking-service
+              uri: http://booking-service:8080
+              predicates:
+                - Path=/api/bookings/**
+            - id: ticket-service
+              uri: http://ticket-service:8080
+              predicates:
+                - Path=/api/tickets/**
+            - id: sales-service
+              uri: http://sales-service:8080
+              predicates:
+                - Path=/api/sales/**
+
+jwt:
+  secret: ${JWT_SECRET:0H0EHAvcIJHN+FDwvcW6iuJVKh4m7t7ECTu5xZgrBuE=}
+  expiration: 86400000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "prometheus,health,info,loggers,gateway"
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG

@@ -25,6 +25,9 @@ public class Ticket {
     @Column(nullable = false)
     private Long bookingId;
 
+    @Column(nullable = true)
+    private Long eventId;
+
     @Column(nullable = false)
     private String attendeeName;
 
@@ -50,59 +53,27 @@ public class Ticket {
         this.issuedAt = LocalDateTime.now();
     }
 
-    public Long getId() {
-        return id;
-    }
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
+    public Long getBookingId() { return bookingId; }
+    public void setBookingId(Long bookingId) { this.bookingId = bookingId; }
 
-    public Long getBookingId() {
-        return bookingId;
-    }
+    public Long getEventId() { return eventId; }
+    public void setEventId(Long eventId) { this.eventId = eventId; }
 
-    public void setBookingId(Long bookingId) {
-        this.bookingId = bookingId;
-    }
+    public String getAttendeeName() { return attendeeName; }
+    public void setAttendeeName(String attendeeName) { this.attendeeName = attendeeName; }
 
-    public String getAttendeeName() {
-        return attendeeName;
-    }
+    public String getTicketCode() { return ticketCode; }
+    public void setTicketCode(String ticketCode) { this.ticketCode = ticketCode; }
 
-    public void setAttendeeName(String attendeeName) {
-        this.attendeeName = attendeeName;
-    }
+    public TicketStatus getStatus() { return status; }
+    public void setStatus(TicketStatus status) { this.status = status; }
 
-    public String getTicketCode() {
-        return ticketCode;
-    }
+    public LocalDateTime getIssuedAt() { return issuedAt; }
+    public void setIssuedAt(LocalDateTime issuedAt) { this.issuedAt = issuedAt; }
 
-    public void setTicketCode(String ticketCode) {
-        this.ticketCode = ticketCode;
-    }
-
-    public TicketStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(TicketStatus status) {
-        this.status = status;
-    }
-
-    public LocalDateTime getIssuedAt() {
-        return issuedAt;
-    }
-
-    public void setIssuedAt(LocalDateTime issuedAt) {
-        this.issuedAt = issuedAt;
-    }
-
-    public Map<String, Object> getMetadata() {
-        return metadata;
-    }
-
-    public void setMetadata(Map<String, Object> metadata) {
-        this.metadata = metadata;
-    }
+    public Map<String, Object> getMetadata() { return metadata; }
+    public void setMetadata(Map<String, Object> metadata) { this.metadata = metadata; }
 }

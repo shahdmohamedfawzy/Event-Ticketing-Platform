@@ -28,7 +28,10 @@ import com.team23.eventticketing.booking.model.BookingItem;
 import com.team23.eventticketing.booking.dto.BookingAnalyticsDashboardDTO;
 import java.time.LocalDateTime;
 import org.springframework.web.server.ResponseStatusException;
-
+import com.team23.eventticketing.contracts.dto.BookingDTO;
+import com.team23.eventticketing.contracts.dto.EventBookingRevenueDTO;
+import com.team23.eventticketing.contracts.dto.BookingSummaryDTO;
+import java.math.BigDecimal;
 @RestController
 @RequestMapping("/api/bookings")
 public class BookingController {
@@ -48,8 +51,8 @@ public class BookingController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Booking> getBookingById(@PathVariable Long id) {
-        Booking booking = bookingService.getBookingById(id);
+    public ResponseEntity<BookingDTO> getBookingById(@PathVariable Long id) {
+        BookingDTO booking = bookingService.getBookingDtoById(id);
         return ResponseEntity.ok(booking);
     }
 
@@ -207,6 +210,10 @@ public class BookingController {
 
     private JwtCaller getJwtCaller(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
+        if (header == null || !header.startsWith("Bearer ")) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "Missing or malformed Authorization header");
+        }
         String token = header.substring(7);
         Claims claims = jwtService.extractAllClaims(token);
         Object uidClaim = claims.get("uid");
@@ -216,5 +223,47 @@ public class BookingController {
     }
 
     private record JwtCaller(Long userId, String role) {
+    }
+
+
+    @GetMapping("/user/{userId}/summary")
+    public BookingSummaryDTO getUserBookingSummary(@PathVariable Long userId) {
+        return bookingService.getUserBookingSummaryInternal(userId);
+    }
+
+    @GetMapping("/user/{userId}/active-count")
+    public int getActiveBookingCount(@PathVariable Long userId) {
+        return bookingService.getActiveBookingCountForUserInternal(userId);
+    }
+
+    @GetMapping("/user/{userId}/count")
+    public long getTotalBookingCount(
+            @PathVariable Long userId,
+            @RequestParam(required = false) String status
+    ) {
+        return bookingService.getTotalBookingCountForUserInternal(userId, status);
+    }
+
+    @GetMapping("/user/{userId}/total")
+    public BigDecimal getUserBookingTotal(
+            @PathVariable Long userId,
+            @RequestParam String startDate,
+            @RequestParam String endDate
+    ) {
+        return bookingService.getUserBookingTotalInternal(userId, startDate, endDate);
+    }
+
+    @GetMapping("/event/{eventId}/revenue")
+    public EventBookingRevenueDTO getEventRevenue(
+            @PathVariable Long eventId,
+            @RequestParam String startDate,
+            @RequestParam String endDate
+    ) {
+        return bookingService.getEventBookingRevenueInternal(eventId, startDate, endDate);
+    }
+
+    @GetMapping("/event/{eventId}/active-count")
+    public int getEventActiveBookingCount(@PathVariable Long eventId) {
+        return bookingService.getActiveBookingCountForEventInternal(eventId);
     }
 }

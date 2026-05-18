@@ -41,13 +41,11 @@ public class User {
     private String phone;
 
     @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "VARCHAR(50)")
     private UserRole role;
 
     @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "VARCHAR(50)")
     private UserStatus status = UserStatus.ACTIVE;
 
     @JdbcTypeCode(SqlTypes.JSON)
@@ -60,8 +58,7 @@ public class User {
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
     private List<FavoriteVenue> favoriteVenues;
 
-    public User() {
-    }
+    public User() {}
 
     @PrePersist
     protected void onCreate() {
@@ -70,38 +67,26 @@ public class User {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
-
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
-
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
-
     @JsonIgnore
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = password; }
-
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }
-
     public UserRole getRole() { return role; }
     public void setRole(UserRole role) { this.role = role; }
-
     public UserStatus getStatus() { return status; }
     public void setStatus(UserStatus status) { this.status = status; }
-
     public Map<String, Object> getPreferences() { return preferences; }
     public void setPreferences(Map<String, Object> preferences) { this.preferences = preferences; }
-
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
-
     public List<FavoriteVenue> getFavoriteVenues() { return favoriteVenues; }
-
     public void setFavoriteVenues(List<FavoriteVenue> favoriteVenues) {
-        if (favoriteVenues != null) {
-            favoriteVenues.forEach(venue -> venue.setUser(this));
-        }
+        if (favoriteVenues != null) { favoriteVenues.forEach(v -> v.setUser(this)); }
         this.favoriteVenues = favoriteVenues;
     }
 }

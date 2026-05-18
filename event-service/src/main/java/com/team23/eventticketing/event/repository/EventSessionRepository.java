@@ -57,4 +57,7 @@ public interface EventSessionRepository extends JpaRepository<EventSession, Long
 
     @Query("SELECT DISTINCT es.event.id FROM EventSession es WHERE es.verified = false")
     List<Long> findEventIdsWithUnverifiedSessions();
+
+    @Query("SELECT COALESCE(AVG(es.capacity), 0.0) FROM EventSession es WHERE es.event.id = :eventId")
+    Double findAvgCapacityByEventId(@Param("eventId") Long eventId);
 }

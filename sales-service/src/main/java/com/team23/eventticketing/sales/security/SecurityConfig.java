@@ -2,7 +2,6 @@ package com.team23.eventticketing.sales.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -16,11 +15,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtService jwtService;
-    private final JdbcTemplate jdbcTemplate;
 
-    public SecurityConfig(JwtService jwtService, JdbcTemplate jdbcTemplate) {
+    public SecurityConfig(JwtService jwtService) {
         this.jwtService = jwtService;
-        this.jdbcTemplate = jdbcTemplate;
     }
 
 //    @Bean
@@ -56,10 +53,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/**").permitAll()
                         .requestMatchers("/api/sales/health", "/health").permitAll()
+                        .requestMatchers("/api/sales/user/*/total").permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(
-                        new JwtAuthenticationFilter(jwtService, jdbcTemplate),
+                        new JwtAuthenticationFilter(jwtService),
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

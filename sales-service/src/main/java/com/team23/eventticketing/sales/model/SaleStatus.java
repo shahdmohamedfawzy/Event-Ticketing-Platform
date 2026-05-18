@@ -6,3 +6,4 @@ public enum SaleStatus {
     FAILED,
     REFUNDED
 }
+

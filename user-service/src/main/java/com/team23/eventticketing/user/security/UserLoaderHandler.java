@@ -1,22 +1,17 @@
 package com.team23.eventticketing.user.security;
 
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.jdbc.core.JdbcTemplate;
 import java.io.IOException;
 
 public class UserLoaderHandler extends AuthHandler {
-    private final JdbcTemplate jdbcTemplate;
-
-    public UserLoaderHandler(JdbcTemplate jdbcTemplate) {
-        this.jdbcTemplate = jdbcTemplate;
-    }
 
     @Override
     public boolean handle(AuthContext ctx) {
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM users WHERE email = ?",
-                Integer.class, ctx.getEmail());
-        if (count == null || count == 0) {
+        if (ctx.getEmail() == null || ctx.getEmail().isBlank()) {
+            sendError(ctx.getResponse(), HttpServletResponse.SC_UNAUTHORIZED, "User not found");
+            return false;
+        }
+        if (ctx.getUserId() == null) {
             sendError(ctx.getResponse(), HttpServletResponse.SC_UNAUTHORIZED, "User not found");
             return false;
         }
